@@ -1364,7 +1364,8 @@ impl Desktop {
                     as_of: input.as_of,
                     unit: network.unit,
                     links: &edition.data.liabilities,
-                    example: example.then_some(desktop_network::Example::ThreeBank),
+                    example: (self.selected == Some(Selection::Example))
+                        .then_some(desktop_network::Example::ThreeBank),
                 },
             );
         } else {
