@@ -556,6 +556,7 @@ impl Desktop {
         });
         self.network_map.show(
             ui,
+            "certified-exposure-map",
             NetworkView {
                 scope: &input.manifest.dataset_id,
                 revision: &inspection.certificate.input_digest,

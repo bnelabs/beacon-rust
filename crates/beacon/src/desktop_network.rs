@@ -54,120 +54,122 @@ pub struct Panel {
 }
 
 impl Panel {
-    pub fn show(&mut self, ui: &mut egui::Ui, view: NetworkView<'_>) {
-        egui::CollapsingHeader::new("Exposure map").show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("Open location file…").clicked()
-                    && let Some(path) = rfd::FileDialog::new()
-                        .set_title("Open institution locations")
-                        .add_filter("JSON locations", &["json"])
-                        .pick_file()
-                {
-                    match read_bounded(&path, 1024 * 1024)
-                        .and_then(|bytes| Ok(Locations::parse(&bytes)?))
+    pub fn show(&mut self, ui: &mut egui::Ui, id: &'static str, view: NetworkView<'_>) {
+        egui::CollapsingHeader::new("Exposure map")
+            .id_salt(id)
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Open location file…").clicked()
+                        && let Some(path) = rfd::FileDialog::new()
+                            .set_title("Open institution locations")
+                            .add_filter("JSON locations", &["json"])
+                            .pick_file()
                     {
-                        Ok(locations) => {
-                            self.locations = Some(locations);
-                            self.scene = None;
-                            self.error = None;
+                        match read_bounded(&path, 1024 * 1024)
+                            .and_then(|bytes| Ok(Locations::parse(&bytes)?))
+                        {
+                            Ok(locations) => {
+                                self.locations = Some(locations);
+                                self.scene = None;
+                                self.error = None;
+                            }
+                            Err(error) => self.error = Some(error.to_string()),
                         }
-                        Err(error) => self.error = Some(error.to_string()),
                     }
+                    if self.locations.is_some() && ui.button("Clear locations").clicked() {
+                        self.locations = None;
+                        self.scene = None;
+                        self.error = None;
+                    }
+                });
+                if let Some(error) = &self.error {
+                    ui.colored_label(ALERT, error);
                 }
-                if self.locations.is_some() && ui.button("Clear locations").clicked() {
-                    self.locations = None;
-                    self.scene = None;
-                    self.error = None;
-                }
-            });
-            if let Some(error) = &self.error {
-                ui.colored_label(ALERT, error);
-            }
-            let fallback = view
-                .example
-                .and_then(Example::locations)
-                .filter(|locations| locations.available_at <= view.as_of);
-            let locations = match self.locations.as_ref() {
-                Some(locations) if locations.matches(view.scope, view.as_of) => Some(locations),
-                Some(_) => {
-                    ui.colored_label(
-                        ALERT,
-                        "The location file has a different scope or later availability time.",
-                    );
-                    fallback
-                }
-                None => fallback,
-            };
-            let Some(locations) = locations else {
-                ui.label("Open a location file to place the institutions in this network.");
-                ui.label("Location scope");
-                ui.monospace(view.scope);
-                return;
-            };
-            ui.label(
-                RichText::new(format!(
-                    "{} · available {}",
-                    locations.source,
-                    utc(locations.available_at)
-                ))
-                .small()
-                .color(MUTED),
-            );
-            let countries: BTreeSet<_> = locations
-                .institutions
-                .iter()
-                .map(|row| row.country.as_str())
-                .collect();
-            if self
-                .country
-                .as_deref()
-                .is_some_and(|country| !countries.contains(country))
-            {
-                self.country = None;
-            }
-            ui.horizontal(|ui| {
-                ui.label("Country focus");
-                egui::ComboBox::from_id_salt("risk-map-country")
-                    .selected_text(self.country.as_deref().unwrap_or("All countries"))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.country, None, "All countries");
-                        for country in countries {
-                            ui.selectable_value(
-                                &mut self.country,
-                                Some(country.to_owned()),
-                                country,
-                            );
-                        }
-                    });
-            });
-            if !self.scene.as_ref().is_some_and(|scene| {
-                scene.revision == view.revision && scene.country == self.country
-            }) {
-                self.scene = Some(Scene::new(
-                    view.revision,
-                    view.links,
-                    locations,
-                    self.country.clone(),
-                ));
-            }
-            if let Some(scene) = &self.scene {
-                scene.draw(ui);
-                ui.label(format!(
-                    "{} plotted · {} in view · {} with missing locations",
-                    scene.arcs.len(),
-                    scene.placed,
-                    scene.missing
-                ));
+                let fallback = view
+                    .example
+                    .and_then(Example::locations)
+                    .filter(|locations| locations.available_at <= view.as_of);
+                let locations = match self.locations.as_ref() {
+                    Some(locations) if locations.matches(view.scope, view.as_of) => Some(locations),
+                    Some(_) => {
+                        ui.colored_label(
+                            ALERT,
+                            "The location file has a different scope or later availability time.",
+                        );
+                        fallback
+                    }
+                    None => fallback,
+                };
+                let Some(locations) = locations else {
+                    ui.label("Open a location file to place the institutions in this network.");
+                    ui.label("Location scope");
+                    ui.monospace(view.scope);
+                    return;
+                };
                 ui.label(
                     RichText::new(format!(
-                        "Debtor → creditor · nominal amounts in {}",
-                        view.unit
+                        "{} · available {}",
+                        locations.source,
+                        utc(locations.available_at)
                     ))
                     .small()
                     .color(MUTED),
                 );
-            }
-        });
+                let countries: BTreeSet<_> = locations
+                    .institutions
+                    .iter()
+                    .map(|row| row.country.as_str())
+                    .collect();
+                if self
+                    .country
+                    .as_deref()
+                    .is_some_and(|country| !countries.contains(country))
+                {
+                    self.country = None;
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Country focus");
+                    egui::ComboBox::from_id_salt("risk-map-country")
+                        .selected_text(self.country.as_deref().unwrap_or("All countries"))
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.country, None, "All countries");
+                            for country in countries {
+                                ui.selectable_value(
+                                    &mut self.country,
+                                    Some(country.to_owned()),
+                                    country,
+                                );
+                            }
+                        });
+                });
+                if !self.scene.as_ref().is_some_and(|scene| {
+                    scene.revision == view.revision && scene.country == self.country
+                }) {
+                    self.scene = Some(Scene::new(
+                        view.revision,
+                        view.links,
+                        locations,
+                        self.country.clone(),
+                    ));
+                }
+                if let Some(scene) = &self.scene {
+                    scene.draw(ui);
+                    ui.label(format!(
+                        "{} plotted · {} in view · {} with missing locations",
+                        scene.arcs.len(),
+                        scene.placed,
+                        scene.missing
+                    ));
+                    ui.label(
+                        RichText::new(format!(
+                            "Debtor → creditor · nominal amounts in {}",
+                            view.unit
+                        ))
+                        .small()
+                        .color(MUTED),
+                    );
+                }
+            });
     }
 }
 
@@ -324,7 +326,9 @@ fn draw_arc(painter: &egui::Painter, from: Pos2, to: Pos2, stroke: Stroke) {
         return;
     }
     let bend = (length * 0.19).min(40.0);
-    let point = |t: f32| from.lerp(to, t) - Vec2::new(0.0, 4.0 * t * (1.0 - t) * bend);
+    let heading = (to - from) / length;
+    let perpendicular = Vec2::new(heading.y, -heading.x);
+    let point = |t: f32| from.lerp(to, t) + perpendicular * (4.0 * t * (1.0 - t) * bend);
     let path = (0..=16).map(|index| point(index as f32 / 16.0)).collect();
     painter.add(Shape::line(path, stroke));
     let tip = point(0.85);

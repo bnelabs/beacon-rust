@@ -116,6 +116,7 @@ pub(crate) fn estimation_result(
         .then_some(Example::Estimation);
     map.show(
         ui,
+        "estimated-exposure-map",
         NetworkView {
             scope: &run.input_digest,
             revision: &revision,
