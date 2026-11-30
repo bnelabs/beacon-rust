@@ -178,7 +178,12 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   function render(next) {
     report = next;
     output.hidden = false;
-    const { from, through } = next.input.selection;
+    const { from, through, markets } = next.input.selection;
+    get("from").value = from;
+    get("through").value = through;
+    for (const option of form.querySelectorAll("input[name=market]")) {
+      option.checked = markets.includes(option.value);
+    }
     const coverage = next.markets.map(({ market, sessions }) =>
       names[market] + " · " + number.format(sessions.length) + " sessions scored");
     get("digest").textContent = "Data collected for " + from + " to " + through + " · " + coverage.join("  /  ");

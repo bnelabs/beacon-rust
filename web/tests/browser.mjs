@@ -189,6 +189,7 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
     await context.setOffline(true);
     await page.reload();
     await page.getByRole("heading", { name: "Funding stress map" }).waitFor();
+    assert.equal(await page.getByLabel("Collect through").inputValue(), fundingSelection.through);
     await page.getByLabel("Market date").fill(stressDay);
     await cards.nth(0).getByText("Unusual", { exact: true }).waitFor();
     assert.equal(requests.length, 14);
