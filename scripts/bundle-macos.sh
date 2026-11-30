@@ -6,6 +6,13 @@ output_dir="${2:?Usage: bundle-macos.sh RELEASE_BINARY OUTPUT_DIR}"
 app="$output_dir/BEACON.app"
 zip="BEACON-macos-arm64.zip"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+sign_identity="${BEACON_MACOS_SIGN_IDENTITY:-}"
+notary_profile="${BEACON_MACOS_NOTARY_PROFILE:-}"
+
+if [[ -n "$sign_identity" || -n "$notary_profile" ]]; then
+    : "${sign_identity:?Set the organization's Developer ID Application identity.}"
+    : "${notary_profile:?Set the runner keychain's notarization profile.}"
+fi
 
 test "$(uname -m)" = arm64
 test "$(lipo -archs "$binary")" = arm64
@@ -27,8 +34,27 @@ for size in 16 32 128 256 512; do
     sips -z "$double_size" "$double_size" "$mark" --out "$icon_set/${filename}@2x.png" >/dev/null
 done
 iconutil -c icns -o "$app/Contents/Resources/BEACON.icns" "$icon_set"
-codesign --force --sign - "$app"
+if [[ -n "$sign_identity" ]]; then
+    codesign --force --options runtime --timestamp --sign "$sign_identity" "$app"
+else
+    codesign --force --sign - "$app"
+fi
 codesign --verify --strict "$app"
+if [[ -n "$notary_profile" ]]; then
+    submission="$icon_workspace/notarization.zip"
+    reply="$icon_workspace/notarization.json"
+    ditto -c -k --sequesterRsrc --keepParent "$app" "$submission"
+    xcrun notarytool submit "$submission" --keychain-profile "$notary_profile" +        --wait --timeout 20m --output-format json > "$reply"
+    status="$(plutil -extract status raw -o - "$reply")"
+    if [[ "$status" != Accepted ]]; then
+        printf '%s\n' "Apple notarization returned $status." >&2
+        exit 1
+    fi
+    xcrun stapler staple "$app"
+    xcrun stapler validate "$app"
+    codesign --verify --strict "$app"
+    spctl --assess --type execute "$app"
+fi
 (
     cd "$output_dir"
     ditto -c -k --sequesterRsrc --keepParent BEACON.app "$zip"

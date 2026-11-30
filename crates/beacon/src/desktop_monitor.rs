@@ -16,7 +16,7 @@ pub struct Panel {
     views: Vec<View>,
     cutoff: String,
     key: String,
-    rules: [ThresholdEdit; 4],
+    rules: [ThresholdEdit; Feed::ALL.len()],
     input_error: Option<&'static str>,
 }
 
@@ -206,6 +206,10 @@ fn series_card(
                 Feed::EcbEstr => "€STR details",
                 Feed::BisCreditRatio => "Credit ratio details",
                 Feed::BisCreditGap => "Credit gap details",
+                Feed::NyFedSofr => "SOFR details",
+                Feed::NyFedSofr99 => "SOFR percentile details",
+                Feed::NyFedEffr => "Federal funds rate details",
+                Feed::NyFedObfr => "Bank funding rate details",
             };
             egui::CollapsingHeader::new(details_label)
                 .id_salt(view.contract.id)

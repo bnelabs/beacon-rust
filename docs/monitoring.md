@@ -12,12 +12,18 @@ A card shows its latest available value, units, period, and freshness. Each card
 | `ecb-estr` | `EST.B.EU000A2X2A25.WT`, business day | Percent | 7 calendar days |
 | `bis-credit-ratio` | `BIS:WS_CREDIT_GAP(1.0)/Q.US.P.A.A`, quarterly | Percent of GDP | 240 calendar days |
 | `bis-credit-gap` | `BIS:WS_CREDIT_GAP(1.0)/Q.US.P.A.C`, quarterly | Percentage points | 240 calendar days |
+| `nyfed-sofr` | `SOFR/percentRate`, business day | Percent | 7 calendar days |
+| `nyfed-sofr-99` | `SOFR/percentPercentile99`, business day | Percent | 7 calendar days |
+| `nyfed-effr` | `EFFR/percentRate`, business day | Percent | 7 calendar days |
+| `nyfed-obfr` | `OBFR/percentRate`, business day | Percent | 7 calendar days |
 
 The freshness windows are explicit review rules. They measure age from the latest visible period with a value. The provider publication time is unknown for these response formats. BEACON records the local first-seen and certification times. Discovery starts with 45 days for daily series and 730 days for BIS. Incremental refresh overlaps recent periods to capture revisions, up to the same bounds. Exact source identification, unit and multiplier checks occur before a response can change the cache.
 
 **FRED API key** in the desktop sidebar saves the key to macOS Keychain. The CLI can also use an existing `FRED_API_KEY` environment variable. Each FRED refresh fetches the series metadata and then the untransformed observations. The current volume contract is in billions of US dollars. [FRED series](https://fred.stlouisfed.org/series/RRPONTSYD) · [FRED API keys](https://fred.stlouisfed.org/docs/api/api_key.html) · [FRED terms](https://fred.stlouisfed.org/legal/terms/)
 
 ECB and BIS use fixed, unauthenticated HTTPS endpoints. BEACON checks the identity and unit codes in their CSV rows and certifies public observations. The BIS ratio and gap stay separate even for the same country and quarter. The bundled fixtures follow the provider schemas and contain synthetic values. [ECB series](https://data.ecb.europa.eu/data/datasets/EST/EST.B.EU000A2X2A25.WT) · [BIS ratio](https://data.bis.org/topics/CREDIT_GAPS/BIS%2CWS_CREDIT_GAP%2C1.0/Q.US.P.A.A) · [BIS gap](https://data.bis.org/topics/CREDIT_GAPS/BIS%2CWS_CREDIT_GAP%2C1.0/Q.US.P.A.C)
+
+The New York Fed feeds use the provider's current, unauthenticated Markets Data API. The reported overnight rate and the 99th percentile are distinct fields and histories. The date in a rate record describes trades. BEACON keeps when it received the record separately, including for revisions. [New York Fed API](https://markets.newyorkfed.org/static/docs/markets-api.html) · [Rate publication details](https://www.newyorkfed.org/markets/reference-rates/additional-information-about-reference-rates) · [Terms for reference rates](https://www.newyorkfed.org/markets/reference-rates-terms-of-use)
 
 ## CLI
 

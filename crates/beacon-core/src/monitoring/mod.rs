@@ -20,6 +20,10 @@ pub enum Feed {
     EcbEstr,
     BisCreditRatio,
     BisCreditGap,
+    NyFedSofr,
+    NyFedSofr99,
+    NyFedEffr,
+    NyFedObfr,
 }
 
 #[derive(Debug, Serialize)]
@@ -51,7 +55,7 @@ impl Contract {
     }
 }
 
-const CONTRACTS: [Contract; 4] = [
+const CONTRACTS: [Contract; 8] = [
     Contract {
         id: "fred-rrp",
         title: "Overnight reverse repos",
@@ -108,14 +112,64 @@ const CONTRACTS: [Contract; 4] = [
         initial_days: 730,
         overlap_days: 365,
     },
+    nyfed(
+        "nyfed-sofr",
+        "US secured overnight rate",
+        "SOFR/percentRate",
+        "https://www.newyorkfed.org/markets/reference-rates/sofr",
+    ),
+    nyfed(
+        "nyfed-sofr-99",
+        "US secured rate at the 99th percentile",
+        "SOFR/percentPercentile99",
+        "https://www.newyorkfed.org/markets/reference-rates/sofr",
+    ),
+    nyfed(
+        "nyfed-effr",
+        "Effective federal funds rate",
+        "EFFR/percentRate",
+        "https://www.newyorkfed.org/markets/reference-rates/effr",
+    ),
+    nyfed(
+        "nyfed-obfr",
+        "US overnight bank funding rate",
+        "OBFR/percentRate",
+        "https://www.newyorkfed.org/markets/reference-rates/obfr",
+    ),
 ];
 
+const fn nyfed(
+    id: &'static str,
+    title: &'static str,
+    series_key: &'static str,
+    source_url: &'static str,
+) -> Contract {
+    Contract {
+        id,
+        title,
+        provider: "NYFed",
+        series_key,
+        unit: Unit::Percent,
+        cadence: Cadence::Daily,
+        citation: "Federal Reserve Bank of New York",
+        source_url,
+        terms_url: "https://www.newyorkfed.org/markets/reference-rates-terms-of-use",
+        fresh_days: 7,
+        initial_days: 45,
+        overlap_days: 14,
+    }
+}
+
 impl Feed {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 8] = [
         Self::FredRrp,
         Self::EcbEstr,
         Self::BisCreditRatio,
         Self::BisCreditGap,
+        Self::NyFedSofr,
+        Self::NyFedSofr99,
+        Self::NyFedEffr,
+        Self::NyFedObfr,
     ];
 
     pub fn contract(self) -> &'static Contract {

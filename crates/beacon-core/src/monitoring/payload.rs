@@ -30,6 +30,9 @@ impl ProviderBatch {
             Feed::FredRrp => parse_fred(body, metadata)?,
             Feed::EcbEstr => parse_ecb(body)?,
             Feed::BisCreditRatio | Feed::BisCreditGap => parse_bis(feed, body)?,
+            Feed::NyFedSofr | Feed::NyFedSofr99 | Feed::NyFedEffr | Feed::NyFedObfr => {
+                parse_nyfed(feed, body)?
+            }
         };
         if raw.is_empty() {
             return Err(invalid("The provider response contains no observations."));
@@ -68,6 +71,55 @@ impl ProviderBatch {
             },
         })
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NyFedResponse {
+    ref_rates: Vec<NyFedRate>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NyFedRate {
+    effective_date: NaiveDate,
+    #[serde(rename = "type")]
+    kind: String,
+    percent_rate: f64,
+    percent_percentile99: Option<f64>,
+}
+
+fn parse_nyfed(feed: Feed, body: &[u8]) -> Result<Vec<RawObservation>> {
+    let expected = match feed {
+        Feed::NyFedSofr | Feed::NyFedSofr99 => "SOFR",
+        Feed::NyFedEffr => "EFFR",
+        Feed::NyFedObfr => "OBFR",
+        _ => return Err(invalid("Choose a New York Fed rate.")),
+    };
+    let response: NyFedResponse = serde_json::from_slice(body)
+        .map_err(|_| invalid("The New York Fed rate response could not be read."))?;
+    response
+        .ref_rates
+        .into_iter()
+        .map(|row| {
+            if row.kind != expected {
+                return Err(invalid(
+                    "The New York Fed response has a different rate identity.",
+                ));
+            }
+            let value = if feed == Feed::NyFedSofr99 {
+                row.percent_percentile99
+                    .ok_or_else(|| invalid("The response is missing the 99th percentile rate."))?
+            } else {
+                row.percent_rate
+            };
+            Ok(RawObservation {
+                period: row.effective_date,
+                value: Some(value),
+                published_at: None,
+            })
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]

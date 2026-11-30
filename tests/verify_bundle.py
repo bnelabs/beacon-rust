@@ -58,13 +58,16 @@ def verify_local_tools(binary, root, modern=False):
         try:
             if modern:
                 initialization = send("server/discover", {}, 1)["result"]
+                assert "2026-07-28" in initialization["supportedVersions"]
+                server_info = initialization["_meta"]["io.modelcontextprotocol/serverInfo"]
             else:
                 initialization = send("initialize", {
                     "protocolVersion": "2025-11-25", "capabilities": {},
                     "clientInfo": {"name": "beacon-hosted-verification", "version": "1"},
                 }, 1)["result"]
                 send("notifications/initialized", {})
-            assert initialization["serverInfo"]["name"] == "beacon-rust"
+                server_info = initialization["serverInfo"]
+            assert server_info["name"] == "beacon-rust"
             listed = send("tools/list", {}, 2)["result"]["tools"]
             assert {tool["name"] for tool in listed} == {
                 "list_datasets", "inspect_cutoff", "run_clearing", "fit_sale_impact", "run_fitted_fire_sale"

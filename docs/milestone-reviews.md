@@ -8,7 +8,7 @@ The [migration plan](rust-migration-plan.md) defines the acceptance criteria. Th
 | 2. Monitoring | Initial slice accepted 30 November 2026 | Pinned provider contracts, per-series freshness, recorded fixtures, bounded live checks and offline restart |
 | 3. Scenario depth | Core workflows accepted 30 November 2026 | Layered clearing, fire-sale, funding, ratios, network estimation, orientation, convergence and replay |
 | 4. Migration and release | In progress | Legacy import comparisons, backup and restore, artifact integrity and a clean release launch |
-| Forecast evidence | Follow-on review | Prespecified baselines and vintage-aware holdout results per target and series |
+| Forecast evidence | Archived results reviewed | [Comparison rules](reviews/forecast-evidence.md) recorded. Checks on a separate set of later releases remain open. |
 | Assistant connections and model fitting | In progress | Choose a provider or connect a local assistant, run real tools, check model fits on later data, and verify the permission and result paths |
 
 ## Milestone 1

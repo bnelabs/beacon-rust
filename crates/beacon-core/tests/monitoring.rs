@@ -9,6 +9,10 @@ const FRED: &str = include_str!("../../../fixtures/monitoring/fred-observations.
 const ECB: &str = include_str!("../../../fixtures/monitoring/ecb-estr.csv");
 const BIS_RATIO: &str = include_str!("../../../fixtures/monitoring/bis-credit-ratio.csv");
 const BIS_GAP: &str = include_str!("../../../fixtures/monitoring/bis-credit-gap.csv");
+const NYFED_SOFR: &str = r#"{"refRates":[
+  {"effectiveDate":"2025-01-07","type":"SOFR","percentRate":3.12,"percentPercentile99":3.21},
+  {"effectiveDate":"2025-01-08","type":"SOFR","percentRate":3.13,"percentPercentile99":3.24}
+]}"#;
 
 fn date(value: &str) -> DateTime<Utc> {
     parse_cutoff(value).unwrap()
@@ -62,6 +66,38 @@ fn all_four_provider_contracts_preserve_identity_units_and_unknown_publication()
         assert_eq!(record.observation.published_at, None);
         assert_eq!(record.response.response_sha256.len(), 64);
     }
+}
+
+#[test]
+fn new_york_fed_keeps_the_central_rate_and_upper_percentile_separate() {
+    for (feed, body, expected) in [
+        (Feed::NyFedSofr, NYFED_SOFR.to_owned(), 3.13),
+        (Feed::NyFedSofr99, NYFED_SOFR.to_owned(), 3.24),
+        (Feed::NyFedEffr, NYFED_SOFR.replace("SOFR", "EFFR"), 3.13),
+        (Feed::NyFedObfr, NYFED_SOFR.replace("SOFR", "OBFR"), 3.13),
+    ] {
+        let mut history = MonitorHistory::new(feed);
+        assert_eq!(
+            record(&mut history, batch(feed, &body), "2025-01-10"),
+            Some(2)
+        );
+        assert!(
+            history
+                .as_of(date("2025-01-09"))
+                .unwrap()
+                .observations
+                .is_empty()
+        );
+        let current = history.as_of(date("2025-01-10")).unwrap();
+        let observation = &current.observations.last().unwrap().observation;
+        assert_eq!(observation.series_key, feed.contract().series_key);
+        assert_eq!(observation.unit, Unit::Percent);
+        assert_eq!(observation.value, Some(expected));
+        assert_eq!(observation.published_at, None);
+    }
+    let missing = NYFED_SOFR.replace("percentPercentile99", "unused");
+    assert!(ProviderBatch::parse(Feed::NyFedSofr99, window(), missing.as_bytes(), None).is_err());
+    assert!(ProviderBatch::parse(Feed::NyFedEffr, window(), NYFED_SOFR.as_bytes(), None).is_err());
 }
 
 #[test]

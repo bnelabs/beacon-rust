@@ -133,6 +133,23 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .call();
             Ok((response_body(call)?, None))
         }
+        Feed::NyFedSofr | Feed::NyFedSofr99 | Feed::NyFedEffr | Feed::NyFedObfr => {
+            let kind = match feed {
+                Feed::NyFedEffr => "unsecured/effr",
+                Feed::NyFedObfr => "unsecured/obfr",
+                _ => "secured/sofr",
+            };
+            let url = format!("https://markets.newyorkfed.org/api/rates/{kind}/search.json");
+            let from = window.from.format("%m/%d/%Y").to_string();
+            let through = window.through.format("%m/%d/%Y").to_string();
+            let call = agent
+                .get(&url)
+                .query("startDate", &from)
+                .query("endDate", &through)
+                .query("type", "rate")
+                .call();
+            Ok((response_body(call)?, None))
+        }
     }
 }
 

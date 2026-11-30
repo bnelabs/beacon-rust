@@ -151,7 +151,7 @@ enum MonitorCommand {
         #[arg(long)]
         cutoff: Option<String>,
     },
-    /// Refresh the four pinned feeds or one selected feed.
+    /// Refresh all verified feeds or one selected feed.
     Refresh {
         #[arg(long)]
         feed: Option<Feed>,
