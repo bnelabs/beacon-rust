@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result};
 use beacon_core::legacy::ImportedSnapshot;
@@ -9,7 +10,7 @@ use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::legacy::jobs::ArchivedJob;
 use beacon_core::monitoring::{Feed, View};
 use beacon_core::queue::{Entry, Request, State};
-use beacon_core::{Assumptions, Clock, EXAMPLE_AFTER, EXAMPLE_BEFORE, Run, parse_cutoff};
+use beacon_core::{Assumptions, Clock, Run, parse_cutoff, study};
 use chrono::{DateTime, SecondsFormat, Utc};
 use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 
@@ -99,6 +100,7 @@ enum Page {
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 enum MonitorTab {
     Rates,
+    Alerts,
     News,
 }
 
@@ -107,6 +109,10 @@ struct Desktop {
     page: Page,
     monitor: desktop_monitor::Panel,
     monitor_tab: MonitorTab,
+    refresh_worker: Option<RefreshWorker>,
+    refresh_retry: Option<Instant>,
+    monitor_poll_at: Instant,
+    monitor_modified: Option<SystemTime>,
     news: desktop_news::Panel,
     scenarios: desktop_scenarios::Panel,
     models: desktop_models::Panel,
@@ -192,6 +198,12 @@ struct QueueWorker {
     events: Receiver<QueueEvent>,
 }
 
+struct RefreshWorker {
+    workspace: PathBuf,
+    feed: Feed,
+    result: Receiver<Result<()>>,
+}
+
 enum QueueEvent {
     Changed(Entry),
     Finished(Result<Vec<Entry>>),
@@ -210,6 +222,10 @@ impl Desktop {
             page: Page::Guide,
             monitor: desktop_monitor::Panel::default(),
             monitor_tab: MonitorTab::Rates,
+            refresh_worker: None,
+            refresh_retry: None,
+            monitor_poll_at: Instant::now(),
+            monitor_modified: None,
             news: desktop_news::Panel::default(),
             scenarios: desktop_scenarios::Panel::default(),
             models: desktop_models::Panel::default(),
@@ -556,6 +572,7 @@ impl Desktop {
             Action::Inspect(_) => "Reading the local data vintage…",
             Action::Refresh(_) => "Checking the selected data sources…",
             Action::ChangeThreshold(_, _) => "Updating the local threshold…",
+            Action::ChangeSchedule(_, _) => "Updating automatic refresh…",
             Action::SaveFredKey(_) => "Saving the key to macOS Keychain…",
         };
         let cutoff = self.monitor.cutoff_text();
@@ -575,6 +592,11 @@ impl Desktop {
                     monitoring::set_threshold(&db, feed, rule)?;
                     monitoring::views(&db, &Feed::ALL, cutoff)?
                 }
+                Action::ChangeSchedule(feed, interval) => {
+                    let cutoff = monitor_cutoff(&cutoff)?;
+                    monitoring::set_schedule(&db, feed, interval)?;
+                    monitoring::views(&db, &Feed::ALL, cutoff)?
+                }
                 Action::SaveFredKey(key) => {
                     monitoring::save_fred_key(&key)?;
                     return Ok(Update::Notice(
@@ -583,6 +605,85 @@ impl Desktop {
                 }
             };
             Ok(Update::Monitoring(views))
+        });
+    }
+
+    fn poll_scheduled_refresh(&mut self, ctx: &egui::Context) {
+        if self.job.is_some() {
+            return;
+        }
+        if let Some(worker) = &self.refresh_worker {
+            let result = match worker.result.try_recv() {
+                Ok(result) => result,
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => Err(anyhow::anyhow!(
+                    "The scheduled refresh stopped before completion."
+                )),
+            };
+            let same_workspace = worker.workspace == self.db;
+            self.refresh_worker = None;
+            if same_workspace {
+                if let Err(error) = result {
+                    self.status = Some((
+                        true,
+                        format!("Automatic refresh could not finish. {error:#}"),
+                    ));
+                    self.refresh_retry = Some(Instant::now() + Duration::from_secs(30));
+                    ctx.request_repaint_after(Duration::from_secs(30));
+                } else {
+                    self.monitor_poll_at = Instant::now();
+                    self.monitor_modified = None;
+                }
+            }
+        }
+        let now = Instant::now();
+        if now >= self.monitor_poll_at {
+            self.monitor_poll_at = now + Duration::from_secs(30);
+            ctx.request_repaint_after(Duration::from_secs(30));
+            // A CLI or assistant can change monitoring while this workspace is open.
+            let modified = std::fs::metadata(&self.db)
+                .and_then(|stat| stat.modified())
+                .ok();
+            if modified.is_some() && modified != self.monitor_modified {
+                self.monitor_modified = modified;
+                let db = self.db.clone();
+                let cutoff = self.monitor.background_cutoff();
+                self.work(ctx, "Reading updated monitoring records…", move || {
+                    Ok(Update::Monitoring(monitoring::cached_views(
+                        &db,
+                        &Feed::ALL,
+                        cutoff,
+                    )?))
+                });
+                return;
+            }
+        }
+        ctx.request_repaint_after(self.monitor_poll_at.saturating_duration_since(now));
+        let Some((feed, due)) = self.monitor.next_refresh() else {
+            return;
+        };
+        let wait_for_due = (due - Utc::now()).to_std().unwrap_or_default();
+        let wait_for_retry = self.refresh_retry.map_or(Duration::ZERO, |retry| {
+            retry.saturating_duration_since(Instant::now())
+        });
+        let wait = wait_for_due.max(wait_for_retry);
+        if !wait.is_zero() {
+            ctx.request_repaint_after(wait.min(Duration::from_secs(60)));
+            return;
+        }
+        self.refresh_retry = None;
+        let workspace = self.db.clone();
+        let path = workspace.clone();
+        let (sender, result) = mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = sender.send(monitoring::refresh_if_due(&path, feed));
+            ctx.request_repaint();
+        });
+        self.refresh_worker = Some(RefreshWorker {
+            workspace,
+            feed,
+            result,
         });
     }
 
@@ -611,12 +712,22 @@ impl Desktop {
             MonitorTab::Rates,
             "Rates and indicators",
         );
+        ui.selectable_value(&mut self.monitor_tab, MonitorTab::Alerts, "Alert history");
         ui.selectable_value(&mut self.monitor_tab, MonitorTab::News, "News and releases");
+        if let Some(worker) = &self.refresh_worker
+            && worker.workspace == self.db
+        {
+            ui.label(
+                RichText::new(format!("Checking {}", worker.feed.contract().title))
+                    .small()
+                    .color(MUTED),
+            );
+        }
         ui.add_space(6.0);
         ui.separator();
         ui.add_space(4.0);
         match self.monitor_tab {
-            MonitorTab::Rates => {
+            MonitorTab::Rates | MonitorTab::Alerts => {
                 if let Some(action) = self.monitor.sidebar(ui) {
                     self.monitor_action(&ctx, action);
                 }
@@ -819,13 +930,11 @@ impl Desktop {
         self.amount = "0".to_owned();
     }
 
-    fn example_date(&mut self, ctx: &egui::Context, date: &str) {
-        if self.selected != Some(Selection::Example) {
-            self.reset_override();
-        }
+    fn open_study(&mut self, ctx: &egui::Context) {
+        self.reset_override();
         self.page = Page::Clearing;
-        self.selected = Some(Selection::Example);
-        self.cutoff = date.to_owned();
+        self.selected = Some(Selection::PublicStudy);
+        self.cutoff = study::KNOWN_BY.to_owned();
         self.inspect(ctx);
     }
 
@@ -856,6 +965,22 @@ impl Desktop {
         }
     }
 
+    fn save_study_files(&mut self, ctx: &egui::Context) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Choose a new folder for the study files")
+            .set_file_name("BEACON March 2023 Study")
+            .save_file()
+        else {
+            return;
+        };
+        self.work(ctx, "Saving the study files…", move || {
+            export::write_study_files(&path)?;
+            Ok(Update::Notice(
+                "Study files saved with the original BIS rows and import settings.".to_owned(),
+            ))
+        });
+    }
+
     fn guide(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         ui.add_space(6.0);
@@ -868,14 +993,17 @@ impl Desktop {
         ui.add_space(20.0);
         panel(Color32::WHITE).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.label(RichText::new("Try a three-bank example").size(23.0).strong());
-            ui.label("Start with fictional banks. Calculate what each bank can pay, then see how a later correction changes the result.");
-            ui.add_space(5.0);
+            ui.label(RichText::new("March 2023 cross-border banking study").size(23.0).strong());
+            ui.label("Start with 90 publicly reported claims between ten banking systems. Compare a fully funded baseline with a funding freeze in France.");
+            ui.label(RichText::new("Source: Bank for International Settlements · Runs offline").small().color(MUTED));
+            ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
-                if ui.add(primary_button("Open three-bank example")).clicked() {
-                    self.example_date(&ctx, EXAMPLE_BEFORE);
+                if ui.add(primary_button("Open March 2023 study")).clicked() {
+                    self.open_study(&ctx);
                 }
-                ui.label(RichText::new("Runs offline with sample data").color(MUTED));
+                if ui.button("Save study files…").clicked() {
+                    self.save_study_files(&ctx);
+                }
             });
         });
         ui.add_space(15.0);
@@ -954,7 +1082,8 @@ impl Desktop {
                 .iter()
                 .find(|(candidate, _)| candidate == id)
                 .map_or(id.as_str(), |(_, title)| title.as_str()),
-            Some(Selection::Example) => "Three-bank example",
+            Some(Selection::Example) => "Solver test data",
+            Some(Selection::PublicStudy) => "March 2023 banking study",
             None => "Choose a dataset",
         }
         .to_owned();
@@ -966,7 +1095,11 @@ impl Desktop {
             .width(ui.available_width() - 8.0)
             .selected_text(selected_name)
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut chosen, Some(Selection::Example), "Three-bank example");
+                ui.selectable_value(
+                    &mut chosen,
+                    Some(Selection::PublicStudy),
+                    "March 2023 banking study",
+                );
                 for (id, title) in &self.catalogue {
                     ui.selectable_value(&mut chosen, Some(Selection::Imported(id.clone())), title);
                 }
@@ -977,20 +1110,15 @@ impl Desktop {
             return;
         }
 
-        if ui.button("Open three-bank example").clicked() {
-            self.reset_override();
-            self.example_date(&ctx, EXAMPLE_BEFORE);
-            return;
-        }
         if chosen != self.selected {
-            self.cutoff = if chosen == Some(Selection::Example) {
-                EXAMPLE_BEFORE.to_owned()
+            if chosen == Some(Selection::PublicStudy) {
+                self.open_study(&ctx);
             } else {
-                today()
-            };
-            self.selected = chosen;
-            self.reset_override();
-            self.inspect(&ctx);
+                self.cutoff = today();
+                self.selected = chosen;
+                self.reset_override();
+                self.inspect(&ctx);
+            }
         }
 
         if self.selected.is_none() {
@@ -1022,15 +1150,9 @@ impl Desktop {
         if ui.button("Show available data").clicked() || enter {
             self.inspect(&ctx);
         }
-        if self.selected == Some(Selection::Example) {
-            ui.add_space(8.0);
-            let before = ui.button("Before revision");
-            let after = ui.button("After revision");
-            if before.clicked() {
-                self.example_date(&ctx, EXAMPLE_BEFORE);
-            } else if after.clicked() {
-                self.example_date(&ctx, EXAMPLE_AFTER);
-            }
+        if self.selected == Some(Selection::PublicStudy) && ui.button("Use study cutoff").clicked()
+        {
+            self.open_study(&ctx);
         }
     }
 
@@ -1044,8 +1166,8 @@ impl Desktop {
                 ui.label("Clearing estimates who can pay what they owe when each bank depends on payments from others.");
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
-                    if ui.add(primary_button("Try the example")).clicked() {
-                        self.example_date(&ctx, EXAMPLE_BEFORE);
+                    if ui.add(primary_button("Open March 2023 study")).clicked() {
+                        self.open_study(&ctx);
                     }
                     if ui.button("See the guide").clicked() {
                         self.page = Page::Guide;
@@ -1056,7 +1178,7 @@ impl Desktop {
         };
         let input = &inspection.inputs;
         let network = &input.manifest.network;
-        let example = self.selected == Some(Selection::Example);
+        let public_study = self.selected == Some(Selection::PublicStudy);
         ui.heading(&input.manifest.title);
         let date = if self.cutoff.parse::<chrono::NaiveDate>().is_ok() {
             input.as_of.format("%d %b %Y, end of day UTC")
@@ -1066,8 +1188,8 @@ impl Desktop {
         ui.label(
             RichText::new(format!(
                 "Known by {date} · {}",
-                if example {
-                    "Fictional data".to_owned()
+                if public_study {
+                    "Reported claims · Assumed outside cash".to_owned()
                 } else {
                     input.manifest.data_kind.to_string()
                 }
@@ -1075,13 +1197,14 @@ impl Desktop {
             .color(MUTED),
         )
         .on_hover_text(utc(input.as_of));
-        if example {
-            let guidance = if self.cutoff == EXAMPLE_AFTER {
-                "The revised records are now available. Run clearing again and compare the amount unpaid."
-            } else {
-                "Run clearing to see where payments fall short. Then choose After revision and run it again."
-            };
-            ui.label(guidance);
+        if public_study {
+            ui.label("All 90 claims are treated as payable at once. The funding freeze removes France’s assumed outside cash while keeping the reported claims fixed.");
+            egui::CollapsingHeader::new("Study source and assumptions").show(ui, |ui| {
+                ui.label("March 31, 2023 · Ten banking systems · 90 of 90 possible cross-border links in this group.");
+                ui.label("The claim follows the party ultimately responsible for repayment. The baseline assumes each system can cover any net payment due and has a further 2% of gross payments as a cash buffer.");
+                ui.label("The results are modeled unpaid balances. Published claims cover several maturities and currencies. The study uses US dollar equivalents and leaves out other economies and domestic claims.");
+                ui.hyperlink_to("Read the study method and download the source rows", "https://github.com/bnelabs/beacon-rust/tree/main/examples/bis-march-2023");
+            });
         }
         ui.add_space(12.0);
 
@@ -1089,16 +1212,28 @@ impl Desktop {
         let mut queue = false;
         let mut export = false;
         let mut report = false;
+        let mut study_case = None;
         if let Some(edition) = &input.network {
             panel(Color32::WHITE).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 ui.label(RichText::new("Payment calculation").size(19.0).strong());
+                let group = if public_study { "banking systems" } else { "institutions" };
                 ui.label(RichText::new(format!(
-                    "{} institutions · {} · data version {}",
+                    "{} {group} · {} · data version {}",
                     network.institutions.len(), network.unit, edition.data.revision
                 )).color(MUTED));
                 ui.horizontal_wrapped(|ui| {
-                    if self.run.is_some() {
+                    if public_study {
+                        if ui.add(primary_button("Run baseline")).clicked() {
+                            study_case = Some(false);
+                        }
+                        if ui.button("Run France funding freeze").clicked() {
+                            study_case = Some(true);
+                        }
+                        if self.edit_endowment {
+                            clear = ui.button("Run custom settings").clicked();
+                        }
+                    } else if self.run.is_some() {
                         report = ui.add(primary_button("Save report…")).clicked();
                         export = ui.button("Export JSON and CSV…").clicked();
                         clear = ui.button("Run clearing").clicked();
@@ -1107,6 +1242,17 @@ impl Desktop {
                     }
                 });
                 if let Some(run) = &self.run {
+                    if public_study {
+                        ui.label(RichText::new(match &run.assumptions.endowment_override {
+                            None => "Baseline",
+                            Some(change) if change.institution == study::SHOCKED_SYSTEM && change.amount == 0.0 => "France funding freeze",
+                            Some(_) => "Custom settings",
+                        }).strong());
+                        ui.horizontal_wrapped(|ui| {
+                            report = ui.button("Save report…").clicked();
+                            export = ui.button("Export JSON and CSV…").clicked();
+                        });
+                    }
                     result_view(ui, run);
                     ui.label(RichText::new("The report includes a PDF, a spreadsheet, and files that can replay this calculation.")
                         .small()
@@ -1218,7 +1364,8 @@ impl Desktop {
                     as_of: input.as_of,
                     unit: network.unit,
                     links: &edition.data.liabilities,
-                    example: example.then_some(desktop_network::Example::ThreeBank),
+                    example: (self.selected == Some(Selection::Example))
+                        .then_some(desktop_network::Example::ThreeBank),
                 },
             );
         } else {
@@ -1296,7 +1443,14 @@ impl Desktop {
                 ui.label("The example simulates when BEACON received and checked the records.");
             }
         });
-        if clear || queue {
+        if let Some(freeze) = study_case {
+            self.reset_override();
+            if freeze {
+                self.edit_endowment = true;
+                self.bank = study::SHOCKED_SYSTEM.to_owned();
+            }
+            self.clear(&ctx, false);
+        } else if clear || queue {
             self.clear(&ctx, queue);
         } else if export || report {
             self.export(&ctx, report);
@@ -1305,9 +1459,12 @@ impl Desktop {
 }
 
 impl eframe::App for Desktop {
-    fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_queue();
-        let Some(job) = &self.job else { return };
+        let Some(job) = &self.job else {
+            self.poll_scheduled_refresh(ctx);
+            return;
+        };
         let update = match job.try_recv() {
             Ok(update) => update,
             Err(TryRecvError::Empty) => return,
@@ -1330,6 +1487,9 @@ impl eframe::App for Desktop {
             }) => {
                 self.queue_worker = None;
                 self.db = path;
+                self.refresh_retry = None;
+                self.monitor_poll_at = Instant::now();
+                self.monitor_modified = None;
                 self.catalogue = catalogue;
                 self.monitor = desktop_monitor::Panel::default();
                 self.monitor.update(monitoring);
@@ -1469,6 +1629,7 @@ impl eframe::App for Desktop {
             }
             Err(error) => self.status = Some((true, format!("{error:#}"))),
         }
+        self.poll_scheduled_refresh(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -1630,6 +1791,7 @@ impl eframe::App for Desktop {
                                         self.monitor_action(&ui.ctx().clone(), action);
                                     }
                                 }
+                                MonitorTab::Alerts => self.monitor.alert_history(ui),
                                 MonitorTab::News => self.news.workspace(ui),
                             },
                         });
@@ -1648,12 +1810,29 @@ impl eframe::App for Desktop {
 pub(crate) fn result_view(ui: &mut egui::Ui, run: &Run) {
     let result = &run.result;
     let unit = run.inputs.manifest.network.unit;
+    let study_result =
+        run.inputs.manifest.dataset_id == study::ID && unit == beacon_core::Unit::Usd;
+    let amount = |value: f64| {
+        if study_result {
+            format!("{:.2}", value / 1_000_000_000.0)
+        } else {
+            value.to_string()
+        }
+    };
+    let display_unit = if study_result {
+        "billion USD"
+    } else {
+        unit.as_str()
+    };
     ui.add_space(13.0);
     ui.label(
-        RichText::new(format!("{} {unit} unpaid", result.total_shortfall))
-            .size(24.0)
-            .strong()
-            .color(INK),
+        RichText::new(format!(
+            "{} {display_unit} unpaid",
+            amount(result.total_shortfall)
+        ))
+        .size(24.0)
+        .strong()
+        .color(INK),
     );
     let defaults = result
         .institutions
@@ -1662,15 +1841,27 @@ pub(crate) fn result_view(ui: &mut egui::Ui, run: &Run) {
         .count();
     ui.label(
         RichText::new(format!(
-            "{} of {} {unit} paid · {defaults} of {} institutions could not pay in full",
-            result.total_paid,
-            result.total_nominal,
-            result.institutions.len()
+            "{} of {} {display_unit} paid · {defaults} of {} {} could not pay in full",
+            amount(result.total_paid),
+            amount(result.total_nominal),
+            result.institutions.len(),
+            if study_result {
+                "banking systems"
+            } else {
+                "institutions"
+            },
         ))
         .color(MUTED),
     );
     if !result.converged {
         ui.colored_label(ALERT, "The calculation did not settle. Review the remaining error before using these amounts.");
+    }
+    if study_result {
+        ui.label(
+            RichText::new("Table amounts in billions of US dollars")
+                .small()
+                .color(MUTED),
+        );
     }
 
     egui::ScrollArea::horizontal()
@@ -1693,13 +1884,13 @@ pub(crate) fn result_view(ui: &mut egui::Ui, run: &Run) {
                     );
                     for row in &result.institutions {
                         ui.label(&row.institution);
-                        ui.monospace(row.endowment.to_string());
-                        ui.monospace(row.nominal.to_string());
-                        ui.monospace(row.paid.to_string());
-                        ui.monospace(row.shortfall.to_string());
+                        ui.monospace(amount(row.endowment));
+                        ui.monospace(amount(row.nominal));
+                        ui.monospace(amount(row.paid));
+                        ui.monospace(amount(row.shortfall));
                         if row.defaulted {
                             ui.colored_label(ALERT, "Unpaid balance").on_hover_text(
-                                "This institution did not pay everything it owed (default).",
+                                "This row did not pay the full amount due in the model.",
                             );
                         } else if row.nominal == 0.0 {
                             ui.label("No liabilities");

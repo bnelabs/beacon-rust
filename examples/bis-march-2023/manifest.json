@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "dataset_id": "bis-march-2023",
+  "title": "March 2023 cross-border banking study",
+  "data_kind": "estimated",
+  "series": [
+    {
+      "provider": "BIS",
+      "series_key": "CBS.BANK_CLAIMS.SELECTED_10",
+      "unit": "usd_billions",
+      "cadence": "quarterly",
+      "source": "Bank for International Settlements, Consolidated Banking Statistics (WS_CBS_PUB)",
+      "terms": "Sum of 90 public bilateral bank claims for the ten selected reporting economies at the end of March 2023. See https://data.bis.org/help/legal"
+    }
+  ],
+  "network": {
+    "provider": "BIS",
+    "network_key": "CBS.2023Q1.GUARANTOR.BANKS.SELECTED_10",
+    "unit": "USD",
+    "orientation": "debtor_to_creditor",
+    "institutions": ["AT", "AU", "BE", "DE", "ES", "FR", "GB", "IE", "JP", "US"],
+    "source": "Bank for International Settlements, Consolidated Banking Statistics, Q.S.*.4R.U.C.A.A.TO1.B.*, 2023-Q1. https://data.bis.org/topics/CBS",
+    "terms": "Amounts are reported banking-sector claims on a guarantor basis. The case treats them as simultaneously payable and assumes outside cash of max(amount owed minus payments due in, 0) plus 2% of amount owed. It covers ten banking systems. These assumptions do not describe historical payments or bank failures. BIS terms: https://data.bis.org/help/legal"
+  }
+}

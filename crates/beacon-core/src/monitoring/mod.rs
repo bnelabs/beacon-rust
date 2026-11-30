@@ -1,6 +1,7 @@
 mod payload;
+mod schedule;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use chrono::{DateTime, Days, NaiveDate, Utc};
@@ -10,6 +11,8 @@ use crate::model::{Cadence, Observation, Series, Unit};
 use crate::{Result, digest, invalid, valid_sha256};
 
 pub use payload::ProviderBatch;
+pub use schedule::{RefreshTicket, ScheduleView};
+use schedule::{Schedule, ScheduledCheck};
 
 const POLICY: &str = "beacon-monitoring-v1";
 
@@ -308,6 +311,17 @@ pub struct Threshold {
     pub amount: f64,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Alert {
+    pub raised_at: DateTime<Utc>,
+    pub period: NaiveDate,
+    pub revision: u32,
+    pub value: f64,
+    pub rule: Threshold,
+    pub response_sha256: String,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MonitorHistory {
@@ -315,6 +329,14 @@ pub struct MonitorHistory {
     observations: Vec<VerifiedObservation>,
     refresh: Option<Refresh>,
     threshold: Option<Threshold>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    schedule: Option<Schedule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_scheduled: Option<ScheduledCheck>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    alerts: Vec<Alert>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    threshold_active: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -329,6 +351,23 @@ pub struct View {
     pub observations: Vec<VerifiedObservation>,
     pub threshold: Option<Threshold>,
     pub threshold_met: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<ScheduleView>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub alerts: Vec<Alert>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+impl Threshold {
+    fn is_met(self, value: f64) -> bool {
+        match self.direction {
+            Direction::AtOrAbove => value >= self.amount,
+            Direction::AtOrBelow => value <= self.amount,
+        }
+    }
 }
 
 impl MonitorHistory {
@@ -338,6 +377,10 @@ impl MonitorHistory {
             observations: Vec::new(),
             refresh: None,
             threshold: None,
+            schedule: None,
+            last_scheduled: None,
+            alerts: Vec::new(),
+            threshold_active: false,
         }
     }
 
@@ -346,6 +389,7 @@ impl MonitorHistory {
     }
 
     pub(crate) fn validate_stored(&self) -> Result<()> {
+        self.validate_schedule()?;
         if self
             .threshold
             .is_some_and(|threshold| !threshold.amount.is_finite())
@@ -359,7 +403,7 @@ impl MonitorHistory {
             ));
         }
         let series = self.feed.contract().series();
-        let mut revisions = BTreeSet::new();
+        let mut revisions = BTreeMap::new();
         for row in &self.observations {
             let data = &row.observation;
             data.validate_series(&series)?;
@@ -372,12 +416,37 @@ impl MonitorHistory {
                     .metadata_sha256
                     .as_deref()
                     .is_some_and(|hash| !valid_sha256(hash))
-                || !revisions.insert((data.period, data.revision))
+                || revisions
+                    .insert((data.period, data.revision), row)
+                    .is_some()
             {
                 return Err(invalid(
                     "Invalid stored observation revision or response evidence.",
                 ));
             }
+        }
+        if (self.threshold_active && self.threshold.is_none())
+            || self
+                .alerts
+                .windows(2)
+                .any(|pair| pair[0].raised_at > pair[1].raised_at)
+            || self.alerts.iter().any(|alert| {
+                !alert.rule.amount.is_finite()
+                    || !alert.rule.is_met(alert.value)
+                    || !revisions
+                        .get(&(alert.period, alert.revision))
+                        .is_some_and(|row| {
+                            row.observation.value == Some(alert.value)
+                                && row.certified_at <= alert.raised_at
+                                && row.observation.known_at(row.first_seen_at, alert.raised_at)
+                                && row.response.response_sha256 == alert.response_sha256
+                                && self.is_fresh(alert.period, alert.raised_at)
+                        })
+            })
+        {
+            return Err(invalid(
+                "An alert disagrees with its certified observation or threshold.",
+            ));
         }
         Ok(())
     }
@@ -409,8 +478,42 @@ impl MonitorHistory {
                 "The threshold must be a finite number in the series unit.",
             ));
         }
-        self.threshold = threshold;
+        if self.threshold != threshold {
+            self.threshold = threshold;
+            self.threshold_active = false;
+        }
         Ok(())
+    }
+
+    /// Record the first fresh breach of the current rule. Keep an episode open across missing data.
+    pub fn evaluate_threshold(&mut self, at: DateTime<Utc>) {
+        let Some(rule) = self.threshold else { return };
+        if self.alerts.last().is_some_and(|alert| alert.raised_at > at) {
+            return;
+        }
+        let latest = self
+            .observations
+            .iter()
+            .filter(|row| row.certified_at <= at && row.observation.known_at(row.first_seen_at, at))
+            .max_by_key(|row| (row.observation.period, row.observation.revision));
+        let Some(row) = latest.filter(|row| self.is_fresh(row.observation.period, at)) else {
+            return;
+        };
+        let Some(value) = row.observation.value else {
+            return;
+        };
+        let reached = rule.is_met(value);
+        if reached && !self.threshold_active {
+            self.alerts.push(Alert {
+                raised_at: at,
+                period: row.observation.period,
+                revision: row.observation.revision,
+                value,
+                rule,
+                response_sha256: row.response.response_sha256.clone(),
+            });
+        }
+        self.threshold_active = reached;
     }
 
     /// Persist one independently certified refresh. An older attempt cannot overwrite a newer one.
@@ -457,6 +560,7 @@ impl MonitorHistory {
             health: Health::Available,
             detail: format!("{inserted} new or revised observations."),
         });
+        self.evaluate_threshold(certified_at);
         Ok(Some(inserted))
     }
 
@@ -483,20 +587,13 @@ impl MonitorHistory {
             .rfind(|row| row.observation.value.is_some());
         let latest_available_period = last.map(|row| row.observation.period);
         let freshness = match latest_available_period {
-            Some(period)
-                if (cutoff.date_naive() - period).num_days() <= contract.fresh_days as i64 =>
-            {
-                Freshness::Fresh
-            }
+            Some(period) if self.is_fresh(period, cutoff) => Freshness::Fresh,
             Some(_) => Freshness::Stale,
             None => Freshness::Unavailable,
         };
         let threshold_met = match (self.threshold, freshness, observations.last()) {
             (Some(rule), Freshness::Fresh, Some(row)) => {
-                row.observation.value.map(|value| match rule.direction {
-                    Direction::AtOrAbove => value >= rule.amount,
-                    Direction::AtOrBelow => value <= rule.amount,
-                })
+                row.observation.value.map(|value| rule.is_met(value))
             }
             _ => None,
         };
@@ -514,7 +611,19 @@ impl MonitorHistory {
             observations,
             threshold: self.threshold,
             threshold_met,
+            schedule: self.schedule_view(),
+            alerts: self
+                .alerts
+                .iter()
+                .filter(|alert| alert.raised_at <= cutoff)
+                .cloned()
+                .collect(),
         })
+    }
+
+    fn is_fresh(&self, period: NaiveDate, cutoff: DateTime<Utc>) -> bool {
+        (0..=self.feed.contract().fresh_days as i64)
+            .contains(&(cutoff.date_naive() - period).num_days())
     }
 
     fn obsolete(&self, started_at: DateTime<Utc>) -> bool {

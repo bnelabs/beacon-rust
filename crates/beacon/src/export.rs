@@ -45,24 +45,36 @@ pub(crate) fn write_report(run: &Run, destination: &Path) -> Result<()> {
 }
 
 pub(crate) fn write_starter_files(destination: &Path) -> Result<()> {
+    write_dataset_files(
+        destination,
+        &[
+            (
+                "manifest.json",
+                include_bytes!("../../../fixtures/three-bank/manifest.json").as_slice(),
+            ),
+            (
+                "observations.csv",
+                include_bytes!("../../../fixtures/three-bank/observations.csv").as_slice(),
+            ),
+            (
+                "exposures.csv",
+                include_bytes!("../../../fixtures/three-bank/exposures.csv").as_slice(),
+            ),
+        ],
+        "starter files",
+    )
+}
+
+pub(crate) fn write_study_files(destination: &Path) -> Result<()> {
+    write_dataset_files(destination, &beacon_core::study::FILES, "study files")
+}
+
+fn write_dataset_files(destination: &Path, files: &[(&str, &[u8])], label: &str) -> Result<()> {
     let staging = stage_export(destination)?;
-    for (name, bytes) in [
-        (
-            "manifest.json",
-            include_bytes!("../../../fixtures/three-bank/manifest.json").as_slice(),
-        ),
-        (
-            "observations.csv",
-            include_bytes!("../../../fixtures/three-bank/observations.csv").as_slice(),
-        ),
-        (
-            "exposures.csv",
-            include_bytes!("../../../fixtures/three-bank/exposures.csv").as_slice(),
-        ),
-    ] {
+    for (name, bytes) in files {
         write_bytes(bytes, &staging.path().join(name))?;
     }
-    publish_folder(staging.path(), destination, "starter files")
+    publish_folder(staging.path(), destination, label)
 }
 
 pub(crate) fn stage_export(destination: &Path) -> Result<tempfile::TempDir> {

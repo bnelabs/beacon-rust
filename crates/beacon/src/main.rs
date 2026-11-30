@@ -42,8 +42,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use anyhow::Result;
-use beacon_core::monitoring::{Direction, Feed, Threshold};
-use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, Unit, parse_cutoff};
+use beacon_core::monitoring::Feed;
+use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, Unit, parse_cutoff, study};
 use chrono::Utc;
 use clap::{Args, Parser, Subcommand};
 use serde::Serialize;
@@ -97,6 +97,16 @@ enum Command {
         #[arg(long, value_name = "NEW_FOLDER")]
         output: Option<PathBuf>,
     },
+    /// Run the March 2023 study with public BIS claims and assumed outside cash.
+    Study {
+        #[arg(long, default_value = study::KNOWN_BY)]
+        cutoff: String,
+        /// Set France's assumed outside cash to zero.
+        #[arg(long)]
+        funding_freeze: bool,
+        #[arg(long, value_name = "NEW_FOLDER")]
+        output: Option<PathBuf>,
+    },
     /// Inspect, refresh, or set alerts for the monitoring series.
     Monitor {
         #[command(subcommand)]
@@ -135,6 +145,8 @@ enum Command {
         /// A fire-sale scenario this connection may run with the fit.
         #[arg(long, value_name = "FILE")]
         fire_sale_scenario: Option<PathBuf>,
+        #[command(flatten)]
+        monitoring: MonitoringToolArgs,
     },
     /// Use a chosen inference provider to run BEACON tools.
     Assistant {
@@ -156,6 +168,9 @@ enum Command {
     StarterFiles {
         #[arg(long, value_name = "NEW_FOLDER")]
         output: PathBuf,
+        /// Save the March 2023 study files and the source rows.
+        #[arg(long)]
+        study: bool,
     },
     #[cfg(target_os = "macos")]
     /// Launch an isolated desktop, measure readiness and idle memory, and exit.
@@ -187,6 +202,14 @@ enum MonitorCommand {
         below: Option<f64>,
         #[arg(long)]
         clear: bool,
+    },
+    /// Plan automatic refreshes for a series while BEACON is open.
+    Schedule {
+        feed: Feed,
+        #[arg(long, value_name = "HOURS")]
+        every_hours: Option<u16>,
+        #[arg(long)]
+        off: bool,
     },
 }
 
@@ -326,6 +349,26 @@ struct ConnectionArgs {
     base_url: Option<String>,
 }
 
+#[derive(Args)]
+struct MonitoringToolArgs {
+    /// Allow reading the monitoring history in this existing workspace.
+    #[arg(long, value_name = "FILE")]
+    monitoring_db: Option<PathBuf>,
+    /// Allow refreshing official data and changing monitoring rules in that workspace.
+    #[arg(long, requires = "monitoring_db")]
+    allow_monitoring_changes: bool,
+}
+
+impl MonitoringToolArgs {
+    fn into_scope(self) -> Option<model_tools::MonitoringScope> {
+        self.monitoring_db
+            .map(|workspace| model_tools::MonitoringScope {
+                workspace,
+                allow_changes: self.allow_monitoring_changes,
+            })
+    }
+}
+
 #[derive(Subcommand)]
 enum AssistantCommand {
     /// Print setup for a local command-line assistant and the selected data scope.
@@ -336,6 +379,8 @@ enum AssistantCommand {
         sale_history: Option<PathBuf>,
         #[arg(long, value_name = "FILE")]
         fire_sale_scenario: Option<PathBuf>,
+        #[command(flatten)]
+        monitoring: MonitoringToolArgs,
     },
     /// List available models without running one.
     Models {
@@ -549,7 +594,19 @@ fn main() -> Result<()> {
                 "files":["summary.pdf","clearing.xlsx","result.json","result.csv"]
             }))
         }
-        Some(Command::StarterFiles { output }) => {
+        Some(Command::StarterFiles {
+            output,
+            study: true,
+        }) => {
+            export::write_study_files(&output)?;
+            print_json(&serde_json::json!({
+                "files": study::FILES.map(|(name, _)| name)
+            }))
+        }
+        Some(Command::StarterFiles {
+            output,
+            study: false,
+        }) => {
             export::write_starter_files(&output)?;
             print_json(&serde_json::json!({
                 "files": ["manifest.json", "observations.csv", "exposures.csv"]
@@ -558,10 +615,12 @@ fn main() -> Result<()> {
         Some(Command::Mcp {
             sale_history,
             fire_sale_scenario,
+            monitoring,
         }) => tool_server::serve(model_tools::Tools {
             workspace: args.db,
             sale_history,
             fire_sale_scenario,
+            monitoring: monitoring.into_scope(),
         }),
         Some(Command::Assistant { command }) => assistant_command(args.db, command),
         Some(Command::Legacy {
@@ -585,6 +644,23 @@ fn main() -> Result<()> {
             endowment.as_deref(),
             output.as_deref(),
         ),
+        Some(Command::Study {
+            cutoff,
+            funding_freeze,
+            output,
+        }) => {
+            let inputs = preview(Path::new(""), &Selection::PublicStudy, &cutoff)?.inputs;
+            let assumptions = if funding_freeze {
+                study::funding_freeze()
+            } else {
+                Assumptions::default()
+            };
+            let report = Run::new(inputs, assumptions)?;
+            if let Some(path) = output {
+                export::write(&report, &path)?;
+            }
+            print_json(&report)
+        }
         command => {
             let db = match args.db {
                 Some(path) => path,
@@ -688,6 +764,7 @@ fn main() -> Result<()> {
                 Some(
                     Command::Replay { .. }
                     | Command::Demo { .. }
+                    | Command::Study { .. }
                     | Command::Scenario { .. }
                     | Command::Mcp { .. }
                     | Command::Assistant { .. }
@@ -774,12 +851,14 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
             client,
             sale_history,
             fire_sale_scenario,
+            monitoring,
         } => print_json(&client.setup(
             &std::env::current_exe()?,
             &model_tools::Tools {
                 workspace,
                 sale_history,
                 fire_sale_scenario,
+                monitoring: monitoring.into_scope(),
             },
         )?),
         AssistantCommand::Models {
@@ -811,6 +890,7 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
                 workspace,
                 sale_history,
                 fire_sale_scenario,
+                monitoring: None,
             };
             print_json(&connection.run(key.as_deref(), &model, &task, &tools)?)
         }
@@ -874,21 +954,17 @@ fn monitor(db: &Path, command: MonitorCommand) -> Result<()> {
             below,
             clear,
         } => {
-            let rule = match (above, below, clear) {
-                (Some(amount), None, false) => Some(Threshold {
-                    direction: Direction::AtOrAbove,
-                    amount,
-                }),
-                (None, Some(amount), false) => Some(Threshold {
-                    direction: Direction::AtOrBelow,
-                    amount,
-                }),
-                (None, None, true) => None,
-                _ => anyhow::bail!(
-                    "Choose exactly one of --above AMOUNT, --below AMOUNT or --clear."
-                ),
-            };
+            let rule = monitoring::threshold_rule(above, below, clear)?;
             monitoring::set_threshold(db, feed, rule)?;
+            print_json(&monitoring::views(db, &[feed], Utc::now())?)
+        }
+        MonitorCommand::Schedule {
+            feed,
+            every_hours,
+            off,
+        } => {
+            let hours = monitoring::schedule_interval(every_hours, off)?;
+            monitoring::set_schedule(db, feed, hours)?;
             print_json(&monitoring::views(db, &[feed], Utc::now())?)
         }
     }

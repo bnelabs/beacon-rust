@@ -28,4 +28,8 @@ In the same workflows an experienced user can provide an exact UTC cutoff, verif
 
 Each UI review exercises the first-run path and one expert path on a fresh arm64 bundle. It checks keyboard operation, timestamps, units, unavailable data, details at the normal window size, and recovery after a failed import or refresh. The release review checks the complete workflow inventory and the supported export formats.
 
+For each migrated workflow, compare the original and Rust behavior on the same inputs. Record which data was available at the check date, the number of expected and available records, missing values and rejected inputs. Check the result, reproducible export, elapsed time and peak memory where the operation is large enough to measure. Forecast comparisons use a separate period after training and simple benchmarks set in advance.
+
+Record the app, command-line and assistant entry points for each capability. Check that an assistant gets the same result and receipt as the app. Test input validation, refusal outside the selected data scope, cancellation or retry where relevant, and any setting the assistant can change. Track each missing tool as a capability gap.
+
 Use the [first-run walkthrough](reviews/first-run.md) for the Guide, clearing, imports and report save. The [training and connectivity review](reviews/training-and-connectivity.md) covers training results, compute, data quality and signed-in assistant clients. The [news and releases review](reviews/news-and-releases.md) records permissions, saved fields and how any forecast use will be evaluated.

@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use beacon_core::{Certificate, Dataset, EndowmentOverride, Run, Vintage, parse_cutoff};
+use beacon_core::{Certificate, Dataset, EndowmentOverride, Run, Vintage, parse_cutoff, study};
 use serde::Serialize;
 
 use crate::store::{Store, read_bounded};
@@ -10,6 +10,7 @@ use crate::store::{Store, read_bounded};
 pub enum Selection {
     Imported(String),
     Example,
+    PublicStudy,
 }
 
 #[derive(Serialize)]
@@ -33,6 +34,7 @@ pub fn preview(db: &Path, selection: &Selection, cutoff: &str) -> Result<Preview
     let data = match selection {
         Selection::Imported(id) => Store::open(db)?.dataset(id)?,
         Selection::Example => Dataset::example()?,
+        Selection::PublicStudy => study::dataset()?,
     };
     inspect(&data, cutoff)
 }

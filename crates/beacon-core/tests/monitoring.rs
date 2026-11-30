@@ -44,6 +44,76 @@ fn record(history: &mut MonitorHistory, batch: ProviderBatch, day: &str) -> Opti
 }
 
 #[test]
+fn scheduled_check_recovers_the_same_slot_and_fences_the_old_attempt() {
+    let mut history = MonitorHistory::new(Feed::EcbEstr);
+    let start = date("2025-01-08T08:00:00Z");
+    assert!(history.set_schedule(Some(0), start).is_err());
+    assert!(history.set_schedule(Some(169), start).is_err());
+    history.set_schedule(Some(6), start).unwrap();
+    let old = history.claim_scheduled(start).unwrap();
+    assert!(
+        history
+            .claim_scheduled(date("2025-01-08T08:01:59Z"))
+            .is_none()
+    );
+    let saved = serde_json::to_vec(&history).unwrap();
+    let mut recovered: MonitorHistory = serde_json::from_slice(&saved).unwrap();
+    let delayed = date("2025-01-10T08:03:00Z");
+    let retry = recovered.claim_scheduled(delayed).unwrap();
+    assert_eq!(retry.due_at, old.due_at);
+    assert_ne!(retry.started_at, old.started_at);
+    assert!(!recovered.finish_scheduled(old, delayed).unwrap());
+    assert!(recovered.finish_scheduled(retry, delayed).unwrap());
+    assert!(!recovered.finish_scheduled(retry, delayed).unwrap());
+    assert_eq!(
+        recovered.schedule_view().unwrap().due_at,
+        date("2025-01-10T14:03:00Z")
+    );
+    assert!(recovered.claim_scheduled(delayed).is_none());
+    let next = recovered
+        .claim_scheduled(date("2025-01-10T14:03:00Z"))
+        .unwrap();
+    recovered.set_schedule(None, next.started_at).unwrap();
+    assert!(!recovered.finish_scheduled(next, next.started_at).unwrap());
+    assert!(recovered.schedule_view().is_none());
+}
+
+#[test]
+fn alert_history_records_each_fresh_breach_once_at_its_known_time() {
+    let feed = Feed::EcbEstr;
+    let mut history = MonitorHistory::new(feed);
+    history
+        .set_threshold(Some(Threshold {
+            direction: Direction::AtOrAbove,
+            amount: 3.08,
+        }))
+        .unwrap();
+    record(&mut history, batch(feed, ECB), "2025-01-08");
+    record(&mut history, batch(feed, ECB), "2025-01-09");
+    let below = ECB.replace("3.1,A", "3.05,A");
+    record(&mut history, batch(feed, &below), "2025-01-10");
+    let above = ECB.replace("3.1,A", "3.2,A");
+    record(&mut history, batch(feed, &above), "2025-01-11");
+    history.set_threshold(None).unwrap();
+    let recovered: MonitorHistory =
+        serde_json::from_slice(&serde_json::to_vec(&history).unwrap()).unwrap();
+    assert!(
+        recovered
+            .as_of(date("2025-01-07"))
+            .unwrap()
+            .alerts
+            .is_empty()
+    );
+    assert_eq!(recovered.as_of(date("2025-01-10")).unwrap().alerts.len(), 1);
+    let view = recovered.as_of(date("2025-01-12")).unwrap();
+    assert_eq!(view.threshold, None);
+    assert_eq!(view.alerts.len(), 2);
+    assert_eq!(view.alerts[1].raised_at, date("2025-01-11"));
+    assert_eq!(view.alerts[1].value, 3.2);
+    assert_eq!(view.alerts[1].revision, 3);
+}
+
+#[test]
 fn all_four_provider_contracts_preserve_identity_units_and_unknown_publication() {
     for (feed, raw, unit, latest) in [
         (Feed::FredRrp, FRED, Unit::UsdBillions, None),

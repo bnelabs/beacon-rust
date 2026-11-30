@@ -4,6 +4,14 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+### Added
+
+- Open a March 2023 banking study in the Guide, run the baseline and France funding freeze, and export the prepared data and source rows. The CLI and assistant tools use the same inputs.
+- Schedule automatic checks of official feeds while a workspace is open. Review recorded threshold alerts after a restart. Grant a local assistant access to read monitoring or to refresh feeds and change rules.
+- Publish verified Apple Silicon app downloads and the study files to GitHub Releases when a version tag is pushed.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

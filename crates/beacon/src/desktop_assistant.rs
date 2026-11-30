@@ -6,7 +6,25 @@ use serde_json::Value;
 use crate::assistant::{AvailableModel, Connection, Provider, Report};
 use crate::desktop::{ALERT, MUTED, panel, primary_button};
 use crate::harness::Harness;
-use crate::model_tools::Tools;
+use crate::model_tools::{MonitoringScope, Tools};
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum MonitoringAccess {
+    #[default]
+    None,
+    Read,
+    Manage,
+}
+
+impl MonitoringAccess {
+    fn label(self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::Read => "Read monitoring",
+            Self::Manage => "Refresh and change rules",
+        }
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Panel {
@@ -18,6 +36,7 @@ pub(crate) struct Panel {
     catalogue_search: String,
     task: String,
     share_workspace: bool,
+    monitoring_access: MonitoringAccess,
     sale_history: Option<PathBuf>,
     fire_sale_scenario: Option<PathBuf>,
     pub(crate) result: Option<Box<Report>>,
@@ -45,6 +64,8 @@ pub(crate) enum Action {
 impl Panel {
     pub(crate) fn workspace_changed(&mut self) {
         self.share_workspace = false;
+        self.monitoring_access = MonitoringAccess::None;
+        self.setup_feedback = None;
         self.sale_history = None;
         self.fire_sale_scenario = None;
         self.result = None;
@@ -272,11 +293,11 @@ impl Panel {
                     egui::TextEdit::multiline(&mut self.task)
                         .desired_rows(3)
                         .desired_width(f32::INFINITY)
-                        .hint_text("Compare the three-bank example before and after the revision.")
+                        .hint_text("Compare the March 2023 baseline with the France funding freeze.")
                         .char_limit(8_000),
                 ).labelled_by(task_label.id);
                 if self.task.trim().is_empty() && ui.button("Use a sample task").clicked() {
-                    self.task = "Compare how much the three sample banks leave unpaid before and after the data revision.".into();
+                    self.task = "Run the public March 2023 study twice, once with the baseline and once with FR=0. Report how much was unpaid and explain the assumed outside cash.".into();
                 }
                 ui.label(RichText::new("Sample data is available by default.").small().color(MUTED));
                 ui.checkbox(
@@ -296,6 +317,7 @@ impl Panel {
             workspace: self.share_workspace.then(|| db.to_path_buf()),
             sale_history: self.sale_history.clone(),
             fire_sale_scenario: self.fire_sale_scenario.clone(),
+            monitoring: None,
         };
         let connection = self.connection().ok();
         if let Some(connection) = &connection {
@@ -347,12 +369,34 @@ impl Panel {
         ui.add_space(13.0);
         egui::CollapsingHeader::new("Connect a command-line assistant (MCP)").show(ui, |ui| {
             ui.label("Copy setup for your signed-in assistant. BEACON uses its local tool connection. Leave the API key blank for this setup.");
+            let previous = self.monitoring_access;
+            let label = ui.label("Monitoring access");
+            egui::ComboBox::from_id_salt("assistant-monitoring-access")
+                .selected_text(self.monitoring_access.label())
+                .show_ui(ui, |ui| {
+                    for access in [MonitoringAccess::None, MonitoringAccess::Read, MonitoringAccess::Manage] {
+                        ui.selectable_value(&mut self.monitoring_access, access, access.label());
+                    }
+                })
+                .response
+                .labelled_by(label.id);
+            if self.monitoring_access != previous {
+                self.setup_feedback = None;
+            }
+            if self.monitoring_access == MonitoringAccess::Manage {
+                ui.label(RichText::new("Allows the assistant to refresh official feeds and change schedules or alert thresholds in this workspace.").small().color(MUTED));
+            }
+            let mut local_tools = tools.clone();
+            local_tools.monitoring = (self.monitoring_access != MonitoringAccess::None).then(|| MonitoringScope {
+                workspace: db.to_path_buf(),
+                allow_changes: self.monitoring_access == MonitoringAccess::Manage,
+            });
             ui.horizontal_wrapped(|ui| {
                 for client in Harness::ALL {
                     if ui.button(format!("Copy {} setup", client.label())).clicked() {
                         match std::env::current_exe()
                             .map_err(anyhow::Error::from)
-                            .and_then(|binary| client.setup(&binary, &tools))
+                            .and_then(|binary| client.setup(&binary, &local_tools))
                         {
                             Ok(setup) => {
                                 ui.ctx().copy_text(setup.text);

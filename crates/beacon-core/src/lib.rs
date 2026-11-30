@@ -14,6 +14,7 @@ pub mod news;
 pub mod queue;
 pub mod regulatory;
 mod regulatory_factors;
+pub mod study;
 mod vintage;
 
 pub use clearing::{

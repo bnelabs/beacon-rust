@@ -1,0 +1,153 @@
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, ensure};
+use beacon_core::monitoring::{Feed, View};
+use beacon_core::parse_cutoff;
+use chrono::Utc;
+use rmcp::schemars::{self, JsonSchema};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::Tools;
+use crate::monitoring;
+use crate::store::Store;
+
+#[derive(Clone)]
+pub(crate) struct MonitoringScope {
+    pub workspace: PathBuf,
+    pub allow_changes: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct InspectFeed {
+    /// Exact ID from monitor_list.
+    pub feed: String,
+    /// Exact UTC cutoff. Defaults to the current time.
+    pub known_by: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RefreshFeed {
+    /// Exact ID from monitor_list.
+    pub feed: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ScheduleFeed {
+    /// Exact ID from monitor_list.
+    pub feed: String,
+    /// Interval in hours, between 1 and 168.
+    pub every_hours: Option<u16>,
+    /// Turn off automatic refresh for this series.
+    #[serde(default)]
+    pub off: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ThresholdFeed {
+    /// Exact ID from monitor_list.
+    pub feed: String,
+    /// Trigger when the value reaches or exceeds this number in the feed's units.
+    pub above: Option<f64>,
+    /// Trigger when the value reaches or falls below this number in the feed's units.
+    pub below: Option<f64>,
+    /// Remove the threshold.
+    #[serde(default)]
+    pub clear: bool,
+}
+
+pub(crate) fn list_monitoring() -> Value {
+    json!({ "feeds": Feed::ALL.map(Feed::contract) })
+}
+
+impl Tools {
+    pub(crate) fn inspect_monitoring(&self, args: InspectFeed) -> Result<Value> {
+        let workspace = self.monitoring_workspace(false)?;
+        let feed = args.feed.parse()?;
+        let cutoff = args
+            .known_by
+            .as_deref()
+            .map(parse_cutoff)
+            .transpose()?
+            .unwrap_or_else(Utc::now);
+        let history = Store::readonly_monitor_history(workspace, feed)
+            .context("Read the selected monitoring workspace.")?;
+        Ok(receipt(&history.as_of(cutoff)?))
+    }
+
+    pub(crate) fn refresh_monitoring(&self, args: RefreshFeed) -> Result<Value> {
+        let workspace = self.monitoring_workspace(true)?;
+        let feed = args.feed.parse()?;
+        let views = monitoring::refresh(workspace, &[feed])
+            .context("Refresh the selected monitoring feed.")?;
+        Ok(receipt(&views[0]))
+    }
+
+    pub(crate) fn schedule_monitoring(&self, args: ScheduleFeed) -> Result<Value> {
+        let workspace = self.monitoring_workspace(true)?;
+        let feed = args.feed.parse()?;
+        let interval = monitoring::schedule_interval(args.every_hours, args.off)?;
+        monitoring::set_schedule(workspace, feed, interval)
+            .context("Set the selected monitoring schedule.")?;
+        self.inspect_monitoring(InspectFeed {
+            feed: args.feed,
+            known_by: None,
+        })
+    }
+
+    pub(crate) fn threshold_monitoring(&self, args: ThresholdFeed) -> Result<Value> {
+        let workspace = self.monitoring_workspace(true)?;
+        let feed = args.feed.parse()?;
+        let rule = monitoring::threshold_rule(args.above, args.below, args.clear)?;
+        monitoring::set_threshold(workspace, feed, rule)
+            .context("Set the selected monitoring threshold.")?;
+        self.inspect_monitoring(InspectFeed {
+            feed: args.feed,
+            known_by: None,
+        })
+    }
+
+    fn monitoring_workspace(&self, write: bool) -> Result<&Path> {
+        let scope = self
+            .monitoring
+            .as_ref()
+            .context("Monitoring is outside the scope chosen for this connection.")?;
+        if write {
+            ensure!(
+                scope.allow_changes,
+                "This connection can read monitoring. Enable monitoring changes when starting it to refresh or change a rule."
+            );
+            Store::read_workspace(&scope.workspace)
+                .context("Open the selected monitoring workspace.")?;
+        }
+        ensure!(
+            scope.workspace.is_file(),
+            "Choose an existing monitoring workspace."
+        );
+        Ok(&scope.workspace)
+    }
+}
+
+fn receipt(view: &View) -> Value {
+    json!({
+        "contract": view.contract,
+        "known_by": view.cutoff,
+        "policy_version": view.policy_version,
+        "input_digest": view.input_digest,
+        "freshness": view.freshness,
+        "latest_available_period": view.latest_available_period,
+        "latest_refresh": view.latest_refresh,
+        "observation_count": view.observations.len(),
+        "missing_observation_count": view.observations.iter().filter(|row| row.observation.value.is_none()).count(),
+        "recent_observations": view.observations.iter().rev().take(12).collect::<Vec<_>>(),
+        "schedule": view.schedule,
+        "threshold": view.threshold,
+        "threshold_met": view.threshold_met,
+        "alert_count": view.alerts.len(),
+        "recent_alerts": view.alerts.iter().rev().take(12).collect::<Vec<_>>(),
+    })
+}

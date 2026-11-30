@@ -1,5 +1,6 @@
 use beacon_core::Unit;
 use beacon_core::monitoring::{Direction, Feed, Freshness, Health, Threshold, View};
+use chrono::{DateTime, Utc};
 use eframe::egui::{self, Color32, RichText};
 
 use crate::desktop::{ACCENT, ALERT, INK, MUTED, utc};
@@ -8,6 +9,7 @@ pub enum Action {
     Inspect(String),
     Refresh(Option<Feed>),
     ChangeThreshold(Feed, Option<Threshold>),
+    ChangeSchedule(Feed, Option<u16>),
     SaveFredKey(String),
 }
 
@@ -41,7 +43,14 @@ impl Panel {
     }
 
     pub fn update(&mut self, views: Vec<View>) {
-        for (edit, view) in self.rules.iter_mut().zip(&views) {
+        for (index, (edit, view)) in self.rules.iter_mut().zip(&views).enumerate() {
+            if self
+                .views
+                .get(index)
+                .is_some_and(|previous| previous.threshold == view.threshold)
+            {
+                continue;
+            }
             *edit = view
                 .threshold
                 .map_or_else(ThresholdEdit::default, |rule| ThresholdEdit {
@@ -50,6 +59,22 @@ impl Panel {
                 });
         }
         self.views = views;
+    }
+
+    pub(crate) fn next_refresh(&self) -> Option<(Feed, DateTime<Utc>)> {
+        Feed::ALL
+            .into_iter()
+            .zip(&self.views)
+            .filter_map(|(feed, view)| view.schedule.map(|schedule| (feed, schedule.eligible_at)))
+            .min_by_key(|(_, eligible)| *eligible)
+    }
+
+    pub(crate) fn background_cutoff(&self) -> DateTime<Utc> {
+        if self.cutoff.trim().is_empty() {
+            Utc::now()
+        } else {
+            self.views.first().map_or_else(Utc::now, |view| view.cutoff)
+        }
     }
 
     pub fn sidebar(&mut self, ui: &mut egui::Ui) -> Option<Action> {
@@ -175,6 +200,68 @@ impl Panel {
         }
         action
     }
+
+    pub(crate) fn alert_history(&self, ui: &mut egui::Ui) {
+        ui.heading("Alert history");
+        ui.label(
+            RichText::new(
+                "Alerts are recorded when a fresh, verified value first reaches a threshold.",
+            )
+            .color(MUTED),
+        );
+        if let Some(view) = self.views.first() {
+            ui.label(RichText::new(format!("Recorded by {}", utc(view.cutoff))).color(MUTED));
+        }
+        let mut alerts: Vec<_> = self
+            .views
+            .iter()
+            .flat_map(|view| view.alerts.iter().map(move |alert| (view.contract, alert)))
+            .collect();
+        if alerts.is_empty() {
+            ui.label("No alerts were recorded by this date. Set a threshold in the series details to start.");
+            return;
+        }
+        alerts.sort_unstable_by(|(a_contract, a), (b_contract, b)| {
+            (b.raised_at, b_contract.id).cmp(&(a.raised_at, a_contract.id))
+        });
+        if alerts.len() > 100 {
+            ui.label(format!(
+                "Showing the latest 100 of {} alerts.",
+                alerts.len()
+            ));
+        }
+        for (index, (contract, alert)) in alerts.into_iter().take(100).enumerate() {
+            ui.push_id(index, |ui| {
+                crate::desktop::panel(Color32::WHITE).show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.label(RichText::new(contract.title).size(17.0).strong());
+                    let unit = display_unit(contract.unit);
+                    ui.label(format!(
+                        "{} {} reached the threshold of {} {} ({})",
+                        alert.value,
+                        unit,
+                        alert.rule.amount,
+                        unit,
+                        direction_label(alert.rule.direction).to_lowercase(),
+                    ));
+                    ui.label(
+                        RichText::new(format!(
+                            "Recorded {} · Observation {} · Revision {}",
+                            utc(alert.raised_at),
+                            alert.period,
+                            alert.revision,
+                        ))
+                        .small()
+                        .color(MUTED),
+                    );
+                    egui::CollapsingHeader::new("Response checksum").show(ui, |ui| {
+                        ui.monospace(&alert.response_sha256);
+                    });
+                });
+            });
+            ui.add_space(6.0);
+        }
+    }
 }
 
 fn series_card(
@@ -275,9 +362,52 @@ fn series_card(
                             action = Some(Ok(Action::ChangeThreshold(feed, None)));
                         }
                     });
+                    ui.add_space(8.0);
+                    if let Some(change) = schedule_controls(ui, view) {
+                        action = Some(Ok(Action::ChangeSchedule(feed, change)));
+                    }
                 });
         });
     action
+}
+
+fn schedule_controls(ui: &mut egui::Ui, view: &View) -> Option<Option<u16>> {
+    let current = view.schedule.map(|schedule| schedule.every_hours);
+    let mut selected = current;
+    ui.horizontal_wrapped(|ui| {
+        let label = ui.label("Automatic refresh");
+        egui::ComboBox::from_id_salt((view.contract.id, "refresh-schedule"))
+            .selected_text(schedule_label(selected))
+            .show_ui(ui, |ui| {
+                for hours in [None, Some(1), Some(6), Some(12), Some(24), Some(168)] {
+                    ui.selectable_value(&mut selected, hours, schedule_label(hours));
+                }
+            })
+            .response
+            .labelled_by(label.id);
+        ui.label(
+            RichText::new("While this workspace is open")
+                .small()
+                .color(MUTED),
+        );
+    });
+    if let Some(schedule) = view.schedule {
+        ui.label(
+            RichText::new(format!("Next check {}", utc(schedule.eligible_at)))
+                .small()
+                .color(MUTED),
+        );
+    }
+    (selected != current).then_some(selected)
+}
+
+fn schedule_label(hours: Option<u16>) -> String {
+    match hours {
+        None => "Off".to_owned(),
+        Some(1) => "Every hour".to_owned(),
+        Some(168) => "Every week".to_owned(),
+        Some(hours) => format!("Every {hours} hours"),
+    }
 }
 
 fn direction_label(direction: Direction) -> &'static str {

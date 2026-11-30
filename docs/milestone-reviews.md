@@ -47,3 +47,7 @@ Layered clearing, coupled fire sales, funding, balance sheet stress, and network
 ## Milestone 4
 
 Portable backup and restore, historical CSV and Parquet data, bilateral exposures and archived jobs passed the hosted checks. In 0.3.0, the new export command prepared those legacy inputs from original-shaped files. On the M1 Air, their historical answers and an exact job attachment survived backup and restore with networking denied. The development bundle met the startup and idle memory targets on the M1 Air. Hosted startup exceeded the target in this run. Developer ID signing, notarization and a final clean-account launch remain open. [Migration and release process review](reviews/migration-release.md)
+
+### Development release 0.4.0
+
+The hosted arm64 build at `2f9224c` passed the full suite, fresh-bundle checks, benchmarks and reference comparisons. On the M1 Air, a new copy of the signed bundle ran both cases of the March 2023 banking study and replayed the funding freeze offline. The baseline paid all USD 1.54 trillion due. Under the funding freeze, eight of ten systems fell short and left USD 154.72 billion unpaid. The browser and native input and result checksums matched exactly. The same Mac bundle recorded a live SOFR alert and preserved its receipt and next check time through an offline backup and restore. **Ready for a development release.** Developer ID signing and notarization remain open. [Arm64 evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46462436853) · [Study method and data](../examples/bis-march-2023/README.md)

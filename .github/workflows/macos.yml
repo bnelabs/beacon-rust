@@ -3,20 +3,30 @@ name: Apple Silicon
 on:
   push:
     branches: [main, 'codex/**']
+    tags: ['v[0-9]*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      apple_runner:
+        description: Apple Silicon runner
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-26
+          - macos-15-intel
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ inputs.apple_runner && format('-{0}', inputs.apple_runner) || '' }}
   cancel-in-progress: true
 
 jobs:
   offline-slice:
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: ${{ inputs.apple_runner || 'macos-15' }}
+    timeout-minutes: 40
     env:
       MACOSX_DEPLOYMENT_TARGET: '15.0'
       CARGO_TERM_COLOR: always
@@ -24,11 +34,18 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+      - name: Verify release tag is on main
+        if: github.ref_type == 'tag'
+        run: git merge-base --is-ancestor HEAD origin/main
       - name: Set up Rust
         run: |
-          test "$(uname -m)" = arm64
+          case "$(uname -m)" in arm64|x86_64) ;; *) exit 1 ;; esac
           rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
           rustup override set 1.99.1
+          if [[ "$(uname -m)" == x86_64 ]]; then
+            rustup target add aarch64-apple-darwin
+          fi
           rustc -Vv
       - name: Check and test
         run: |
@@ -39,7 +56,21 @@ jobs:
       - name: Package the app
         run: |
           cargo build --release --locked -p beacon
-          scripts/bundle-macos.sh target/release/beacon dist
+          if [[ "$(uname -m)" == arm64 ]]; then
+            scripts/bundle-macos.sh target/release/beacon dist
+            test_archive="$PWD/dist/BEACON-macos-arm64.zip"
+          else
+            BEACON_BUNDLE_ARCH=x86_64 scripts/bundle-macos.sh target/release/beacon "$RUNNER_TEMP/host-package"
+            test_archive="$RUNNER_TEMP/host-package/BEACON-macos-x86_64.zip"
+            cargo clippy --locked -p beacon --target aarch64-apple-darwin -- -D warnings
+            cargo build --release --locked -p beacon --target aarch64-apple-darwin
+            BEACON_VERSION_BINARY=target/release/beacon scripts/bundle-macos.sh target/aarch64-apple-darwin/release/beacon dist
+          fi
+          printf 'BEACON_TEST_ARCHIVE=%s\n' "$test_archive" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$(target/release/beacon --version)" = "beacon ${GITHUB_REF_NAME#v}"
+          fi
+          ditto -c -k --keepParent examples/bis-march-2023 dist/BIS-March-2023-study.zip
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
@@ -64,7 +95,7 @@ jobs:
           printf '%s  %s\n' 8be6437eaae1026dd41f4dbb98779d6b9fef7eb70c0c80fc79d17067d9ec8c90 "$RUNNER_TEMP/exceptions.py" | shasum -a 256 -c
           python -m pip install --only-binary=:all: numpy==2.4.6
           fresh="$RUNNER_TEMP/beacon-unpacked"
-          ditto -x -k dist/BEACON-macos-arm64.zip "$fresh"
+          ditto -x -k "$BEACON_TEST_ARCHIVE" "$fresh"
           codesign --verify --strict "$fresh/BEACON.app"
           test -s "$fresh/BEACON.app/Contents/Resources/BEACON.icns"
           python tests/verify_bundle.py "$fresh/BEACON.app" "$reference" \
@@ -72,12 +103,14 @@ jobs:
             "$RUNNER_TEMP/regulatory.py" "$RUNNER_TEMP/exceptions.py" "$RUNNER_TEMP/network_estimation.py" \
             "$RUNNER_TEMP/beacon-parquet-case/export.json"
       - name: Benchmark clearing, fire sales and price fitting
+        if: runner.arch == 'ARM64'
         run: |
           cargo test -p beacon-core --locked --release benchmark_single_layer -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --test layered benchmark_three_layers -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --test fire_sale benchmark_coupled_fire_sale -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --lib benchmark_bounded_price_fit -- --ignored --nocapture
       - name: Measure desktop launch where a GUI session is available
+        if: runner.arch == 'ARM64'
         run: |
           if ! launchctl print "gui/$(id -u)" >/dev/null 2>&1; then
             echo "No macOS GUI session is available on this runner."
@@ -102,4 +135,49 @@ jobs:
           path: |
             dist/BEACON-macos-arm64.zip
             dist/SHA256SUMS.txt
+            dist/BIS-March-2023-study.zip
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: offline-slice
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the verified bundle and publish the release
+        shell: bash
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name BEACON-macos-arm64 --dir release
+          cd release
+          shasum -a 256 -c SHA256SUMS.txt
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" --json isDraft > existing.json 2>/dev/null; then
+            if jq -e '.isDraft' existing.json >/dev/null; then
+              gh release upload "$tag" BEACON-macos-arm64.zip SHA256SUMS.txt BIS-March-2023-study.zip --clobber
+              gh release edit "$tag" --draft=false
+            else
+              gh release download "$tag" --pattern BEACON-macos-arm64.zip --pattern SHA256SUMS.txt --pattern BIS-March-2023-study.zip --dir public
+              (cd public && shasum -a 256 -c SHA256SUMS.txt && unzip -tq BIS-March-2023-study.zip)
+            fi
+            exit 0
+          fi
+          cat > release-notes.md <<EOF
+          **For Macs with an Apple chip (M series) and macOS 15 or later.**
+
+          Download **BEACON-macos-arm64.zip** from Assets. Unzip it and open **BEACON.app**. The app includes the March 2023 banking study. **BIS-March-2023-study.zip** contains the source rows, prepared CSVs and study notes.
+
+          BEACON is a work in progress. Expect bugs and incomplete workflows. Apple notarization is pending. macOS may ask you to review the app in Privacy & Security. [Apple's guidance](https://support.apple.com/en-us/102445)
+
+          [Changelog]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$tag/CHANGELOG.md) · [Apple Silicon build and tests]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+          EOF
+          gh release create "$tag" \
+            'BEACON-macos-arm64.zip#BEACON app for Apple Silicon' \
+            'SHA256SUMS.txt#App download checksum' \
+            'BIS-March-2023-study.zip#March 2023 study files' \
+            --verify-tag --title "BEACON Rust ${tag#v} · Development preview" --notes-file release-notes.md
