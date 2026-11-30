@@ -42,7 +42,7 @@ Builds and benchmarks run on hosted CI. Native review uses an isolated local dir
 
 The 0.6.0 release added two more certified feeds. The Apple Silicon run passed the full Rust suite, original parity checks and bundle verification. On the M1 Air, a fresh bundle fetched FDIC domestic deposits and World Bank bank credit. Reopening with networking denied reproduced the same FDIC observations and a cutoff before collection hid both the observations and the later provider check. [Hosted evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46492005213) · [Release](https://github.com/bnelabs/beacon-rust/releases/tag/v0.6.0)
 
-The browser added CFTC Treasury futures positions and IMF US household debt. On the M1 Air, Chrome showed the same results after an offline restart, and a cutoff before the local receipt hid both histories. The authenticated FRED check and the SEC filings port remain open. [Source review](reviews/monitoring.md#cftc-treasury-futures-and-imf-household-debt) · [Browser evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46506904821)
+The 0.8.0 development release added CFTC Treasury futures positions and IMF US household debt. Both fixed series passed in the browser and the fresh Mac bundle on the M1 Air. Offline restart preserved both histories and a cutoff before collection hid them. The authenticated FRED check and the SEC filings port remain open. [Source review](reviews/monitoring.md#cftc-treasury-futures-and-imf-household-debt) · [Browser evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46506904821) · [Apple Silicon evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46517091068)
 
 ## Milestone 3
 
