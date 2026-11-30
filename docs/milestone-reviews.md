@@ -6,8 +6,8 @@ The [migration plan](rust-migration-plan.md) defines the acceptance criteria. Th
 | --- | --- | --- |
 | 1. Offline slice | Accepted 30 November 2026 | Fresh Apple Silicon bundle, CSV import and certification, repeat import, late revision, clearing parity and JSON replay |
 | 2. Monitoring | Initial slice accepted 30 November 2026 | Pinned provider contracts, per-series freshness, recorded fixtures, bounded live checks and offline restart |
-| 3. Scenario depth | In progress | Layered clearing and fire-sale fixtures, orientation, economic invariants, convergence and replay |
-| 4. Migration and release | Planned | Legacy import comparisons, backup and restore, artifact integrity and a clean release launch |
+| 3. Scenario depth | Core workflows accepted 30 November 2026 | Layered clearing, fire-sale, funding, ratios, network estimation, orientation, convergence and replay |
+| 4. Migration and release | In progress | Legacy import comparisons, backup and restore, artifact integrity and a clean release launch |
 | Forecast evidence | Follow-on review | Prespecified baselines and vintage-aware holdout results per target and series |
 
 ## Milestone 1
@@ -38,4 +38,4 @@ Builds and benchmarks run on hosted CI. Native review uses an isolated local dir
 
 ## Milestone 3
 
-Layered clearing, coupled fire sales, funding and covered balance sheet stress passed pinned numerical comparison and native export replay. The [scenario depth process review](reviews/scenario-depth.md) records the results and the remaining estimation and network-view checks.
+Layered clearing, coupled fire sales, funding, balance sheet stress, and network estimation passed pinned numerical comparison and native export replay. Certified and estimated maps were checked on the M1 Air. The [scenario depth process review](reviews/scenario-depth.md) records acceptance of the core scenario milestone and tracks the remaining original workflows.

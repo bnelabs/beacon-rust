@@ -11,7 +11,7 @@ The pinned numerical baseline is BEACON 6.2.4. Each stage below records the decl
 | Translate balance-sheet results | The original translates losses to supported LCR, NSFR and leverage categories. It reports missing denominators and refuses inconsistent clearing outputs. | **Retain stated coverage and verify factors.** Pin the applicable rule edition. Compare worked cases and refusals before presenting the ratios in scenario results. |
 | Estimate an unobserved network | The original supports dense and sparse marginal completions and propagates structural uncertainty into clearing bands. | **Retain after measured-network checks.** Report marginal reconciliation, method and sample seed. Compare bounds, residuals and percentile ordering, and identify estimated inputs in the app and export. |
 
-Layered clearing, coupled fire sales, funding and covered balance sheet stress are implemented and replayable through the desktop and CLI. Estimated and measured network views remain open.
+Layered clearing, coupled fire sales, funding, covered balance sheet stress and network estimation are implemented and replayable. Certified and estimated exposures also have native tables and geographic views.
 
 ## Layered clearing verification
 
@@ -40,3 +40,9 @@ Reviewed revision `200e0bb` on 30 November 2026. **The funding slice passed.** H
 ## Balance sheet stress verification
 
 The [regulatory process review](regulatory.md) records the supported historical and covered Basel rule editions, the factor corrections, the modeled stress accounting and native evidence.
+
+## Network review and readiness
+
+The [network estimation review](network-estimation.md) records the shared hand case, the structural draws, and the native map and export checks. The original country risk feeds, provider-specific institution profiles and portfolio overlap are tracked in the [capability parity ledger](../capability-parity.md).
+
+Reviewed through `a54d3e5` on 30 November 2026. **The core scenario milestone is accepted.** It has independent clearing, fire-sale, funding, balance sheet and estimation fixtures, deterministic replay, and native review of reported and estimated exposure paths. Migration and release work can begin.
