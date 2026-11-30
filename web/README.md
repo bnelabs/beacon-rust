@@ -1,5 +1,7 @@
 # BEACON Rust in a browser
 
+Open **Data sources → SEC company filings** to import a company's EDGAR submissions JSON. Open a listed older file after the main company file, and keep the older file's original name. **Saved filings** can show what the workspace had received by any UTC cutoff. The JPMorgan excerpt provides three published filings to try, with links to their original indexes. [SEC file guide](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) · [Excerpt sources](../fixtures/filings/README.md)
+
 The browser preview is maintained on `codex/browser-wasm`. GitHub Actions builds the app for GitHub Pages, runs the shared Rust tests, and checks the browser workflow at the same path used by Pages. The first visit downloads the app. Once Workspaces shows that the browser has saved it, reload and use it offline. Compatible browsers can also add it to the home screen. When a new version is ready, finish any work in the current tab and select **Reload to update**.
 
 The study, import and vintage checks, clearing, scenarios, model fits, and backup checks use `beacon-core`. A browser worker keeps calculations away from the page controls. Opening the app only loads its own files. Official-source refreshes and assistant calls use the connection you select. Data selected for import stays on the device in browser storage (IndexedDB). The offline app cache contains only the published application files. A portable backup lets you move data to the Mac app and keep it if you clear site data.

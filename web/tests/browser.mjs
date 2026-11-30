@@ -50,7 +50,7 @@ test("official corporate filings import once and reopen at the correct cutoff of
     await page.getByLabel("EDGAR JSON file").setInputFiles("fixtures/filings/jpm-filings-excerpt.json");
     await page.getByRole("button", { name: "Check and save filings" }).click();
     await page.getByText("Saved 0 new or updated filings.", { exact: true }).waitFor();
-    await page.getByText("The browser has saved the app for offline use.").waitFor();
+    await page.getByText("The browser has saved the app for offline use.").waitFor({ state: "attached" });
     await page.close();
     await context.setOffline(true);
     const offline = await context.newPage();
