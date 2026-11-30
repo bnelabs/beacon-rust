@@ -17,6 +17,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![BEACON in a browser showing the March 2023 funding freeze by banking system, with USD 154.72 billion unpaid and four report formats](assets/screenshots/browser-study.png)
 
+**SEC company filings**
+
+![Three JPMorgan Chase filings in the browser with report periods, first receipt dates, and the option to open a company source file](assets/screenshots/browser-filings.png)
+
 **Clearing on Apple Silicon**
 
 ![BEACON clearing the fictional three-bank dataset on Apple Silicon, with USD 14 unpaid and zero remaining calculation error](assets/screenshots/clearing.jpg)
@@ -54,7 +58,7 @@ Check financial data, see what was known on a chosen date, and test how losses m
 | Open | What you can do |
 | --- | --- |
 | **Clearing** | See what institutions owe, what they can pay, and who falls short. Inspect the exact data visible by your chosen date. |
-| **Monitoring** | Refresh official rates, credit measures and US consumer prices. Set a refresh schedule while the workspace is open. Review cached values, threshold alerts and Federal Reserve releases offline. |
+| **Monitoring** | Refresh official rates, credit measures and US consumer prices. Set a refresh schedule while the workspace is open. Review cached values, threshold alerts, Federal Reserve releases and imported SEC filings offline. |
 | **Liquidity stress** | Compare unusual overnight funding activity across the US and euro area. Inspect the rates and trading activity behind each alert. |
 | **Scenarios** | Compare payment priority, forced sales, funding stress, regulatory measures and scenarios with estimated links. Replay results with the original inputs and settings. |
 | **Models** | Fit how sales affect a price, compare errors on later sales, verify a saved fit and read model cards. |
@@ -70,6 +74,8 @@ Open **Guide → Start with your own data → Save CSV starter files**. The fold
 BEACON checks the declared identity, units, dates, revisions and amounts before saving the import. It records when the provider published the data when known and when your Mac first saw it. Values reported as missing remain visible. The monitoring screen refreshes a reviewed list of official series. A setup form for a custom live source is still in development. [CSV format](docs/offline-format-v1.md) · [Monitoring sources and checks](docs/monitoring.md)
 
 Moving files from BEACON 6.2.4? Use `beacon legacy export` to prepare a portable folder from an original snapshot, exposure manifest or job response. Then open the folder's `export.json` in **Workspace** or **Jobs**. Keep private data and its exports outside the checkout or in the ignored `local/` folder. [Migration and backups](docs/reviews/migration-release.md#prepare-an-export-from-beacon-624)
+
+Open **Monitoring → Company filings** on the Mac or **Data sources → SEC company filings** in the browser. Select a company using its SEC identifier (CIK) or import its official submissions JSON. Save listed older files under their original names. The workspace keeps filing dates, amendments and local receipts for offline review. [Open company filings](https://bnelabs.github.io/beacon-rust/#filings) · [Filing workflow and coverage](docs/reviews/monitoring.md#sec-company-filings)
 
 ## Understand a model result
 

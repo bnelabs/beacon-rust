@@ -44,6 +44,8 @@ The 0.6.0 release added two more certified feeds. The Apple Silicon run passed t
 
 The 0.8.0 development release added CFTC Treasury futures positions and IMF US household debt. Both fixed series passed in the browser and the fresh Mac bundle on the M1 Air. Offline restart preserved both histories and a cutoff before collection hid them. The authenticated FRED check and the SEC filings port remain open. [Source review](reviews/monitoring.md#cftc-treasury-futures-and-imf-household-debt) · [Browser evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46506904821) · [Apple Silicon evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46517091068)
 
+The 0.9.0 company filing workflow passed for imported SEC files, including older documents and amendments. Mac and browser preserved the company, period and receipt through an offline reopen. The released Mac app restored a browser backup without changing the earlier cutoff. Direct EDGAR requests received HTTP 403 from the review Mac and the hosted runner. Live SEC access and authenticated FRED verification remain open. [Filing review](reviews/monitoring.md#sec-company-filings) · [Apple Silicon release](https://github.com/bnelabs/beacon-rust/releases/tag/v0.9.0)
+
 ## Milestone 3
 
 Layered clearing, coupled fire sales, funding, balance sheet stress, and network estimation passed pinned numerical comparison and native export replay. Certified and estimated maps were checked on the M1 Air. The [scenario depth process review](reviews/scenario-depth.md) records acceptance of the core scenario milestone and tracks the remaining original workflows.
