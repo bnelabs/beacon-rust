@@ -27,14 +27,15 @@ impl Snapshot {
         Ok(snapshot)
     }
 
-    pub(super) fn rates(self, feed: Feed) -> Result<ProviderBatch> {
+    pub(super) fn monitoring(self, feed: Feed) -> Result<ProviderBatch> {
         let Some(window) = self.window else {
-            anyhow::bail!("The published rate snapshot is missing its original request window.");
+            anyhow::bail!("The published source copy is missing its original request window.");
         };
         ensure!(
             window.through == self.retrieved_at.date_naive()
-                && (0..=45).contains(&(window.through - window.from).num_days()),
-            "The published rate dates do not match the source request."
+                && (0..=feed.contract().initial_days as i64)
+                    .contains(&(window.through - window.from).num_days()),
+            "The published dates do not match the source request."
         );
         Ok(
             ProviderBatch::parse(feed, window, self.payload.as_bytes(), None)?

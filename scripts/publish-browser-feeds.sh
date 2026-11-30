@@ -55,3 +55,7 @@ boe boe-bank-rate IUDBEDR
 boe boe-sonia IUDSOIA
 publish fed-monetary-policy '' '' -H 'Accept: application/rss+xml, application/xml, text/xml' \
   https://www.federalreserve.gov/feeds/press_monetary.xml
+
+imf_from="$(date -u -d "$through - 3660 days" '+%F')"
+publish imf-us-household-debt "$imf_from" "$through" -H 'Accept: application/json' \
+  https://www.imf.org/external/datamapper/api/v2/HH_ALL

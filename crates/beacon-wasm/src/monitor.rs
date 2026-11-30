@@ -147,7 +147,7 @@ pub(super) fn finish(check: Check, data: &[u8], metadata: Option<&[u8]>) -> Resu
     let feed = history.feed();
     let parse = || -> Result<ProviderBatch> {
         if snapshot_feed(feed) {
-            Snapshot::parse(data, feed.contract().id, finished)?.rates(feed)
+            Snapshot::parse(data, feed.contract().id, finished)?.monitoring(feed)
         } else {
             ensure!(
                 data.len() <= 512 * 1024
@@ -201,11 +201,15 @@ fn direct(feed: Feed) -> bool {
             | Feed::BlsCpi
             | Feed::FdicChaseDeposits
             | Feed::WorldBankUsBankCredit
+            | Feed::CftcTreasuryNetShort
     )
 }
 
 fn snapshot_feed(feed: Feed) -> bool {
-    matches!(feed, Feed::BoeBankRate | Feed::BoeSonia)
+    matches!(
+        feed,
+        Feed::BoeBankRate | Feed::BoeSonia | Feed::ImfUsHouseholdDebt
+    )
 }
 
 fn has_network_route(feed: Feed) -> bool {
@@ -246,13 +250,13 @@ fn provider_request(feed: Feed, window: Window) -> Option<Value> {
             "url": "https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0",
             "parameters": {},
         }),
-        Feed::BoeBankRate | Feed::BoeSonia => json!({
+        Feed::BoeBankRate | Feed::BoeSonia | Feed::ImfUsHouseholdDebt => json!({
             "url": format!("./public-feeds/{}.json", feed.contract().id),
             "parameters": {},
             "accept": "application/json",
             "snapshot": true,
         }),
-        Feed::FdicChaseDeposits | Feed::WorldBankUsBankCredit => {
+        Feed::FdicChaseDeposits | Feed::WorldBankUsBankCredit | Feed::CftcTreasuryNetShort => {
             json!(public_request(feed, window)?)
         }
         Feed::FredRrp => return None,

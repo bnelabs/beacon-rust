@@ -14,6 +14,6 @@ if (id === "fed-monetary-policy") {
   const { history, started, window } = prepared;
   const { view } = JSON.parse(finish_monitor(JSON.stringify({ history, started, window }), payload));
   assert.equal(view.latest_refresh.health, "available", view.latest_refresh.detail);
-  assert.ok(view.observations.some(({ response }) => response.hosted_retrieved_at), "No verified rate evidence.");
+  assert.ok(view.observations.some(({ response }) => response.hosted_retrieved_at), "No verified source evidence.");
 }
 console.log("Verified public source copy", id);

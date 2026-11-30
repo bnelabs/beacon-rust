@@ -66,7 +66,13 @@ test("the calculation reports and model inventory use the shared Rust routines",
 test("monitoring certifies exact provider bytes and stores a scheduled alert", () => {
   const call = (operation, args = {}) => run({ action: "monitor", operation, ...args });
   const id = "nyfed-sofr";
-  assert.equal(call("list").filter((feed) => feed.direct).length, 10);
+  assert.equal(call("list").filter((feed) => feed.direct).length, 11);
+  const treasury = call("prepare", { id: "cftc-treasury-net-short", scheduled: false });
+  assert.ok(treasury.request.url.endsWith("/resource/gpe5-46if.json"));
+  assert.match(treasury.request.parameters.$where, /cftc_contract_market_code='043602'/);
+  const household = call("prepare", { id: "imf-us-household-debt", scheduled: false });
+  assert.equal(household.request.url, "./public-feeds/imf-us-household-debt.json");
+  assert.equal(household.request.snapshot, true);
   const fdic = call("prepare", { id: "fdic-chase-deposits", scheduled: false });
   assert.equal(fdic.request.url, "https://api.fdic.gov/banks/financials");
   assert.equal(fdic.request.parameters.fields, "CERT,REPDTE,DEPDOM");
@@ -160,6 +166,24 @@ test("the WASM engine certifies official source copies and retains their local r
   const { request: fredRequest, ...fred } = prepare("fred-rrp", { from: "2025-01-01", through: "2025-01-15" });
   assert.equal(fredRequest, null);
   const fixture = (name) => new Uint8Array(readFileSync("fixtures/monitoring/" + name));
+  const treasury = prepare("cftc-treasury-net-short");
+  const window = { from: "2026-11-03", through: "2026-11-17" };
+  const positioned = JSON.parse(finish_monitor(JSON.stringify({
+    history: treasury.history, started: treasury.started, window,
+  }), fixture("cftc-treasury.json")));
+  assert.equal(positioned.view.observations.at(-1).observation.value, 2_482_443);
+  assert.equal(positioned.view.observations.at(-1).observation.unit, "contracts");
+  assert.equal(positioned.view.observations.at(-1).observation.published_at, null);
+  const household = prepare("imf-us-household-debt");
+  const debt = envelope("imf-us-household-debt", Buffer.from(fixture("imf-household-debt.json")).toString("utf8"),
+    { from: "2020-01-01", through: "2025-09-17" });
+  debt.retrieved_at = "2025-09-17T12:00:00.000Z";
+  const certifiedDebt = JSON.parse(finish_monitor(JSON.stringify({
+    history: household.history, started: household.started, window: household.window,
+  }), bytes(debt)));
+  assert.equal(certifiedDebt.view.observations.at(-1).observation.value, 71.399727);
+  assert.match(certifiedDebt.view.observations.at(-1).response.hosted_retrieved_at, /^2025-09-17/);
+  assert.equal(certifiedDebt.view.observations.at(-1).observation.period, "2024-12-31");
   const confirmed = JSON.parse(finish_monitor(JSON.stringify({ ...fred, file: true }),
     fixture("fred-observations.json"), fixture("fred-metadata.json")));
   assert.equal(confirmed.view.observations.length, 2);

@@ -94,6 +94,10 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
       observations.length + " observations · " + observations.filter((row) => row.observation.value === null).length + " reported without a value",
       "Known by " + view.cutoff,
     ];
+    if (contract.id === "cftc-treasury-net-short")
+      checks.push("Short minus long contracts held by leveraged funds. These dates show when the positions were measured.");
+    if (contract.id === "imf-us-household-debt")
+      checks.push("Annual US household debt across all instruments, as a share of GDP.");
     if (checked) checks.push("Last check " + checked.finished_at + " · " + checked.detail);
     if (latest) {
       checks.push("First seen " + latest.first_seen_at + " · provider publication " + (latest.observation.published_at ?? "unknown"));
@@ -118,7 +122,7 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
     interval.disabled = !canRefresh;
     element("feed-files").hidden = canRefresh;
     element("feed-direct").textContent = item.snapshot
-      ? "Checks the latest official Bank of England copy on the site while this page is active."
+      ? "Checks the latest " + item.contract.provider + " copy verified for this site."
       : item.direct ? "Automatic refresh runs while this app is open and active."
         : "Import the files provided by FRED or open a backup from the Mac app.";
     element("feed-link").href = item.contract.source_url;
