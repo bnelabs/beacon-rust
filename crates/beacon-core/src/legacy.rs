@@ -1,3 +1,5 @@
+mod parquet_payload;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
@@ -47,12 +49,20 @@ struct FileSpec {
     filename: String,
     sha256: String,
     csv: Option<CsvSpec>,
+    parquet: Option<ParquetSpec>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CsvSpec {
     index_columns: usize,
+    mapping: Option<Mapping>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ParquetSpec {
+    index_columns: Vec<String>,
     mapping: Option<Mapping>,
 }
 
@@ -171,9 +181,10 @@ impl Export {
                 )));
             }
             let file_bytes = payload.len();
-            let (rows_verified, series, review) = match spec.csv {
-                Some(csv) => parse_csv(fingerprint, csv, &payload)?,
-                None => (
+            let (rows_verified, series, review) = match (spec.csv, spec.parquet) {
+                (Some(csv), None) => parse_csv(fingerprint, csv, &payload)?,
+                (None, Some(parquet)) => parquet_payload::parse(fingerprint, parquet, payload)?,
+                (None, None) => (
                     None,
                     None,
                     Some(
@@ -181,6 +192,9 @@ impl Export {
                             .to_owned(),
                     ),
                 ),
+                (Some(_), Some(_)) => {
+                    return Err(invalid("Choose one legacy payload format for each file."));
+                }
             };
             if let Some(series) = &series {
                 let identity = (
@@ -398,7 +412,6 @@ fn parse_csv(fingerprint: &Fingerprint, details: CsvSpec, payload: &[u8]) -> Res
     } else {
         None
     };
-    let mut keys = BTreeSet::new();
     for record in reader.records() {
         let record = record.map_err(|error| invalid(error.to_string()))?;
         row_count += 1;
@@ -410,13 +423,6 @@ fn parse_csv(fingerprint: &Fingerprint, details: CsvSpec, payload: &[u8]) -> Res
                 .iter()
                 .map(|&column| record[column].to_owned())
                 .collect();
-            if entities.iter().any(|entity| entity.trim().is_empty())
-                || !keys.insert((period, entities.clone()))
-            {
-                return Err(invalid(format!(
-                    "Ambiguous time and entity key at data row {row_count}."
-                )));
-            }
             let raw = record[*value].trim();
             let value = if raw.is_empty() {
                 None
@@ -451,6 +457,18 @@ fn parse_csv(fingerprint: &Fingerprint, details: CsvSpec, payload: &[u8]) -> Res
         );
         return Ok((Some(row_count), None, Some(review.to_owned())));
     };
+    Ok((
+        Some(row_count),
+        Some(projected_series(fingerprint, mapping, rows)?),
+        None,
+    ))
+}
+
+fn projected_series(
+    fingerprint: &Fingerprint,
+    mapping: Mapping,
+    mut rows: Vec<Row>,
+) -> Result<Series> {
     let date_extent = (
         rows.iter().map(|r| r.period).min(),
         rows.iter().map(|r| r.period).max(),
@@ -468,7 +486,18 @@ fn parse_csv(fingerprint: &Fingerprint, details: CsvSpec, payload: &[u8]) -> Res
         }
     }
     rows.sort_unstable_by(|a, b| (a.period, &a.entities).cmp(&(b.period, &b.entities)));
-    Ok((Some(row_count), Some(Series { mapping, rows }), None))
+    if rows
+        .iter()
+        .any(|row| row.entities.iter().any(|entity| entity.trim().is_empty()))
+        || rows
+            .windows(2)
+            .any(|pair| pair[0].period == pair[1].period && pair[0].entities == pair[1].entities)
+    {
+        return Err(invalid(
+            "Ambiguous time and entity key in the mapped series.",
+        ));
+    }
+    Ok(Series { mapping, rows })
 }
 
 fn mapping_review(code: &str, mapping: &Mapping) -> Option<&'static str> {

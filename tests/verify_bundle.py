@@ -234,7 +234,7 @@ def compare_estimation_reference(reference, report, *, unique_solution=False):
             assert [row["institution"] for row in observed_clear["institutions"] if row["default_cause"]] == ["C"]
 
 
-def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, exceptions_path, estimation_path):
+def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, exceptions_path, estimation_path, parquet_manifest):
     binary = app_path.resolve() / "Contents/MacOS/beacon"
     fixture = Path(__file__).resolve().parents[1] / "fixtures/three-bank"
     for name in ("backend", "backend.modules", "backend.modules.risk"):
@@ -405,6 +405,13 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         legacy_view = command("legacy", "as-of", snapshot_id, "--cutoff", "2025-01-04T12:00:00Z")
         legacy_rows = legacy_view["tables"][0]["rows"]
         assert len(legacy_rows) == 3 and legacy_rows[1]["entities"] == ["B"] and legacy_rows[1]["value"] is None
+        parquet_db = root / "parquet.redb"
+        parquet_import = command("legacy", "import", parquet_manifest, workspace=parquet_db)
+        assert parquet_import["snapshot"]["snapshot_id"] == snapshot_id
+        parquet = command("legacy", "as-of", snapshot_id, "--cutoff", "2025-01-04T12:00:00Z", workspace=parquet_db)
+        parquet_rows = parquet["tables"][0]["rows"]
+        assert len(parquet_rows) == 3 and parquet_rows[1]["entities"] == ["B"] and parquet_rows[1]["value"] is None
+        assert parquet_rows[1]["period"] == "2025-01-02T00:00:00.000000031Z"
         command("monitor", "threshold", "ecb-estr", "--above", "3")
         backup_file = root / "workspace.beacon-backup"
         restored_db = root / "restored.redb"
@@ -424,6 +431,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         command("backup", "restore", backup_file, restored_db, error="Choose a new file")
         print("A fresh restored database preserved the certified cutoff and monitoring threshold.")
         print("The legacy snapshot kept its original fingerprint, panel grain, missing value and capture cutoff through backup.")
+        print("The fresh app imported Snappy Parquet with the same snapshot ID and a nanosecond timestamp.")
         print("Balance sheet ratios and creditor losses matched BEACON 6.2.4 under its historical factor edition.")
         print("The funding shock, positions, margin and amplification matched the pinned spiral.")
         print("Coupled fire sale matched the pinned round path and zero-impact comparison.")

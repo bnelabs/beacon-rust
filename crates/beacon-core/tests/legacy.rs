@@ -55,3 +55,99 @@ fn tampering_ambiguous_keys_and_external_paths_are_rejected() {
         .to_string();
     assert!(problem.contains("inside the export folder"));
 }
+
+#[test]
+fn snappy_parquet_preserves_timestamp_precision_and_optional_values() {
+    use std::sync::Arc;
+
+    use parquet::basic::Compression;
+    use parquet::data_type::{ByteArray, ByteArrayType, DoubleType, Int64Type};
+    use parquet::file::properties::WriterProperties;
+    use parquet::file::writer::SerializedFileWriter;
+    use parquet::schema::parser::parse_message_type;
+    use sha2::{Digest, Sha256};
+
+    let dates = [
+        "2025-01-02T00:00:00Z",
+        "2025-01-02T00:00:00.000000031Z",
+        "2025-01-03T00:00:00Z",
+    ]
+    .map(|date| parse_cutoff(date).unwrap().timestamp_nanos_opt().unwrap());
+    let mut payload = Vec::new();
+    {
+        let schema = Arc::new(
+            parse_message_type(
+                "message Panel {
+                REQUIRED INT64 Date (TIMESTAMP(NANOS,true));
+                REQUIRED BINARY Entity (UTF8);
+                OPTIONAL DOUBLE Value;
+            }",
+            )
+            .unwrap(),
+        );
+        let properties = Arc::new(
+            WriterProperties::builder()
+                .set_compression(Compression::SNAPPY)
+                .build(),
+        );
+        let mut writer = SerializedFileWriter::new(&mut payload, schema, properties).unwrap();
+        let mut group = writer.next_row_group().unwrap();
+        let mut period = group.next_column().unwrap().unwrap();
+        period
+            .typed::<Int64Type>()
+            .write_batch(&dates, None, None)
+            .unwrap();
+        period.close().unwrap();
+        let mut entity = group.next_column().unwrap().unwrap();
+        let keys = [b'A', b'B', b'A'].map(|name| ByteArray::from(vec![name]));
+        entity
+            .typed::<ByteArrayType>()
+            .write_batch(&keys, None, None)
+            .unwrap();
+        entity.close().unwrap();
+        let mut values = group.next_column().unwrap().unwrap();
+        values
+            .typed::<DoubleType>()
+            .write_batch(&[2.50, 2.75], Some(&[1, 0, 1]), None)
+            .unwrap();
+        values.close().unwrap();
+        group.close().unwrap();
+        writer.close().unwrap();
+    }
+    let mut manifest: serde_json::Value = serde_json::from_slice(MANIFEST).unwrap();
+    let file = manifest["files"][0].as_object_mut().unwrap();
+    let csv = file.remove("csv").unwrap();
+    file.insert("filename".to_owned(), serde_json::json!("panel.parquet"));
+    file.insert(
+        "parquet".to_owned(),
+        serde_json::json!({"index_columns": [], "mapping": csv["mapping"]}),
+    );
+    let sha: String = Sha256::digest(&payload)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    file.insert("sha256".to_owned(), serde_json::json!(sha));
+    if let Some(directory) = std::env::var_os("BEACON_LEGACY_PARQUET_TEST_DIR") {
+        let directory = std::path::PathBuf::from(directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(directory.join("panel.parquet"), &payload).unwrap();
+        std::fs::write(
+            directory.join("export.json"),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+    }
+    let export: Export = serde_json::from_value(manifest).unwrap();
+    let imported = export
+        .import(parse_cutoff("2026-11-30").unwrap(), |name| {
+            assert_eq!(name, "panel.parquet");
+            Ok(payload.clone())
+        })
+        .unwrap();
+    imported.verify().unwrap();
+    let rows = &imported.tables[0].series.as_ref().unwrap().rows;
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[1].period.timestamp_nanos_opt(), Some(dates[1]));
+    assert_eq!(rows[1].entities, ["B"]);
+    assert_eq!(rows[1].value, None);
+}

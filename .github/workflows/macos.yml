@@ -34,6 +34,7 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
+          export BEACON_LEGACY_PARQUET_TEST_DIR="$RUNNER_TEMP/beacon-parquet-case"
           cargo test --workspace --locked --release
       - name: Package the app
         run: |
@@ -68,7 +69,8 @@ jobs:
           test -s "$fresh/BEACON.app/Contents/Resources/BEACON.icns"
           python tests/verify_bundle.py "$fresh/BEACON.app" "$reference" \
             "$RUNNER_TEMP/fire_sale.py" "$RUNNER_TEMP/liquidity_spiral.py" \
-            "$RUNNER_TEMP/regulatory.py" "$RUNNER_TEMP/exceptions.py" "$RUNNER_TEMP/network_estimation.py"
+            "$RUNNER_TEMP/regulatory.py" "$RUNNER_TEMP/exceptions.py" "$RUNNER_TEMP/network_estimation.py" \
+            "$RUNNER_TEMP/beacon-parquet-case/export.json"
       - name: Benchmark clearing and fire sales
         run: |
           cargo test -p beacon-core --locked --release benchmark_single_layer -- --ignored --nocapture
