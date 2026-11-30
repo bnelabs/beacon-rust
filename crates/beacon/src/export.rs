@@ -9,17 +9,26 @@ use rustix::fs::{CWD, RenameFlags, renameat_with};
 use serde::Serialize;
 
 pub(crate) fn write_json(value: &impl Serialize, destination: &Path) -> Result<()> {
+    write_new_file(destination, |file| {
+        let mut output = BufWriter::new(file);
+        serde_json::to_writer_pretty(&mut output, value)?;
+        output.write_all(b"\n")?;
+        output.flush()?;
+        Ok(())
+    })
+}
+
+pub(crate) fn write_bytes(bytes: &[u8], destination: &Path) -> Result<()> {
+    write_new_file(destination, |file| Ok(file.write_all(bytes)?))
+}
+
+fn write_new_file(destination: &Path, write: impl FnOnce(&mut File) -> Result<()>) -> Result<()> {
     let parent = destination
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut staged = tempfile::NamedTempFile::new_in(parent)?;
-    {
-        let mut output = BufWriter::new(staged.as_file_mut());
-        serde_json::to_writer_pretty(&mut output, value)?;
-        output.write_all(b"\n")?;
-        output.flush()?;
-    }
+    write(staged.as_file_mut())?;
     staged.as_file().sync_all()?;
     staged
         .persist_noclobber(destination)

@@ -67,6 +67,19 @@ beacon --db workspace.redb legacy exposure list
 beacon --db workspace.redb legacy exposure as-of "Synthetic Reporting Desk" --cutoff 2025-01-02
 ```
 
+## Legacy jobs and result files
+
+The portable job export wraps a completed or failed 6.2.4 job response in `job`, with a short `instance` label that identifies the original deployment without a server path or hostname. A completed job can have no separate files. For a job with files, declare each adjacent `filename`, `sha256` and `byte_size` in `artifacts`. Supported attachment extensions are JSON, CSV, Parquet, PDF, XLSX, text and Markdown, with 64 MiB total per job. The importer verifies and stores the exact bytes. It reads only the named adjacent regular files, independent of path references in the old result. [Original job response](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/schemas/job.py#L19-L34) · [Original report artifact lookup](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/api/routes/reports_v2.py#L42-L48) · [Synthetic job export](../../fixtures/legacy-job/export.json)
+
+The job summary retains its original state and timestamps, settings, result metadata and errors. A 6.2.4 cancellation appears as the original failed state with its cancellation message. Rust calculates the archive identity from the declared instance and original job ID. Repeat import preserves its first Rust receipt. A conflicting export for that identity is refused. In **Jobs**, import the manifest and use **Save a copy** to retrieve any verified result file. Backups retain the read-only record and attachments. [Original cancellation state](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/services/job_service.py#L146-L170)
+
+```sh
+beacon --db workspace.redb legacy job import fixtures/legacy-job/export.json
+beacon --db workspace.redb legacy job list
+beacon --db workspace.redb legacy job show <archive-id>
+beacon --db workspace.redb legacy job extract <archive-id> summary.json saved-summary.json
+```
+
 ## Release measurement
 
 Run the bundled `beacon desktop-check` to open a fresh temporary workspace using the normal desktop renderer. Readiness is the first frame with workspace data loaded and controls enabled. The probe samples process resident memory after two seconds of settled time, closes the app, and removes the temporary workspace. It prints the elapsed milliseconds and resident bytes as JSON. The hosted workflow runs the probe wherever its arm64 runner has a macOS GUI session. The migration targets are a two-second startup and at most 200 MiB settled resident memory.

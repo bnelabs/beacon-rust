@@ -469,6 +469,7 @@ dependencies = [
 name = "beacon-core"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "bytes",
  "chrono",
  "csv",

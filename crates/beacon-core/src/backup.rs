@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::legacy::jobs::ArchivedJob;
 use crate::{Dataset, Result, digest, invalid};
 use crate::{
     legacy::ImportedSnapshot, legacy::exposure::ImportedExposure, monitoring::MonitorHistory,
@@ -28,6 +29,8 @@ pub struct State {
     pub legacy: Vec<ImportedSnapshot>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub legacy_exposures: Vec<ImportedExposure>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub legacy_jobs: Vec<ArchivedJob>,
 }
 
 impl Archive {
@@ -45,6 +48,9 @@ impl Archive {
             (&a.manifest.source_institution, a.manifest.uploaded_at)
                 .cmp(&(&b.manifest.source_institution, b.manifest.uploaded_at))
         });
+        state
+            .legacy_jobs
+            .sort_unstable_by(|a, b| a.archive_id.cmp(&b.archive_id));
         state.validate()?;
         let content_sha256 = digest(&(VERSION, created_at, &state))?;
         Ok(Self {
@@ -98,6 +104,13 @@ impl State {
                 return Err(invalid("The backup repeats a legacy exposure vintage."));
             }
             exposure.verify()?;
+        }
+        let mut jobs = BTreeSet::new();
+        for job in &self.legacy_jobs {
+            if !jobs.insert(job.archive_id.as_str()) {
+                return Err(invalid("The backup repeats a legacy job archive ID."));
+            }
+            job.verify()?;
         }
         Ok(())
     }

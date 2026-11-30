@@ -11,6 +11,8 @@ mod desktop;
 #[cfg(target_os = "macos")]
 mod desktop_estimation;
 #[cfg(target_os = "macos")]
+mod desktop_jobs;
+#[cfg(target_os = "macos")]
 mod desktop_monitor;
 #[cfg(target_os = "macos")]
 mod desktop_network;
@@ -166,6 +168,27 @@ enum LegacyCommand {
     Exposure {
         #[command(subcommand)]
         command: LegacyExposureCommand,
+    },
+    /// Import and inspect completed or failed legacy jobs.
+    Job {
+        #[command(subcommand)]
+        command: LegacyJobCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum LegacyJobCommand {
+    /// Archive the legacy job and its declared result files.
+    Import { manifest: PathBuf },
+    /// List archived legacy jobs.
+    List,
+    /// Show the job settings, original status, results and file digests.
+    Show { archive_id: String },
+    /// Save a verified copy of an archived artifact to a new file.
+    Extract {
+        archive_id: String,
+        filename: String,
+        destination: PathBuf,
     },
 }
 
@@ -366,6 +389,29 @@ fn main() -> Result<()> {
                                 "available": matrix.is_some(),
                                 "matrix": matrix,
                             }))
+                        }
+                    },
+                    LegacyCommand::Job { command } => match command {
+                        LegacyJobCommand::Import { manifest } => {
+                            print_json(&legacy::import_job(&db, &manifest)?)
+                        }
+                        LegacyJobCommand::List => print_json(&Store::open(&db)?.archived_jobs()?),
+                        LegacyJobCommand::Show { archive_id } => {
+                            let archive = Store::open(&db)?.archived_job(&archive_id)?;
+                            print_json(&serde_json::json!({
+                                "archive": store::ArchivedJobSummary::from(&archive),
+                                "job": archive.job,
+                                "artifacts": archive.artifacts.iter().map(|entry| &entry.spec).collect::<Vec<_>>(),
+                            }))
+                        }
+                        LegacyJobCommand::Extract {
+                            archive_id,
+                            filename,
+                            destination,
+                        } => {
+                            let archive = Store::open(&db)?.archived_job(&archive_id)?;
+                            legacy::save_job_artifact(&archive, &filename, &destination)?;
+                            print_json(&serde_json::json!({"saved": true, "filename": filename}))
                         }
                     },
                 },

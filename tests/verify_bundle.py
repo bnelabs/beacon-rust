@@ -441,6 +441,27 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         (conflict / "export.json").write_text(json.dumps(modified))
         (conflict / "matrix.csv").write_bytes(exposure.with_name("matrix.csv").read_bytes())
         command("legacy", "exposure", "import", conflict / "export.json", error="different exposure evidence")
+        job_manifest = fixture.parent / "legacy-job" / "export.json"
+        imported_job = command("legacy", "job", "import", job_manifest)
+        assert imported_job["inserted"]
+        assert command("legacy", "job", "import", job_manifest) == {**imported_job, "inserted": False}
+        job_id = imported_job["archive"]["archive_id"]
+        assert command("legacy", "job", "list") == [imported_job["archive"]]
+        job_view = command("legacy", "job", "show", job_id)
+        assert job_view["job"]["status"] == "completed" and job_view["job"]["progress"] == 100
+        assert job_view["job"]["result"]["quality_score"] == 0.92
+        artifact = job_manifest.with_name("summary.json").read_bytes()
+        assert job_view["artifacts"][0]["sha256"] == sha256(artifact).hexdigest()
+        bad_job = root / "bad-job"
+        bad_job.mkdir()
+        bad_manifest = bad_job / "export.json"
+        bad_manifest.write_bytes(job_manifest.read_bytes())
+        bad_artifact = bad_job / "summary.json"
+        bad_artifact.symlink_to(job_manifest.with_name("summary.json"))
+        command("legacy", "job", "import", bad_manifest, error="regular export file")
+        bad_artifact.unlink()
+        bad_artifact.write_bytes(b" " * len(artifact))
+        command("legacy", "job", "import", bad_manifest, error="does not match its declared size or SHA-256")
         command("monitor", "threshold", "ecb-estr", "--above", "3")
         backup_file = root / "workspace.beacon-backup"
         restored_db = root / "restored.redb"
@@ -448,6 +469,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         assert created["datasets"] == 1 and created["monitoring_histories"] == 1
         assert created["legacy_snapshots"] == 1
         assert created["legacy_exposures"] == 2
+        assert created["legacy_jobs"] == 1
         assert created == command("backup", "verify", backup_file)
         assert created == command("backup", "restore", backup_file, restored_db)
         assert command("list", workspace=restored_db) == command("list")
@@ -461,11 +483,17 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         assert command(
             "legacy", "exposure", "as-of", source, "--cutoff", later_cutoff, workspace=restored_db
         ) == later_view
+        assert command("legacy", "job", "show", job_id, workspace=restored_db) == job_view
+        extracted = root / "restored-summary.json"
+        assert command("legacy", "job", "extract", job_id, "summary.json", extracted, workspace=restored_db)["saved"]
+        assert artifact == extracted.read_bytes()
+        command("legacy", "job", "extract", job_id, "summary.json", extracted, workspace=restored_db, error="Save a new file")
         command("backup", "restore", backup_file, restored_db, error="Choose a new file")
         print("A fresh restored database preserved the certified cutoff and monitoring threshold.")
         print("The legacy snapshot kept its original fingerprint, panel grain, missing value and capture cutoff through backup.")
         print("The fresh app imported Snappy Parquet with the same snapshot ID and a nanosecond timestamp.")
         print("Archived exposure receipts gated the CSV and Snappy Parquet editions at the exact cutoff, including after restore.")
+        print("The legacy job kept its original status, settings and exact result-file bytes through backup and restore.")
         print("Balance sheet ratios and creditor losses matched BEACON 6.2.4 under its historical factor edition.")
         print("The funding shock, positions, margin and amplification matched the pinned spiral.")
         print("Coupled fire sale matched the pinned round path and zero-impact comparison.")

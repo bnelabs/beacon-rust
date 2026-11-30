@@ -1,13 +1,18 @@
-use std::fs;
+use std::fs::File;
 use std::path::Path;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use beacon_core::legacy::exposure::{self, ImportedExposure};
+use beacon_core::legacy::jobs::{self, ArchivedJob};
 use beacon_core::legacy::{Export, ImportedSnapshot};
 use chrono::{DateTime, Utc};
+use rustix::fs::{Mode, OFlags};
 use serde::Serialize;
 
-use crate::store::{Store, read_bounded};
+use crate::export;
+use crate::store::{ArchivedJobSummary, Store, read_bounded, read_file_bounded};
+
+const MAX_PAYLOAD: usize = 64 * 1024 * 1024;
 
 #[derive(Debug, Serialize)]
 pub struct Summary {
@@ -53,7 +58,9 @@ impl From<&ImportedSnapshot> for Summary {
 pub fn import(db: &Path, path: &Path) -> Result<ImportSummary> {
     let directory = path.parent().context("Choose a legacy export manifest.")?;
     let export: Export = serde_json::from_slice(&read_bounded(path, 1024 * 1024)?)?;
-    let snapshot = export.import(Utc::now(), |filename| read_payload(directory, filename))?;
+    let snapshot = export.import(Utc::now(), |filename| {
+        read_payload(directory, filename, MAX_PAYLOAD)
+    })?;
     let store = Store::open(db)?;
     let (snapshot, inserted) = store.save_legacy(snapshot)?;
     Ok(ImportSummary {
@@ -65,18 +72,47 @@ pub fn import(db: &Path, path: &Path) -> Result<ImportSummary> {
 pub fn import_exposure(db: &Path, path: &Path) -> Result<(ImportedExposure, bool)> {
     let directory = path.parent().context("Choose a legacy exposure export.")?;
     let export: exposure::Export = serde_json::from_slice(&read_bounded(path, 1024 * 1024)?)?;
-    let exposure = export.import(Utc::now(), |filename| read_payload(directory, filename))?;
+    let exposure = export.import(Utc::now(), |filename| {
+        read_payload(directory, filename, MAX_PAYLOAD)
+    })?;
     Store::open(db)?.save_legacy_exposure(exposure)
 }
 
-fn read_payload(directory: &Path, filename: &str) -> beacon_core::Result<Vec<u8>> {
+#[derive(Serialize)]
+pub struct JobImport {
+    pub inserted: bool,
+    pub archive: ArchivedJobSummary,
+}
+
+pub fn import_job(db: &Path, path: &Path) -> Result<JobImport> {
+    let directory = path.parent().context("Choose a legacy job export.")?;
+    let export: jobs::Export = serde_json::from_slice(&read_bounded(path, 1024 * 1024)?)?;
+    let archive = export.import(Utc::now(), |filename, size| {
+        read_payload(directory, filename, size)
+    })?;
+    let (archive, inserted) = Store::open(db)?.save_archived_job(&archive)?;
+    Ok(JobImport { inserted, archive })
+}
+
+pub fn save_job_artifact(archive: &ArchivedJob, filename: &str, destination: &Path) -> Result<()> {
+    let artifact = archive
+        .artifacts
+        .iter()
+        .find(|artifact| artifact.spec.filename == filename)
+        .context("Unknown archive attachment.")?;
+    export::write_bytes(artifact.bytes(), destination)
+}
+
+fn read_payload(directory: &Path, filename: &str, limit: usize) -> beacon_core::Result<Vec<u8>> {
     let payload = directory.join(filename);
     let read = || -> Result<Vec<u8>> {
-        ensure!(
-            fs::symlink_metadata(&payload)?.is_file(),
-            "Legacy payload {filename:?} must be a regular file in the export folder."
-        );
-        read_bounded(&payload, 64 * 1024 * 1024)
+        let descriptor = rustix::fs::open(
+            &payload,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .with_context(|| format!("Read the regular export file {filename:?}"))?;
+        read_file_bounded(File::from(descriptor), &payload, limit as u64)
     };
     read().map_err(|error| beacon_core::Error::Invalid(error.to_string()))
 }

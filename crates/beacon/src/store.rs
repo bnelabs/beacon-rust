@@ -1,3 +1,5 @@
+mod legacy_jobs;
+
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::Read;
@@ -10,6 +12,7 @@ use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::monitoring::{Feed, MonitorHistory};
 use beacon_core::{Batch, Dataset, ImportSummary, Manifest};
 use chrono::{DateTime, Utc};
+pub use legacy_jobs::Summary as ArchivedJobSummary;
 use redb::{
     Database, ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable, TableDefinition,
     TableError,
@@ -68,6 +71,7 @@ impl Store {
         txn.open_table(MONITOR)?;
         txn.open_table(LEGACY)?;
         txn.open_table(LEGACY_EXPOSURES)?;
+        legacy_jobs::prepare(&txn)?;
         txn.commit()?;
         Ok(Self(db))
     }
@@ -151,6 +155,7 @@ impl Store {
                 monitoring,
                 legacy: read_legacy_catalogue(&txn)?,
                 legacy_exposures,
+                legacy_jobs: legacy_jobs::archive_all(&txn)?,
             },
             Utc::now(),
         )?)
@@ -191,6 +196,7 @@ impl Store {
                 legacy_exposures.insert(exposure_key(exposure), encoded.as_slice())?;
             }
         }
+        legacy_jobs::restore(&txn, &state.legacy_jobs)?;
         txn.commit()?;
         Ok(())
     }
@@ -427,6 +433,10 @@ pub fn default_path() -> Result<PathBuf> {
 
 pub fn read_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {
     let file = File::open(path).with_context(|| format!("Open {}", path.display()))?;
+    read_file_bounded(file, path, max_bytes)
+}
+
+pub(crate) fn read_file_bounded(file: File, path: &Path, max_bytes: u64) -> Result<Vec<u8>> {
     if !file.metadata()?.is_file() {
         bail!("Choose a regular file at {}.", path.display());
     }
@@ -436,9 +446,9 @@ pub fn read_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {
         .with_context(|| format!("Read {}", path.display()))?;
     if bytes.len() as u64 > max_bytes {
         bail!(
-            "{} exceeds the {} MiB size limit.",
+            "{} exceeds the {} byte size limit.",
             path.display(),
-            max_bytes / MIB
+            max_bytes
         );
     }
     Ok(bytes)

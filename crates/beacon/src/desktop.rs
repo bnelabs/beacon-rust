@@ -4,16 +4,19 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use anyhow::{Context, Result};
 use beacon_core::legacy::ImportedSnapshot;
 use beacon_core::legacy::exposure::ImportedExposure;
+use beacon_core::legacy::jobs::ArchivedJob;
 use beacon_core::monitoring::{Feed, View};
 use beacon_core::{Assumptions, Clock, EXAMPLE_AFTER, EXAMPLE_BEFORE, Run, parse_cutoff};
 use chrono::{DateTime, SecondsFormat, Utc};
 use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 
+use crate::desktop_jobs::{self, Action as JobAction};
 use crate::desktop_monitor::{self, Action};
 use crate::desktop_network::{self, NetworkView};
 use crate::desktop_probe::{Measurement, Metrics, Probe};
 use crate::desktop_scenarios::{self, Action as ScenarioAction};
 use crate::desktop_storage::{self, Action as StorageAction};
+use crate::store::ArchivedJobSummary;
 use crate::store::Store;
 use crate::workflow::{Preview, Selection, parse_endowment, preview};
 use crate::{backup, export, legacy, monitoring, scenarios};
@@ -80,6 +83,7 @@ enum Page {
     Clearing,
     Monitoring,
     Scenarios,
+    Jobs,
     Workspace,
 }
 
@@ -93,6 +97,7 @@ struct Desktop {
     legacy_snapshot: Option<Box<ImportedSnapshot>>,
     legacy_cutoff: String,
     legacy_exposures: desktop_storage::Exposures,
+    archived_jobs: desktop_jobs::Panel,
     db: PathBuf,
     catalogue: Vec<(String, String)>,
     selected: Option<Selection>,
@@ -114,6 +119,7 @@ enum Update {
         monitoring: Vec<View>,
         legacy: Vec<legacy::Summary>,
         exposure_sources: Vec<String>,
+        archived_jobs: Vec<ArchivedJobSummary>,
     },
     Monitoring(Vec<View>),
     Scenario(desktop_scenarios::Report),
@@ -140,6 +146,12 @@ enum Update {
         inserted: bool,
     },
     LegacyExposureOpened(Option<Box<ImportedExposure>>),
+    ArchivedJobImported {
+        archive: Box<ArchivedJob>,
+        catalogue: Vec<ArchivedJobSummary>,
+        inserted: bool,
+    },
+    ArchivedJobOpened(Box<ArchivedJob>),
 }
 
 impl Desktop {
@@ -154,6 +166,7 @@ impl Desktop {
             legacy_snapshot: None,
             legacy_cutoff: today(),
             legacy_exposures: desktop_storage::Exposures::default(),
+            archived_jobs: desktop_jobs::Panel::default(),
             db,
             catalogue: Vec::new(),
             selected: None,
@@ -194,13 +207,16 @@ impl Desktop {
             };
             let monitoring = monitoring::views(&path, &Feed::ALL, Utc::now())?;
             let legacy = legacy::list(&path)?;
-            let exposure_sources = Store::open(&path)?.legacy_exposure_sources()?;
+            let store = Store::open(&path)?;
+            let exposure_sources = store.legacy_exposure_sources()?;
+            let archived_jobs = store.archived_jobs()?;
             Ok(Update::Opened {
                 path,
                 catalogue,
                 monitoring,
                 legacy,
                 exposure_sources,
+                archived_jobs,
             })
         });
     }
@@ -269,9 +285,41 @@ impl Desktop {
                 }
             };
             Ok(Update::Notice(format!(
-                "{verb} · Datasets {} · Monitoring histories {} · Legacy snapshots {} · Exposure vintages {}",
-                summary.datasets, summary.monitoring_histories, summary.legacy_snapshots, summary.legacy_exposures
+                "{verb} · Datasets {} · Monitoring histories {} · Legacy snapshots {} · Exposure vintages {} · Archived jobs {}",
+                summary.datasets, summary.monitoring_histories, summary.legacy_snapshots, summary.legacy_exposures, summary.legacy_jobs
             )))
+        });
+    }
+
+    fn job_action(&mut self, ctx: &egui::Context, action: JobAction) {
+        let caption = match &action {
+            JobAction::Import(_) => "Verifying legacy job and result files…",
+            JobAction::Open(_) => "Reading archived job…",
+            JobAction::SaveArtifact { .. } => "Saving a verified copy…",
+        };
+        let db = self.db.clone();
+        self.work(ctx, caption, move || match action {
+            JobAction::Import(path) => {
+                let imported = legacy::import_job(&db, &path)?;
+                let store = Store::open(&db)?;
+                Ok(Update::ArchivedJobImported {
+                    archive: Box::new(store.archived_job(&imported.archive.archive_id)?),
+                    catalogue: store.archived_jobs()?,
+                    inserted: imported.inserted,
+                })
+            }
+            JobAction::Open(id) => Ok(Update::ArchivedJobOpened(Box::new(
+                Store::open(&db)?.archived_job(&id)?,
+            ))),
+            JobAction::SaveArtifact {
+                archive_id,
+                filename,
+                destination,
+            } => {
+                let archive = Store::open(&db)?.archived_job(&archive_id)?;
+                legacy::save_job_artifact(&archive, &filename, &destination)?;
+                Ok(Update::Exported(destination))
+            }
         });
     }
 
@@ -823,6 +871,7 @@ impl eframe::App for Desktop {
                 monitoring,
                 legacy,
                 exposure_sources,
+                archived_jobs,
             }) => {
                 self.db = path;
                 self.catalogue = catalogue;
@@ -837,6 +886,10 @@ impl eframe::App for Desktop {
                 self.legacy_snapshot = None;
                 self.legacy_cutoff = today();
                 self.legacy_exposures = desktop_storage::Exposures::new(exposure_sources);
+                self.archived_jobs = desktop_jobs::Panel {
+                    catalogue: archived_jobs,
+                    selected: None,
+                };
                 self.reset_override();
             }
             Ok(Update::Monitoring(views)) => self.monitor.update(views),
@@ -903,6 +956,23 @@ impl eframe::App for Desktop {
             Ok(Update::LegacyExposureOpened(archived)) => {
                 self.legacy_exposures.show_result(archived)
             }
+            Ok(Update::ArchivedJobImported {
+                archive,
+                catalogue,
+                inserted,
+            }) => {
+                self.archived_jobs = desktop_jobs::Panel {
+                    catalogue,
+                    selected: Some(archive),
+                };
+                let message = if inserted {
+                    "Legacy job imported"
+                } else {
+                    "Legacy job already imported"
+                };
+                self.status = Some((false, message.to_owned()));
+            }
+            Ok(Update::ArchivedJobOpened(archive)) => self.archived_jobs.selected = Some(archive),
             Err(error) => self.status = Some((true, format!("{error:#}"))),
         }
     }
@@ -929,6 +999,7 @@ impl eframe::App for Desktop {
                         (Page::Clearing, "Clearing"),
                         (Page::Monitoring, "Monitoring"),
                         (Page::Scenarios, "Scenarios"),
+                        (Page::Jobs, "Jobs"),
                         (Page::Workspace, "Workspace"),
                     ] {
                         let selected = self.page == page;
@@ -987,6 +1058,11 @@ impl eframe::App for Desktop {
                             self.scenario_action(&ui.ctx().clone(), action);
                         }
                     }
+                    Page::Jobs => {
+                        if let Some(action) = desktop_jobs::sidebar(ui) {
+                            self.job_action(&ui.ctx().clone(), action);
+                        }
+                    }
                     Page::Workspace => {
                         if let Some(action) = desktop_storage::sidebar(ui) {
                             self.storage_action(&ui.ctx().clone(), action);
@@ -1008,6 +1084,11 @@ impl eframe::App for Desktop {
                             Page::Clearing => self.workspace(ui),
                             Page::Scenarios => self.scenarios.workspace(ui),
                             Page::Workspace => self.storage_workspace(ui),
+                            Page::Jobs => {
+                                if let Some(action) = self.archived_jobs.workspace(ui) {
+                                    self.job_action(&ui.ctx().clone(), action);
+                                }
+                            }
                             Page::Monitoring => {
                                 if let Some(action) = self.monitor.workspace(ui) {
                                     self.monitor_action(&ui.ctx().clone(), action);
