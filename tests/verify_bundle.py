@@ -426,6 +426,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         monitored = command("monitor", "status")
         assert [feed["contract"]["id"] for feed in monitored] == [
             "fred-rrp", "ecb-estr", "bis-credit-ratio", "bis-credit-gap",
+            "nyfed-sofr", "nyfed-sofr-99", "nyfed-effr", "nyfed-obfr",
         ]
         assert all(feed["freshness"] == "unavailable" for feed in monitored)
         command("monitor", "threshold", "ecb-estr", "--above", "3")
