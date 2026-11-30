@@ -1,4 +1,5 @@
 mod legacy_jobs;
+mod queue;
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -13,6 +14,7 @@ use beacon_core::monitoring::{Feed, MonitorHistory};
 use beacon_core::{Batch, Dataset, ImportSummary, Manifest};
 use chrono::{DateTime, Utc};
 pub use legacy_jobs::Summary as ArchivedJobSummary;
+pub(crate) use queue::Finish as JobFinish;
 use redb::{
     Database, ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable, TableDefinition,
     TableError,
@@ -72,6 +74,7 @@ impl Store {
         txn.open_table(LEGACY)?;
         txn.open_table(LEGACY_EXPOSURES)?;
         legacy_jobs::prepare(&txn)?;
+        queue::prepare(&txn)?;
         txn.commit()?;
         Ok(Self(db))
     }
@@ -156,6 +159,7 @@ impl Store {
                 legacy: read_legacy_catalogue(&txn)?,
                 legacy_exposures,
                 legacy_jobs: legacy_jobs::archive_all(&txn)?,
+                clearing_jobs: queue::archive_all(&txn)?,
             },
             Utc::now(),
         )?)
@@ -197,6 +201,7 @@ impl Store {
             }
         }
         legacy_jobs::restore(&txn, &state.legacy_jobs)?;
+        queue::restore(&txn, &state.clearing_jobs)?;
         txn.commit()?;
         Ok(())
     }

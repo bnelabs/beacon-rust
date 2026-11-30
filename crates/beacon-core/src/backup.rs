@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::legacy::jobs::ArchivedJob;
+use crate::queue::Job;
 use crate::{Dataset, Result, digest, invalid};
 use crate::{
     legacy::ImportedSnapshot, legacy::exposure::ImportedExposure, monitoring::MonitorHistory,
@@ -31,6 +32,8 @@ pub struct State {
     pub legacy_exposures: Vec<ImportedExposure>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub legacy_jobs: Vec<ArchivedJob>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clearing_jobs: Vec<Job>,
 }
 
 impl Archive {
@@ -51,6 +54,7 @@ impl Archive {
         state
             .legacy_jobs
             .sort_unstable_by(|a, b| a.archive_id.cmp(&b.archive_id));
+        state.clearing_jobs.sort_unstable_by_key(|job| job.entry.id);
         state.validate()?;
         let content_sha256 = digest(&(VERSION, created_at, &state))?;
         Ok(Self {
@@ -111,6 +115,25 @@ impl State {
                 return Err(invalid("The backup repeats a legacy job archive ID."));
             }
             job.verify()?;
+        }
+        let mut entries = BTreeSet::new();
+        let mut keys = BTreeSet::new();
+        for job in &self.clearing_jobs {
+            if !entries.insert(job.entry.id) || !keys.insert(&job.entry.idempotency_key) {
+                return Err(invalid(
+                    "The backup repeats a clearing job or idempotency key.",
+                ));
+            }
+            job.verify()?;
+        }
+        for job in &self.clearing_jobs {
+            if let Some(previous) = job.entry.retry_of
+                && !entries.contains(&previous)
+            {
+                return Err(invalid(
+                    "The backup lacks the original clearing job for a retry.",
+                ));
+            }
         }
         Ok(())
     }

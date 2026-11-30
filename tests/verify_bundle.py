@@ -462,6 +462,18 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         bad_artifact.unlink()
         bad_artifact.write_bytes(b" " * len(artifact))
         command("legacy", "job", "import", bad_manifest, error="does not match its declared size or SHA-256")
+        queued = command("job", "submit", "--example", "--cutoff", "2025-01-06", "--request-key", "example-before")
+        assert queued["state"]["status"] == "queued"
+        assert queued == command("job", "submit", "--example", "--cutoff", "2025-01-06", "--request-key", "example-before")
+        command("job", "submit", "--example", "--cutoff", "2025-01-09", "--request-key", "example-before",
+                error="different clearing inputs")
+        cancel_pending = command("job", "submit", "--example", "--cutoff", "2025-01-09")
+        assert command("job", "cancel", cancel_pending["id"])["state"]["status"] == "canceled"
+        settled = command("job", "work")
+        assert [entry["state"]["status"] for entry in settled] == ["canceled", "completed"]
+        queued_result_dir = root / "queued-result"
+        assert command("job", "result", queued["id"], "--output", queued_result_dir) == early
+        assert command("replay", queued_result_dir / "result.json") == early
         command("monitor", "threshold", "ecb-estr", "--above", "3")
         backup_file = root / "workspace.beacon-backup"
         restored_db = root / "restored.redb"
@@ -470,6 +482,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         assert created["legacy_snapshots"] == 1
         assert created["legacy_exposures"] == 2
         assert created["legacy_jobs"] == 1
+        assert created["clearing_jobs"] == 2
         assert created == command("backup", "verify", backup_file)
         assert created == command("backup", "restore", backup_file, restored_db)
         assert command("list", workspace=restored_db) == command("list")
@@ -488,12 +501,15 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         assert command("legacy", "job", "extract", job_id, "summary.json", extracted, workspace=restored_db)["saved"]
         assert artifact == extracted.read_bytes()
         command("legacy", "job", "extract", job_id, "summary.json", extracted, workspace=restored_db, error="Save a new file")
+        assert command("job", "list", workspace=restored_db) == settled
+        assert command("job", "result", queued["id"], workspace=restored_db) == early
         command("backup", "restore", backup_file, restored_db, error="Choose a new file")
         print("A fresh restored database preserved the certified cutoff and monitoring threshold.")
         print("The legacy snapshot kept its original fingerprint, panel grain, missing value and capture cutoff through backup.")
         print("The fresh app imported Snappy Parquet with the same snapshot ID and a nanosecond timestamp.")
         print("Archived exposure receipts gated the CSV and Snappy Parquet editions at the exact cutoff, including after restore.")
         print("The legacy job kept its original status, settings and exact result-file bytes through backup and restore.")
+        print("Durable clearing kept idempotency, cancellation, exact replay and its result across restore.")
         print("Balance sheet ratios and creditor losses matched BEACON 6.2.4 under its historical factor edition.")
         print("The funding shock, positions, margin and amplification matched the pinned spiral.")
         print("Coupled fire sale matched the pinned round path and zero-impact comparison.")

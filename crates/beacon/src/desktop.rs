@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use anyhow::{Context, Result};
@@ -6,6 +8,7 @@ use beacon_core::legacy::ImportedSnapshot;
 use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::legacy::jobs::ArchivedJob;
 use beacon_core::monitoring::{Feed, View};
+use beacon_core::queue::{Entry, Request, State};
 use beacon_core::{Assumptions, Clock, EXAMPLE_AFTER, EXAMPLE_BEFORE, Run, parse_cutoff};
 use chrono::{DateTime, SecondsFormat, Utc};
 use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
@@ -19,7 +22,7 @@ use crate::desktop_storage::{self, Action as StorageAction};
 use crate::store::ArchivedJobSummary;
 use crate::store::Store;
 use crate::workflow::{Preview, Selection, parse_endowment, preview};
-use crate::{backup, export, legacy, monitoring, scenarios};
+use crate::{backup, export, jobs, legacy, monitoring, scenarios};
 
 pub(crate) const INK: Color32 = Color32::from_rgb(24, 39, 51);
 pub(crate) const MUTED: Color32 = Color32::from_rgb(78, 96, 108);
@@ -98,6 +101,7 @@ struct Desktop {
     legacy_cutoff: String,
     legacy_exposures: desktop_storage::Exposures,
     archived_jobs: desktop_jobs::Panel,
+    queue_worker: Option<QueueWorker>,
     db: PathBuf,
     catalogue: Vec<(String, String)>,
     selected: Option<Selection>,
@@ -120,6 +124,7 @@ enum Update {
         legacy: Vec<legacy::Summary>,
         exposure_sources: Vec<String>,
         archived_jobs: Vec<ArchivedJobSummary>,
+        queue: Vec<Entry>,
     },
     Monitoring(Vec<View>),
     Scenario(desktop_scenarios::Report),
@@ -152,6 +157,26 @@ enum Update {
         inserted: bool,
     },
     ArchivedJobOpened(Box<ArchivedJob>),
+    Queued(Entry),
+    QueueEntry(Entry),
+    QueueRefreshed(Vec<Entry>),
+    QueuedResult(u64, Box<Run>),
+}
+
+struct QueueWorker {
+    stop: Arc<AtomicBool>,
+    events: Receiver<QueueEvent>,
+}
+
+enum QueueEvent {
+    Changed(Entry),
+    Finished(Result<Vec<Entry>>),
+}
+
+impl Drop for QueueWorker {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
 }
 
 impl Desktop {
@@ -167,6 +192,7 @@ impl Desktop {
             legacy_cutoff: today(),
             legacy_exposures: desktop_storage::Exposures::default(),
             archived_jobs: desktop_jobs::Panel::default(),
+            queue_worker: None,
             db,
             catalogue: Vec::new(),
             selected: None,
@@ -207,9 +233,11 @@ impl Desktop {
             };
             let monitoring = monitoring::views(&path, &Feed::ALL, Utc::now())?;
             let legacy = legacy::list(&path)?;
-            let store = Store::open(&path)?;
-            let exposure_sources = store.legacy_exposure_sources()?;
-            let archived_jobs = store.archived_jobs()?;
+            let (exposure_sources, archived_jobs) = {
+                let store = Store::open(&path)?;
+                (store.legacy_exposure_sources()?, store.archived_jobs()?)
+            };
+            let queue = jobs::list(&path)?;
             Ok(Update::Opened {
                 path,
                 catalogue,
@@ -217,6 +245,7 @@ impl Desktop {
                 legacy,
                 exposure_sources,
                 archived_jobs,
+                queue,
             })
         });
     }
@@ -293,12 +322,37 @@ impl Desktop {
 
     fn job_action(&mut self, ctx: &egui::Context, action: JobAction) {
         let caption = match &action {
+            JobAction::Work => {
+                self.start_queue(ctx);
+                return;
+            }
+            JobAction::Refresh => "Reading job history…",
+            JobAction::Cancel(_) => "Canceling job…",
+            JobAction::Retry(_) => "Queueing a new attempt…",
+            JobAction::ViewResult(_) => "Reading clearing result…",
+            JobAction::ExportResult { .. } => "Writing JSON and CSV…",
             JobAction::Import(_) => "Verifying legacy job and result files…",
             JobAction::Open(_) => "Reading archived job…",
             JobAction::SaveArtifact { .. } => "Saving a verified copy…",
         };
         let db = self.db.clone();
         self.work(ctx, caption, move || match action {
+            JobAction::Work => unreachable!("Handled queue worker launch"),
+            JobAction::Refresh => Ok(Update::QueueRefreshed(jobs::list(&db)?)),
+            JobAction::Cancel(id) => {
+                jobs::with_store(&db, |store| Ok(Update::QueueEntry(store.cancel_job(id)?)))
+            }
+            JobAction::Retry(id) => {
+                jobs::with_store(&db, |store| Ok(Update::QueueEntry(store.retry_job(id)?)))
+            }
+            JobAction::ViewResult(id) => jobs::with_store(&db, |store| {
+                Ok(Update::QueuedResult(id, Box::new(store.job_result(id)?)))
+            }),
+            JobAction::ExportResult { id, destination } => {
+                let run = jobs::with_store(&db, |store| store.job_result(id))?;
+                export::write(&run, &destination)?;
+                Ok(Update::Exported(destination))
+            }
             JobAction::Import(path) => {
                 let imported = legacy::import_job(&db, &path)?;
                 let store = Store::open(&db)?;
@@ -321,6 +375,54 @@ impl Desktop {
                 Ok(Update::Exported(destination))
             }
         });
+    }
+
+    fn start_queue(&mut self, ctx: &egui::Context) {
+        if self.queue_worker.is_some() {
+            return;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let worker_stop = Arc::clone(&stop);
+        let (sender, events) = mpsc::channel();
+        let db = self.db.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let result = jobs::drain(&db, &worker_stop, |entry| {
+                let _ = sender.send(QueueEvent::Changed(entry));
+                ctx.request_repaint();
+            });
+            let _ = sender.send(QueueEvent::Finished(result));
+            ctx.request_repaint();
+        });
+        self.status = None;
+        self.queue_worker = Some(QueueWorker { stop, events });
+    }
+
+    fn poll_queue(&mut self) {
+        let Some(worker) = &self.queue_worker else {
+            return;
+        };
+        loop {
+            match worker.events.try_recv() {
+                Ok(QueueEvent::Changed(entry)) => self.archived_jobs.merge(entry),
+                Ok(QueueEvent::Finished(result)) => {
+                    self.queue_worker = None;
+                    match result {
+                        Ok(entries) => entries
+                            .into_iter()
+                            .for_each(|entry| self.archived_jobs.merge(entry)),
+                        Err(error) => self.status = Some((true, format!("{error:#}"))),
+                    }
+                    return;
+                }
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => {
+                    self.queue_worker = None;
+                    self.status = Some((true, "The queue worker stopped. Refresh job history to recover interrupted jobs.".to_owned()));
+                    return;
+                }
+            }
+        }
     }
 
     fn storage_workspace(&mut self, ui: &mut egui::Ui) {
@@ -496,7 +598,7 @@ impl Desktop {
         });
     }
 
-    fn clear(&mut self, ctx: &egui::Context) {
+    fn clear(&mut self, ctx: &egui::Context, queue: bool) {
         let Some(preview) = &self.inspected else {
             return;
         };
@@ -504,12 +606,24 @@ impl Desktop {
         let override_text = self
             .edit_endowment
             .then(|| format!("{}={}", self.bank, self.amount.trim()));
-        self.run = None;
-        self.work(ctx, "Running Eisenberg–Noe clearing…", move || {
+        let db = self.db.clone();
+        let caption = if queue {
+            "Freezing certified clearing inputs…"
+        } else {
+            self.run = None;
+            "Running Eisenberg–Noe clearing…"
+        };
+        self.work(ctx, caption, move || {
             let assumptions = Assumptions {
                 endowment_override: override_text.as_deref().map(parse_endowment).transpose()?,
             };
-            Ok(Update::Cleared(Box::new(Run::new(inputs, assumptions)?)))
+            if queue {
+                let request = Request::new(inputs, assumptions)?;
+                let entry = jobs::with_store(&db, |store| store.submit_job(&request, None))?;
+                Ok(Update::Queued(entry))
+            } else {
+                Ok(Update::Cleared(Box::new(Run::new(inputs, assumptions)?)))
+            }
         });
     }
 
@@ -830,9 +944,11 @@ impl Desktop {
         }
         ui.add_space(8.0);
         let mut clear = false;
+        let mut queue = false;
         let mut export = false;
         ui.horizontal(|ui| {
             clear = ui.button("Run clearing").clicked();
+            queue = ui.button("Queue run").clicked();
             export = ui
                 .add_enabled(
                     self.run.is_some(),
@@ -841,8 +957,8 @@ impl Desktop {
                 .clicked();
         });
         let ctx = ui.ctx().clone();
-        if clear {
-            self.clear(&ctx);
+        if clear || queue {
+            self.clear(&ctx, queue);
         } else if export {
             self.export(&ctx);
         }
@@ -854,6 +970,7 @@ impl Desktop {
 
 impl eframe::App for Desktop {
     fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_queue();
         let Some(job) = &self.job else { return };
         let update = match job.try_recv() {
             Ok(update) => update,
@@ -872,7 +989,9 @@ impl eframe::App for Desktop {
                 legacy,
                 exposure_sources,
                 archived_jobs,
+                queue,
             }) => {
+                self.queue_worker = None;
                 self.db = path;
                 self.catalogue = catalogue;
                 self.monitor = desktop_monitor::Panel::default();
@@ -888,7 +1007,8 @@ impl eframe::App for Desktop {
                 self.legacy_exposures = desktop_storage::Exposures::new(exposure_sources);
                 self.archived_jobs = desktop_jobs::Panel {
                     catalogue: archived_jobs,
-                    selected: None,
+                    queue,
+                    ..Default::default()
                 };
                 self.reset_override();
             }
@@ -961,10 +1081,8 @@ impl eframe::App for Desktop {
                 catalogue,
                 inserted,
             }) => {
-                self.archived_jobs = desktop_jobs::Panel {
-                    catalogue,
-                    selected: Some(archive),
-                };
+                self.archived_jobs.catalogue = catalogue;
+                self.archived_jobs.selected = Some(archive);
                 let message = if inserted {
                     "Legacy job imported"
                 } else {
@@ -973,6 +1091,15 @@ impl eframe::App for Desktop {
                 self.status = Some((false, message.to_owned()));
             }
             Ok(Update::ArchivedJobOpened(archive)) => self.archived_jobs.selected = Some(archive),
+            Ok(Update::Queued(entry)) => {
+                self.archived_jobs.merge(entry);
+                self.page = Page::Jobs;
+            }
+            Ok(Update::QueueEntry(entry)) => self.archived_jobs.merge(entry),
+            Ok(Update::QueueRefreshed(entries)) => entries
+                .into_iter()
+                .for_each(|entry| self.archived_jobs.merge(entry)),
+            Ok(Update::QueuedResult(id, run)) => self.archived_jobs.result = Some((id, run)),
             Err(error) => self.status = Some((true, format!("{error:#}"))),
         }
     }
@@ -1059,7 +1186,14 @@ impl eframe::App for Desktop {
                         }
                     }
                     Page::Jobs => {
-                        if let Some(action) = desktop_jobs::sidebar(ui) {
+                        let queued = self
+                            .archived_jobs
+                            .queue
+                            .iter()
+                            .any(|entry| matches!(entry.state, State::Queued));
+                        if let Some(action) =
+                            desktop_jobs::sidebar(ui, self.queue_worker.is_some(), queued)
+                        {
                             self.job_action(&ui.ctx().clone(), action);
                         }
                     }
@@ -1107,7 +1241,7 @@ impl eframe::App for Desktop {
     }
 }
 
-fn result_view(ui: &mut egui::Ui, run: &Run) {
+pub(crate) fn result_view(ui: &mut egui::Ui, run: &Run) {
     let result = &run.result;
     let unit = run.inputs.manifest.network.unit;
     ui.add_space(13.0);

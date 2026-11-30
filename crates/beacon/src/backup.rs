@@ -20,6 +20,7 @@ pub struct Summary {
     pub legacy_snapshots: usize,
     pub legacy_exposures: usize,
     pub legacy_jobs: usize,
+    pub clearing_jobs: usize,
 }
 
 pub fn create(db: &Path, destination: &Path) -> Result<Summary> {
@@ -76,6 +77,7 @@ fn summary(archive: &Archive) -> Summary {
         legacy_snapshots: archive.state.legacy.len(),
         legacy_exposures: archive.state.legacy_exposures.len(),
         legacy_jobs: archive.state.legacy_jobs.len(),
+        clearing_jobs: archive.state.clearing_jobs.len(),
     }
 }
 
@@ -112,6 +114,7 @@ mod tests {
                 legacy: Vec::new(),
                 legacy_exposures: Vec::new(),
                 legacy_jobs: Vec::new(),
+                clearing_jobs: Vec::new(),
             })
             .unwrap();
         drop(source);

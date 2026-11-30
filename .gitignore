@@ -4,6 +4,7 @@
 /local/
 *.redb
 *.beacon-backup
+*.beacon-worker
 result.json
 result.csv
 .env

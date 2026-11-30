@@ -84,6 +84,19 @@ beacon --db workspace.redb legacy job extract <archive-id> summary.json saved-su
 
 Reviewed revision `39c5bd6` on 30 November 2026. **The archived job and result-file import passed.** The bundled CLI rejected a changed file and a symbolic link, preserved the first import time on repeat, and recovered the exact file after backup and restore. The M1 Air review imported job 42, displayed its original completed state and quality score of 0.92, and saved the attached JSON byte for byte. The review instance was quit and its temporary bundle and database removed. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46413325409)
 
+## Saved clearing jobs
+
+On **Clearing**, inspect a vintage and select **Queue run** to save those exact data and settings for later. In **Jobs**, select **Process queue**. You can cancel a waiting or running job, retry a failed or interrupted job, and open or export a completed result. A retry uses the same saved input and creates a new history entry.
+
+One worker processes a workspace at a time. The worker saves the start before it calculates. When the workspace is reopened without a live worker, an abandoned running job becomes interrupted. A late result cannot replace a cancellation. The completion and replayable result are saved together. Backups preserve the queue, its inputs and completed results.
+
+```sh
+beacon --db workspace.redb job submit --example --cutoff 2025-01-06
+beacon --db workspace.redb job work
+beacon --db workspace.redb job list
+beacon --db workspace.redb job result 1 --output saved-run
+```
+
 ## Release measurement
 
 Run the bundled `beacon desktop-check` to open a fresh temporary workspace using the normal desktop renderer. Readiness is the first frame with workspace data loaded and controls enabled. The probe samples process resident memory after two seconds of settled time, closes the app, and removes the temporary workspace. It prints the elapsed milliseconds and resident bytes as JSON. The hosted workflow runs the probe wherever its arm64 runner has a macOS GUI session. The migration targets are a two-second startup and at most 200 MiB settled resident memory.

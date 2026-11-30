@@ -9,6 +9,7 @@ pub mod legacy;
 pub mod locations;
 mod model;
 pub mod monitoring;
+pub mod queue;
 pub mod regulatory;
 mod regulatory_factors;
 mod vintage;
@@ -29,6 +30,8 @@ use std::fmt::Write;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("The job stopped at a solver checkpoint.")]
+    Stopped,
     #[error("{0}")]
     Invalid(String),
     #[error(transparent)]

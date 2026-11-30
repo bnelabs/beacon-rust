@@ -65,7 +65,16 @@ pub struct Run {
 }
 
 impl Run {
-    pub fn new(inputs: Vintage, mut assumptions: Assumptions) -> Result<Self> {
+    pub fn new(inputs: Vintage, assumptions: Assumptions) -> Result<Self> {
+        Self::with_checkpoints(inputs, assumptions, || Ok(()))
+    }
+
+    pub fn with_checkpoints(
+        inputs: Vintage,
+        mut assumptions: Assumptions,
+        mut checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<Self> {
+        checkpoint()?;
         let certificate = inputs.certify()?;
         let edition = inputs.network.as_ref().ok_or_else(|| {
             invalid("No certified network edition was available at the as-of cutoff.")
@@ -75,7 +84,7 @@ impl Run {
             change.amount = normalized_float(change.amount);
         }
         let solver = Solver::default();
-        let result = clear(&edition.data, &assumptions, &solver)?;
+        let result = clear(&edition.data, &assumptions, &solver, checkpoint)?;
         let scenario_digest = digest(&(
             &certificate.policy_version,
             &certificate.input_digest,
@@ -145,6 +154,7 @@ fn clear(
     edition: &NetworkEdition,
     assumptions: &Assumptions,
     solver: &Solver,
+    mut checkpoint: impl FnMut() -> Result<()>,
 ) -> Result<ClearingResult> {
     let indices: BTreeMap<_, _> = edition
         .endowments
@@ -214,6 +224,7 @@ fn clear(
         &mut next,
     );
     while iterations < solver.max_iterations {
+        checkpoint()?;
         iterations += 1;
         let step_small = within_tolerance(&payments, &next, &tolerances);
         std::mem::swap(&mut payments, &mut next);

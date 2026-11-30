@@ -1,18 +1,32 @@
 use std::path::PathBuf;
 
+use beacon_core::Run;
 use beacon_core::legacy::jobs::{ArchivedJob, Status};
+use beacon_core::queue::{Entry, State};
 use eframe::egui::{self, Color32, RichText};
 
-use crate::desktop::{ACCENT, ALERT, MUTED, utc};
+use crate::desktop::{ACCENT, ALERT, MUTED, result_view, utc};
+use crate::desktop_scenarios::table;
 use crate::store::ArchivedJobSummary;
 
 #[derive(Default)]
 pub(crate) struct Panel {
     pub(crate) catalogue: Vec<ArchivedJobSummary>,
     pub(crate) selected: Option<Box<ArchivedJob>>,
+    pub(crate) queue: Vec<Entry>,
+    pub(crate) result: Option<(u64, Box<Run>)>,
 }
 
 pub(crate) enum Action {
+    Work,
+    Refresh,
+    Cancel(u64),
+    Retry(u64),
+    ViewResult(u64),
+    ExportResult {
+        id: u64,
+        destination: PathBuf,
+    },
     Import(PathBuf),
     Open(String),
     SaveArtifact {
@@ -22,16 +36,31 @@ pub(crate) enum Action {
     },
 }
 
-pub(crate) fn sidebar(ui: &mut egui::Ui) -> Option<Action> {
-    ui.label(RichText::new("Archived runs").size(18.0).strong());
+pub(crate) fn sidebar(ui: &mut egui::Ui, working: bool, queued: bool) -> Option<Action> {
+    ui.label(RichText::new("Clearing queue").size(18.0).strong());
     ui.add_space(9.0);
-    let import = egui::Button::new(
-        RichText::new("Import legacy job…")
+    if working {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label("Processing queue…");
+        });
+    }
+    let work = egui::Button::new(
+        RichText::new("Process queue")
             .strong()
             .color(Color32::WHITE),
     )
     .fill(ACCENT);
-    if ui.add(import).clicked()
+    if ui.add_enabled(!working && queued, work).clicked() {
+        return Some(Action::Work);
+    }
+    if ui.button("Refresh job history").clicked() {
+        return Some(Action::Refresh);
+    }
+    ui.add_space(12.0);
+    ui.separator();
+    ui.add_space(9.0);
+    if ui.button("Import legacy job…").clicked()
         && let Some(path) = rfd::FileDialog::new()
             .add_filter("Legacy job export", &["json"])
             .pick_file()
@@ -42,8 +71,36 @@ pub(crate) fn sidebar(ui: &mut egui::Ui) -> Option<Action> {
 }
 
 impl Panel {
+    pub(crate) fn merge(&mut self, entry: Entry) {
+        match self.queue.binary_search_by(|row| entry.id.cmp(&row.id)) {
+            Ok(index) => {
+                let previous = &self.queue[index];
+                let last_event = |row: &Entry| {
+                    row.state
+                        .finished_at()
+                        .or_else(|| row.state.started_at())
+                        .unwrap_or(row.created_at)
+                };
+                if last_event(&entry) >= last_event(previous)
+                    && (entry.state.finished_at().is_some()
+                        || previous.state.finished_at().is_none())
+                {
+                    self.queue[index] = entry;
+                }
+            }
+            Err(index) => self.queue.insert(index, entry),
+        }
+    }
+
     pub(crate) fn workspace(&self, ui: &mut egui::Ui) -> Option<Action> {
         ui.heading("Job history");
+        if let Some(action) = self.queue_view(ui) {
+            return Some(action);
+        }
+        ui.add_space(16.0);
+        ui.separator();
+        ui.add_space(9.0);
+        ui.label(RichText::new("Legacy archives").size(18.0).strong());
         ui.label(RichText::new("Archived BEACON 6.2.4 runs").color(MUTED));
         ui.add_space(12.0);
         if self.catalogue.is_empty() {
@@ -145,6 +202,61 @@ impl Panel {
             }
         }
         None
+    }
+
+    fn queue_view(&self, ui: &mut egui::Ui) -> Option<Action> {
+        ui.label(RichText::new("Clearing jobs in this workspace").color(MUTED));
+        if self.queue.is_empty() {
+            ui.label("Use Queue run on the Clearing page to freeze the selected inputs.");
+            return None;
+        }
+        let mut action = None;
+        table(
+            ui,
+            "clearing-queue",
+            &["Job", "Dataset", "State", ""],
+            self.queue.len(),
+            |ui, index| {
+                let row = &self.queue[index];
+                ui.monospace(format!("#{}", row.id));
+                ui.label(&row.dataset_title).on_hover_text(utc(row.cutoff));
+                let status = ui.label(row.state.label());
+                if let State::Failed { message, .. } = &row.state {
+                    status.on_hover_text(message);
+                }
+                ui.push_id(row.id, |ui| {
+                    if matches!(row.state, State::Queued | State::Running { .. })
+                        && ui.small_button("Cancel").clicked()
+                    {
+                        action = Some(Action::Cancel(row.id));
+                    }
+                    if row.state.can_retry() && ui.small_button("Retry").clicked() {
+                        action = Some(Action::Retry(row.id));
+                    }
+                    if matches!(row.state, State::Completed { .. })
+                        && ui.small_button("View result").clicked()
+                    {
+                        action = Some(Action::ViewResult(row.id));
+                    }
+                });
+            },
+        );
+        if let Some((id, run)) = &self.result {
+            ui.add_space(8.0);
+            ui.label(RichText::new(format!("Clearing job #{id}")).strong());
+            result_view(ui, run);
+            if ui.button("Export JSON and CSV…").clicked()
+                && let Some(destination) = rfd::FileDialog::new()
+                    .set_file_name("BEACON Job Result")
+                    .save_file()
+            {
+                return Some(Action::ExportResult {
+                    id: *id,
+                    destination,
+                });
+            }
+        }
+        action
     }
 }
 

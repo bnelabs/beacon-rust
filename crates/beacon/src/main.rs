@@ -1,5 +1,6 @@
 mod backup;
 mod export;
+mod jobs;
 mod legacy;
 mod monitoring;
 mod scenarios;
@@ -25,6 +26,7 @@ mod desktop_storage;
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use anyhow::Result;
 use beacon_core::monitoring::{Direction, Feed, Threshold};
@@ -102,6 +104,11 @@ enum Command {
         #[command(subcommand)]
         command: LegacyCommand,
     },
+    /// Submit, process or inspect durable local clearing jobs.
+    Job {
+        #[command(subcommand)]
+        command: JobCommand,
+    },
     #[cfg(target_os = "macos")]
     /// Launch an isolated desktop, measure readiness and idle memory, and exit.
     DesktopCheck,
@@ -173,6 +180,37 @@ enum LegacyCommand {
     Job {
         #[command(subcommand)]
         command: LegacyJobCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum JobCommand {
+    /// Freeze the inputs and queue clearing at this exact cutoff.
+    Submit {
+        #[arg(long, required_unless_present = "example", conflicts_with = "example")]
+        dataset: Option<String>,
+        #[arg(long)]
+        example: bool,
+        #[arg(long)]
+        cutoff: String,
+        #[arg(long, value_name = "INSTITUTION=AMOUNT")]
+        endowment: Option<String>,
+        #[arg(long)]
+        request_key: Option<String>,
+    },
+    /// List persisted jobs and recover any abandoned running entries.
+    List,
+    /// Process the queue using one local worker, then exit.
+    Work,
+    /// Cancel a queued or running job.
+    Cancel { id: u64 },
+    /// Queue a new job with the same inputs as an interrupted, canceled or failed job.
+    Retry { id: u64 },
+    /// Read the verified result, optionally exporting the same JSON and CSV as clearing.
+    Result {
+        id: u64,
+        #[arg(long, value_name = "NEW_FOLDER")]
+        output: Option<PathBuf>,
     },
 }
 
@@ -416,6 +454,7 @@ fn main() -> Result<()> {
                     },
                 },
                 Some(Command::List) => print_json(&Store::open(&db)?.catalogue()?),
+                Some(Command::Job { command }) => job(&db, command),
                 Some(Command::AsOf { dataset, cutoff }) => {
                     print_json(&preview(&db, &Selection::Imported(dataset), &cutoff)?)
                 }
@@ -444,6 +483,43 @@ fn main() -> Result<()> {
                     unreachable!()
                 }
             }
+        }
+    }
+}
+
+fn job(db: &Path, command: JobCommand) -> Result<()> {
+    match command {
+        JobCommand::Submit {
+            dataset,
+            example: _,
+            cutoff,
+            endowment,
+            request_key,
+        } => {
+            let selection = dataset.map_or(Selection::Example, Selection::Imported);
+            let assumptions = Assumptions {
+                endowment_override: endowment.as_deref().map(parse_endowment).transpose()?,
+            };
+            print_json(&jobs::submit(
+                db,
+                &selection,
+                &cutoff,
+                assumptions,
+                request_key.as_deref(),
+            )?)
+        }
+        JobCommand::List => print_json(&jobs::list(db)?),
+        JobCommand::Work => print_json(&jobs::drain(db, &AtomicBool::new(false), |_| {})?),
+        JobCommand::Cancel { id } => {
+            print_json(&jobs::with_store(db, |store| store.cancel_job(id))?)
+        }
+        JobCommand::Retry { id } => print_json(&jobs::with_store(db, |store| store.retry_job(id))?),
+        JobCommand::Result { id, output } => {
+            let run = jobs::with_store(db, |store| store.job_result(id))?;
+            if let Some(path) = output {
+                export::write(&run, &path)?;
+            }
+            print_json(&run)
         }
     }
 }
