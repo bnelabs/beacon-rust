@@ -1,0 +1,17 @@
+name: Refresh browser data
+
+on:
+  schedule:
+    - cron: '41 12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  collect-and-publish:
+    uses: bnelabs/beacon-rust/.github/workflows/browser.yml@codex/browser-wasm
+    with:
+      refresh_public_feeds: true

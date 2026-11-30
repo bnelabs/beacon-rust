@@ -4,6 +4,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-30
+
+### Fixed
+
+- Open workspace backups that contain the browser's recorded retrieval time for an official rate. Existing backups still open.
+- Check original 6.2.4 snapshot files with the same preparation code on Mac and in the browser.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added

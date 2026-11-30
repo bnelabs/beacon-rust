@@ -8,10 +8,14 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 > **Work in progress.** Expect some bugs and incomplete workflows while BEACON 6.2.4 is migrated. [Changelog](CHANGELOG.md) · [Migration progress](docs/milestone-reviews.md)
 
-![BEACON clearing the fictional three-bank dataset on Apple Silicon, with USD 14 unpaid and zero remaining calculation error](assets/screenshots/clearing.jpg)
+![BEACON in a browser showing the March 2023 funding freeze by banking system, with USD 154.72 billion unpaid and four report formats](assets/screenshots/browser-study.png)
 
 <details>
 <summary>More screenshots from the 0.2.0 macOS app</summary>
+
+**Clearing on Apple Silicon**
+
+![BEACON clearing the fictional three-bank dataset on Apple Silicon, with USD 14 unpaid and zero remaining calculation error](assets/screenshots/clearing.jpg)
 
 **Guide and About**
 

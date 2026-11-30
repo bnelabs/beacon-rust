@@ -70,8 +70,22 @@ impl ProviderBatch {
                 response_sha256: sha256(body),
                 metadata_sha256: metadata.map(sha256),
                 request_window: window,
+                hosted_retrieved_at: None,
             },
         })
+    }
+    pub fn with_hosted_receipt(
+        mut self,
+        retrieved_at: DateTime<Utc>,
+        expected_sha256: &str,
+    ) -> Result<Self> {
+        if self.evidence.response_sha256 != expected_sha256 {
+            return Err(invalid(
+                "The hosted response does not match its published checksum.",
+            ));
+        }
+        self.evidence.hosted_retrieved_at = Some(retrieved_at);
+        Ok(self)
     }
 }
 

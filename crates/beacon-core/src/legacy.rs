@@ -1,6 +1,7 @@
 pub mod exposure;
 pub mod jobs;
 mod parquet_payload;
+pub mod prepare;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
