@@ -4,6 +4,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-30
+
+### Added
+
+- Monitor how many more 10-year Treasury futures contracts leveraged funds hold short than long, using the CFTC futures-only report.
+- Monitor annual US household debt as a share of GDP using the IMF Global Debt Database.
+
 ## [0.7.0] - 2026-11-30
 
 ### Added

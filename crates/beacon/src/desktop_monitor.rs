@@ -283,8 +283,14 @@ fn series_card(
             if feed == Feed::FredRrp {
             ui.label(RichText::new("This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.").small().color(MUTED));
             }
-            if feed == Feed::BlsCpi {
-                ui.label(RichText::new("1982–84 = 100 · Before seasonal adjustment").small().color(MUTED));
+            let measure_note = match feed {
+                Feed::BlsCpi => Some("1982–84 = 100 · Before seasonal adjustment"),
+                Feed::CftcTreasuryNetShort => Some("Positive values mean more short than long contracts. Dates show when positions were measured."),
+                Feed::ImfUsHouseholdDebt => Some("Annual household debt across all instruments, as a share of GDP."),
+                _ => None,
+            };
+            if let Some(note) = measure_note {
+                ui.label(RichText::new(note).small().color(MUTED));
             }
             let latest = view.observations.iter().rev().find_map(|record| {
                 let observation = &record.observation;
@@ -293,6 +299,7 @@ fn series_card(
             if let Some((period, value)) = latest {
                 let decimals = match view.contract.unit {
                     Unit::PercentOfGdp | Unit::PercentagePoints => 2,
+                    Unit::Contracts => 0,
                     _ => 3,
                 };
                 let (condition, color) = match view.freshness {
@@ -336,6 +343,8 @@ fn series_card(
                 Feed::BlsCpi => "Consumer price index details",
                 Feed::FdicChaseDeposits => "Domestic deposit details",
                 Feed::WorldBankUsBankCredit => "Bank credit details",
+                Feed::CftcTreasuryNetShort => "Treasury futures details",
+                Feed::ImfUsHouseholdDebt => "Household debt details",
             };
             egui::CollapsingHeader::new(details_label)
                 .id_salt(view.contract.id)

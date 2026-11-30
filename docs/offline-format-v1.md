@@ -4,7 +4,7 @@ Select a UTF-8 JSON manifest with an `observations.csv` and `exposures.csv` in t
 
 ## Manifest and series identity
 
-The [three-bank manifest](../fixtures/three-bank/manifest.json) is a complete example. The manifest declares `schema_version` (1), a stable `dataset_id`, a `title`, and `data_kind` (`synthetic`, `reported`, or `estimated`). Every entry in `series` declares `provider`, the full `series_key`, `unit`, `cadence`, `source`, and `terms`. The pair of provider and series key identifies a series within the dataset. Units include `percent`, `percentage_points`, `basis_points`, `ratio`, `index`, `count`, and the supported network currencies.
+The [three-bank manifest](../fixtures/three-bank/manifest.json) is a complete example. The manifest declares `schema_version` (1), a stable `dataset_id`, a `title`, and `data_kind` (`synthetic`, `reported`, or `estimated`). Every entry in `series` declares `provider`, the full `series_key`, `unit`, `cadence`, `source`, and `terms`. The pair of provider and series key identifies a series within the dataset. Units include `percent`, `percentage_points`, `basis_points`, `ratio`, `index`, `count`, `contracts`, and the supported network currencies.
 
 A dataset has one network with its own `provider`, `network_key`, `source`, `terms`, complete `institutions` roster, and `unit` in whole currency units. Supported currencies are USD, EUR, GBP, JPY, CHF, TRY, CAD and AUD. The required `orientation` is `debtor_to_creditor`. Each liability is the amount its debtor owes its creditor.
 

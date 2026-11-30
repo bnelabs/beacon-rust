@@ -27,6 +27,8 @@ Set a threshold in the series’ published units. When a fresh certified value r
 | `bls-cpi` | `CUUR0000SA0`, monthly US consumer prices, before seasonal adjustment | Index, 1982–84 = 100 | 65 calendar days |
 | `fdic-chase-deposits` | `CERT:628/DEPDOM`, quarterly domestic deposits | Billions of US dollars | 190 calendar days |
 | `world-bank-us-bank-credit` | `WDI:2/USA/FD.AST.PRVT.GD.ZS`, annual US bank credit to the private sector | Percent of GDP | 730 calendar days |
+| `cftc-treasury-net-short` | `TFF:FUTURES_ONLY/043602/LEVERAGED_MONEY/SHORT_MINUS_LONG`, 10-year Treasury futures | Contracts | 14 calendar days |
+| `imf-us-household-debt` | `GDD:HH_ALL/USA`, annual US household debt across all instruments | Percent of GDP | 900 calendar days |
 
 The freshness windows are explicit review rules. They measure age from the latest visible period with a value. The provider publication time is unknown for these response formats. BEACON records the local first-seen and certification times. Discovery starts with 45 days for daily series and 730 days for BIS and consumer prices. Incremental refresh overlaps recent periods to capture revisions, up to the same bounds. Exact source identification and the unit rules for each source apply before a response can change the cache. Use **Find a rate or indicator** to locate a source by name or code.
 
@@ -69,3 +71,9 @@ beacon --db workspace.redb news status --cutoff 2026-01-30
 ```
 
 A cutoff uses both times. A release published before the cutoff stays out of that view if BEACON first received it later. [Federal Reserve feed directory](https://www.federalreserve.gov/feeds/feeds.htm) · [Source choice and research review](reviews/news-and-releases.md)
+
+### Treasury futures positioning and household debt
+
+The CFTC series takes leveraged funds’ short contracts minus long contracts in 10-year Treasury note futures on the Chicago Board of Trade. A positive value means the group holds more contracts short than long. BEACON verifies the futures-only report, contract code, exchange, observation date, and whole position counts against total open interest. The first fetch covers 120 days, and later fetches overlap 28 days. The observed date is the date of the positions. The API does not supply a publication time for each row, so BEACON records that time as unknown and uses its own receipt for cutoff checks. [CFTC futures-only report](https://publicreportinghub.cftc.gov/Commitments-of-Traders/TFF-Futures-Only/gpe5-46if) · [CFTC release schedule](https://www.cftc.gov/MarketReports/CommitmentsofTraders/ReleaseSchedule/index.htm)
+
+The IMF series uses US household debt across all debt instruments. DataMapper supplies a panel of countries, and BEACON takes the USA series under the exact indicator and unit. It uses annual period-end labels, retains unavailable values, and admits years through the last historical year in that release. For the September 2025 Global Debt Database, the IMF shows 2024 as historical. This field is interpreted for this specific series. [IMF series](https://www.imf.org/external/datamapper/HH_ALL@GDD/USA) · [Global Debt Database](https://www.imf.org/external/datamapper/datasets/GDD) · [Data usage terms](https://www.imf.org/en/About/copyright-and-terms)
