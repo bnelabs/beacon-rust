@@ -9,7 +9,7 @@ The [migration plan](rust-migration-plan.md) defines the acceptance criteria. Th
 | 3. Scenario depth | Core workflows accepted 30 November 2026 | Layered clearing, fire-sale, funding, ratios, network estimation, orientation, convergence and replay |
 | 4. Migration and release | In progress | Legacy import comparisons, backup and restore, artifact integrity and a clean release launch |
 | Forecast evidence | Archived results reviewed | [Comparison rules](reviews/forecast-evidence.md) recorded. Checks on a separate set of later releases remain open. |
-| Assistant connections and model fitting | In progress | Choose a provider or connect a local assistant, run real tools, check model fits on later data, and verify the permission and result paths |
+| Assistant connections and model fitting | Sample path verified | Both local connection protocols, provider integration against a test endpoint, and a sample fit checked against later prices. Real provider accounts remain untested. |
 
 ## Milestone 1
 
@@ -43,4 +43,4 @@ Layered clearing, coupled fire sales, funding, balance sheet stress, and network
 
 ## Milestone 4
 
-Portable backup and restore, historical CSV and Parquet data, bilateral exposures and archived jobs passed the hosted checks. Native review verified the exposure cutoff, recovered an original job result file byte for byte, and confirmed that completed and canceled clearing jobs persisted. The development bundle met the initial startup and idle memory targets on both arm64 systems. Report and distribution reviews remain open. [Migration and release process review](reviews/migration-release.md)
+Portable backup and restore, historical CSV and Parquet data, bilateral exposures and archived jobs passed the hosted checks. Native review verified the exposure cutoff, recovered an original job result file byte for byte, confirmed that completed and canceled clearing jobs persisted, and rendered a clearing report created entirely offline. The development bundle met the initial startup and idle memory targets on both arm64 systems. Developer ID signing, notarization and a final clean-account launch remain open. [Migration and release process review](reviews/migration-release.md)

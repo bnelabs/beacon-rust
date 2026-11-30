@@ -50,6 +50,8 @@ Use **Connect Codex or Antigravity** to copy setup for the same data scope inste
 
 ## Connection reviews
 
+The hosted `715fa2d` bundle ran both supported MCP versions and passed model listing, clearing, fitting and unknown-tool rejection through a simulated provider. The M1 Air desktop fit the synthetic price history and displayed a USD 0.3929 average error on later sales, versus USD 2.9333 for a standard fit and USD 2.7500 when assuming sales had no effect. Real model-provider accounts and the two external command-line clients still need end-to-end review. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46422537649)
+
 | Step | Review required |
 | --- | --- |
 | Run and fit models from a local assistant | Use one explicitly selected workspace. Check tool discovery, read and write permissions, blocked out-of-scope actions, job state, and exact replay. Test with a local protocol client. Record separate live checks for Codex and Antigravity. |

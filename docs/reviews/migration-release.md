@@ -109,6 +109,8 @@ The original platform summary exposed job and source counts in a JSON download. 
 beacon report saved-run/result.json --output clearing-report
 ```
 
+Reviewed revision `715fa2d` on 30 November 2026. The hosted bundle passed report and workbook checks with the sample USD 14 shortfall and verified replay. An M1 Air extracted the checksum-verified ARM64 bundle, created the sample result and report with network access denied, and rendered the one-page PDF. The summary, table, and both checksums fit on the page. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46422537649)
+
 ## Release measurement
 
 Run the bundled `beacon desktop-check` to open a fresh temporary workspace using the normal desktop renderer. Readiness is the first frame with workspace data loaded and controls enabled. The probe samples process resident memory after two seconds of settled time, closes the app, and removes the temporary workspace. It prints the elapsed milliseconds and resident bytes as JSON. The hosted workflow runs the probe wherever its arm64 runner has a macOS GUI session. The migration targets are a two-second startup and at most 200 MiB settled resident memory.
