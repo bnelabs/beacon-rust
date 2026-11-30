@@ -83,7 +83,7 @@ test("official corporate filings import once and reopen at the correct cutoff of
     await context.setOffline(true);
     await page.reload();
     await checkReopened(latest);
-    await page.getByLabel("What was known by").fill("2026-11-10");
+    await page.locator("#filings").getByRole("textbox", { name: "What was known by" }).fill("2026-11-10");
     await page.getByRole("button", { name: "Show saved filings" }).click();
     await page.getByText("No filings were available by this cutoff.", { exact: true }).waitFor();
     assert.equal(await page.locator("#filings-list li").count(), 0);
