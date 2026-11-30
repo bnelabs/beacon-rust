@@ -1,39 +1,18 @@
 import { readWorkspace, saveWorkspace, workspaces } from "./workspace.js";
 import { monitoring } from "./monitor.js";
+import { connectEngine } from "./client.js";
+import { jobQueue } from "./jobs.js";
+import { legacyArchives } from "./legacy.js";
 
 const get = (id) => document.getElementById(id);
-const worker = new Worker(new URL("./engine.js", import.meta.url), { type: "module" });
-const requests = new Map();
+const { run } = connectEngine();
 const reports = new Map();
-let requestId = 0;
-let engineError;
 let workspaceId = "default";
-
-worker.onmessage = ({ data: { id, result, error } }) => {
-  const pending = requests.get(id);
-  if (!pending) return;
-  requests.delete(id);
-  if (error) pending.reject(new Error(error));
-  else pending.resolve(result);
-};
-
-worker.onerror = () => {
-  engineError = new Error("BEACON could not start its calculation engine. Reload the page to try again.");
-  for (const { reject } of requests.values()) reject(engineError);
-  requests.clear();
-};
-
-function run(request) {
-  if (engineError) return Promise.reject(engineError);
-  return new Promise((resolve, reject) => {
-    const id = ++requestId;
-    requests.set(id, { resolve, reject });
-    worker.postMessage({ id, request });
-  });
-}
 
 const pages = Array.from(document.querySelectorAll("main > section"));
 const monitor = monitoring({ run, currentWorkspace: () => workspaceId, perform, status });
+const queue = jobQueue({ run, currentWorkspace: () => workspaceId, perform, status, showResult: showDataResult });
+const archives = legacyArchives({ run, currentWorkspace: () => workspaceId, perform, download });
 function navigate() {
   const id = location.hash.slice(1);
   const page = pages.find((item) => item.id === id) ?? get("data");
@@ -44,6 +23,8 @@ function navigate() {
   }
   if (page.id === "scenarios" && !get("models").children.length) void loadModels();
   if (page.id === "monitoring") void monitor.open();
+  if (page.id === "jobs") void queue.open();
+  if (page.id === "workspace") void archives.open();
 }
 window.addEventListener("hashchange", navigate);
 navigate();
@@ -234,6 +215,7 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   get("data-result").hidden = true;
   reports.delete("data");
   monitor.clear();
+  void archives.open();
   try { await loadWorkspace(); } catch (error) { status("workspace-status", error.message, true); }
 });
 
@@ -266,10 +248,15 @@ get("dataset-form").addEventListener("submit", (event) => {
     if (!dataset) throw new Error("Choose a saved dataset first.");
     const institution = get("override-bank").value.trim();
     const cash = get("override-cash");
-    if (action === "clear" && Boolean(institution) !== Boolean(cash.value)) {
+    if (action !== "inspect" && Boolean(institution) !== Boolean(cash.value)) {
       throw new Error("Enter both an institution ID and starting cash, or leave both blank.");
     }
     const starting_cash = institution ? { institution, amount: cash.valueAsNumber } : null;
+    if (action === "queue") {
+      await queue.add(workspace.id, { dataset, cutoff: get("cutoff").value, starting_cash });
+      location.hash = "jobs";
+      return "Clearing job saved.";
+    }
     const report = await run(action === "inspect"
       ? { action, dataset, cutoff: get("cutoff").value }
       : { action, dataset, cutoff: get("cutoff").value, starting_cash });
@@ -280,13 +267,18 @@ get("dataset-form").addEventListener("submit", (event) => {
         ? report.inputs.network.data.liabilities.length + " exposure links are available."
         : "No certified payment network was available by this cutoff.");
     }
-    reports.set("data", report);
-    get("data-result").hidden = false;
-    get("data-total").textContent = money(report.result.total_shortfall, false) + " " + report.inputs.manifest.network.unit + " unpaid";
-    payments("data-table", report, false);
+    showDataResult(report);
     if (!report.result.converged) return "The calculation did not settle. Check the remaining error before using these payments.";
   }, event.submitter);
 });
+
+function showDataResult(report) {
+  reports.set("data", report);
+  get("data-result").hidden = false;
+  get("data-total").textContent = money(report.result.total_shortfall, false) + " " + report.inputs.manifest.network.unit + " unpaid";
+  payments("data-table", report, false);
+  showProof("data-proof", report);
+}
 
 async function loadModels() {
   try {
@@ -355,6 +347,7 @@ get("restore-form").addEventListener("submit", (event) => {
     await saveWorkspace({ id, title, revision: 0, state: archive.state });
     workspaceId = id;
     monitor.clear();
+    void archives.open();
     await loadWorkspace();
     return "Backup verified and opened as a separate workspace.";
   }, event.submitter);

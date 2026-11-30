@@ -108,6 +108,9 @@ footer { border-top: 1px solid var(--rule); margin-top: 2rem; padding: .77rem 0 
 pre, code { font-size: .83rem; overflow-wrap: anywhere; }
 pre { overflow: auto; max-height: 28rem; }
 .workspace-label { margin: .8rem 0; }
+.job-row { padding: .85rem 0; border-bottom: 1px solid var(--rule); }
+.job-row h3 { margin: 0; font-size: 1rem; }
+.job-row p { margin: .28rem 0 .5rem; color: var(--muted); }
 @media (max-width: 930px) {
   .shell { grid-template-columns: 10.7rem minmax(0, 1fr); }
   .columns { grid-template-columns: minmax(0, 1fr); }

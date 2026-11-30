@@ -119,6 +119,9 @@ for (const [name, engine, profile] of [["iPhone WebKit", webkit, "iPhone 15"], [
       await page.locator("#dataset").selectOption("bis-march-2023");
       await page.getByRole("button", { name: "Run clearing" }).click();
       await page.getByText("0 USD unpaid", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Save as a job" }).click();
+      await page.getByRole("button", { name: "Process queued jobs" }).click();
+      await page.getByText("1 job completed.", { exact: true }).waitFor();
     } finally {
       await browser.close();
     }
@@ -128,8 +131,10 @@ for (const [name, engine, profile] of [["iPhone WebKit", webkit, "iPhone 15"], [
 test("the monitoring page keeps a certified alert and receipt after restart", { timeout: 60_000 }, async () => {
   const browser = await chromium.launch();
   try {
-    const context = await browser.newContext();
-    await context.route("https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?*", async (route) => {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    let requests = 0;
+    await context.route(/^https:\/\/markets\.newyorkfed\.org\/api\/rates\/secured\/sofr\/search\.json\?/, async (route) => {
+      requests++;
       const request = new URL(route.request().url());
       const [month, day, year] = request.searchParams.get("endDate").split("/");
       await route.fulfill({
@@ -146,16 +151,21 @@ test("the monitoring page keeps a certified alert and receipt after restart", { 
     await page.getByRole("button", { name: "Save rules" }).click();
     await page.getByText("Rules saved for this workspace.").waitFor();
     await page.getByRole("button", { name: "Refresh from source" }).click();
-    await page.getByText("3.13 %", { exact: false }).first().waitFor();
+    await page.waitForFunction(() => {
+      const message = document.getElementById("feed-status").textContent;
+      return message && !message.startsWith("Requesting");
+    }, null, { timeout: 15_000 });
+    assert.equal(requests, 1);
+    assert.match(await page.locator("#feed-status").innerText(), /new or revised observations/);
+    await page.locator("#feed-summary").getByText("3.13 %", { exact: false }).waitFor();
     await page.getByText("Alert history", { exact: true }).click();
     await page.locator("#feed-alerts summary").first().waitFor();
     const alert = await page.locator("#feed-alerts summary").first().innerText();
     assert.ok(alert.startsWith("3.13 %"));
-    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-    await context.setOffline(true);
     await page.reload();
     await page.getByLabel("Series", { exact: true }).selectOption("nyfed-sofr");
-    await page.getByText("3.13 %", { exact: false }).first().waitFor();
+    await page.locator("#feed-summary").getByText("3.13 %", { exact: false }).waitFor();
+    assert.equal(requests, 1, "Reopening should only read the certified cached values.");
   } finally {
     await browser.close();
   }

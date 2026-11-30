@@ -20,6 +20,7 @@
       <a href="#data" aria-current="page">Import data</a>
       <a href="#monitoring">Monitoring</a>
       <a href="#scenarios">Scenarios</a>
+      <a href="#jobs">Jobs</a>
       <a href="#workspace">Workspaces</a>
       <a href="#study">Study</a>
     </nav>
@@ -104,6 +105,7 @@
                 <div class="actions">
                   <button name="task" value="inspect">Inspect data</button>
                   <button class="primary" name="task" value="clear">Run clearing</button>
+                  <button name="task" value="queue">Save as a job</button>
                 </div>
               </form>
               <p id="data-status" class="status" role="status"></p>
@@ -216,6 +218,29 @@
         </div>
       </section>
 
+      <section id="jobs" hidden>
+        <header class="section-head">
+          <h1>Saved clearing jobs</h1>
+          <p>Keep the exact inputs for later, check a completed result, or retry a failed run.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="queue-title">
+            <h2 id="queue-title">Current workspace</h2>
+            <div class="actions">
+              <button class="primary" id="queue-work" type="button">Process queued jobs</button>
+              <button id="queue-refresh" type="button">Refresh job list</button>
+            </div>
+            <p id="queue-status" class="status" role="status"></p>
+            <div id="queue-list" class="result"></div>
+          </section>
+          <aside aria-labelledby="queue-guide-title">
+            <h2 id="queue-guide-title">Save a run</h2>
+            <p>Open a saved dataset in Import data, choose a cutoff, then select Save as a job. Jobs stay in the workspace when you close the page.</p>
+            <a href="#data">Choose a dataset</a>
+          </aside>
+        </div>
+      </section>
+
       <section id="workspace" hidden>
         <header class="section-head">
           <h1>Workspaces and replay</h1>
@@ -231,6 +256,23 @@
               <button class="primary">Verify and open as a new workspace</button>
             </form>
             <p id="workspace-status" class="status" role="status"></p>
+            <section class="result" aria-labelledby="archive-title">
+              <h2 id="archive-title">Open a BEACON 6.2.4 export</h2>
+              <form id="archive-form">
+                <label>Export type
+                  <select id="archive-kind">
+                    <option value="snapshot">Certified data snapshot</option>
+                    <option value="exposure">Bilateral exposures</option>
+                    <option value="job">Archived job and results</option>
+                  </select>
+                </label>
+                <label>Export settings <input type="file" id="archive-manifest" accept=".json" required></label>
+                <label>Related files <input type="file" id="archive-files" multiple required></label>
+                <button>Verify and import archive</button>
+              </form>
+              <p id="archive-status" class="status" role="status"></p>
+              <div id="archive-list"></div>
+            </section>
             <section class="result" aria-labelledby="replay-title">
               <h2 id="replay-title">Check a saved result</h2>
               <form id="replay-form">

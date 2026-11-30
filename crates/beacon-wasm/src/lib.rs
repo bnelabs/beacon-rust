@@ -9,7 +9,10 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
 
+#[cfg(target_arch = "wasm32")]
+mod archive;
 mod monitor;
+mod queue;
 
 #[path = "../../beacon/src/model_inventory.rs"]
 mod model_inventory;
@@ -64,6 +67,11 @@ enum Request {
         id: Option<String>,
     },
     Monitor(Box<monitor::Request>),
+    Queue(Box<queue::Command>),
+    InspectLegacy {
+        snapshot: Box<beacon_core::legacy::ImportedSnapshot>,
+        cutoff: String,
+    },
 }
 
 #[derive(Deserialize)]
@@ -182,6 +190,11 @@ fn run(request: Request) -> Result<Value> {
             None => serde_json::to_value(model_inventory::CARDS)?,
         },
         Request::Monitor(request) => monitor::run(*request)?,
+        Request::Queue(command) => queue::run(*command)?,
+        Request::InspectLegacy { snapshot, cutoff } => {
+            snapshot.verify()?;
+            serde_json::to_value(snapshot.as_of(parse_cutoff(&cutoff)?))?
+        }
     })
 }
 

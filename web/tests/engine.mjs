@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatch, finish_monitor, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
+import { dispatch, finish_monitor, import_archive, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
 
 initSync({ module: readFileSync(new URL("../../dist/site/pkg/beacon_wasm_bg.wasm", import.meta.url)) });
 const run = (request) => JSON.parse(dispatch(JSON.stringify(request)));
@@ -64,4 +64,39 @@ test("monitoring certifies exact provider bytes and stores a scheduled alert", (
   assert.equal(call("prepare", { id, history: saved, scheduled: true }), null);
   assert.deepEqual(call("inspect", { id, history: saved }).alerts, view.alerts);
   assert.throws(() => call("prepare", { id: "boe-bank-rate", scheduled: false }), /requires an approved connection/);
+});
+
+test("saved jobs keep exact inputs and fence results from canceled attempts", () => {
+  const { dataset } = run({ action: "import", manifest: file("manifest.json"), observations: file("observations.csv"), exposures: file("exposures.csv") });
+  const cutoff = new Date().toISOString().slice(0, 10);
+  const call = (operation, args) => run({ action: "queue", operation, ...args });
+  const { job } = call("add", { entries: [], dataset, cutoff });
+  assert.equal(call("add", { entries: [job.entry], dataset, cutoff }).existing, job.entry.id);
+  const running = call("start", { job });
+  const ended = call("cancel", { job: running });
+  const result = call("calculate", { request: running.request });
+  const late = call("finish", { job: ended, started: running.entry.state.started_at, result });
+  assert.equal(late, null);
+  const retry = call("retry", { entries: [ended.entry], original: ended }).job;
+  assert.equal(retry.entry.retry_of, ended.entry.id);
+  const current = call("start", { job: retry });
+  const completed = call("finish", { job: current, started: current.entry.state.started_at, result });
+  assert.equal(completed.entry.state.status, "completed");
+  const archive = run({ action: "backup", state: { datasets: [dataset], monitoring: [], clearing_jobs: [ended, completed] } });
+  assert.equal(run({ action: "verify_backup", archive }).state.clearing_jobs.length, 2);
+});
+
+test("the browser imports portable snapshots, exposures and job attachments", () => {
+  const read = (kind, name) => readFileSync(new URL("../../fixtures/legacy-" + kind + "/" + name, import.meta.url));
+  const expected = [["snapshot", "panel.csv", "legacy"], ["exposure", "matrix.csv", "legacy_exposures"], ["job", "summary.json", "legacy_jobs"]];
+  const state = { datasets: [], monitoring: [] };
+  for (const [kind, name, slot] of expected) {
+    const manifest = read(kind, "export.json").toString();
+    const { entry, slot: actual } = JSON.parse(import_archive(kind, manifest, [[name, new Uint8Array(read(kind, name))]]));
+    assert.equal(actual, slot);
+    state[slot] = [entry];
+    assert.throws(() => import_archive(kind, manifest, []), /Choose the related file/);
+  }
+  const saved = run({ action: "backup", state });
+  assert.deepEqual(run({ action: "verify_backup", archive: saved }).state, saved.state);
 });

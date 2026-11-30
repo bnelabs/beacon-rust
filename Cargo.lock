@@ -496,6 +496,7 @@ dependencies = [
  "beacon-core",
  "chrono",
  "csv",
+ "js-sys",
  "pdf-writer",
  "rust_xlsxwriter",
  "serde",
