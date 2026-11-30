@@ -39,6 +39,7 @@ pub enum Unit {
     #[serde(rename = "index_1982_84")]
     Index1982To1984,
     Count,
+    Contracts,
     #[serde(rename = "USD")]
     Usd,
     #[serde(rename = "EUR")]
@@ -69,6 +70,7 @@ impl Unit {
             Self::Index => "index",
             Self::Index1982To1984 => "index_1982_84",
             Self::Count => "count",
+            Self::Contracts => "contracts",
             Self::Usd => "USD",
             Self::Eur => "EUR",
             Self::Gbp => "GBP",

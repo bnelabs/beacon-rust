@@ -1,3 +1,5 @@
+mod cftc;
+mod imf;
 pub(super) mod pinned;
 
 use std::collections::BTreeMap;
@@ -39,6 +41,8 @@ impl ProviderBatch {
             Feed::BlsCpi => parse_bls(feed, window, body)?,
             Feed::FdicChaseDeposits => pinned::parse_fdic(window, body)?,
             Feed::WorldBankUsBankCredit => pinned::parse_world_bank(window, body)?,
+            Feed::CftcTreasuryNetShort => cftc::parse_treasury(body)?,
+            Feed::ImfUsHouseholdDebt => imf::parse_household_debt(window, body)?,
         };
         if raw.is_empty() {
             return Err(invalid("The provider response contains no observations."));
