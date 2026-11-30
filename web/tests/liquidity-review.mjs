@@ -29,6 +29,14 @@ assert.ok(report.input.batches.every(({ observations }) => observations.length >
 const repo = us.sessions.find(({ day }) => day === "2019-09-17");
 assert.equal(repo.values[0], 295);
 assert.equal(repo.alert, true);
+const explanation = run({ action: "explain_liquidity", input: report.input, market: "us", day: repo.day });
+assert.equal(explanation.score, repo.score);
+assert.equal(explanation.alert_above, us.fits[repo.fit].threshold);
+assert.equal(explanation.alert, true);
+assert.equal(explanation.signal_count, 6);
+assert.equal(explanation.neighbors.length, 8);
+assert.ok(explanation.neighbors.every(({ day }) => day >= explanation.training_from && day <= explanation.training_through));
+assert.ok(explanation.training_through < explanation.threshold_from && explanation.threshold_through < explanation.day);
 const evidence = {
   recipe: report.recipe, input_sha256: report.input_sha256, selection,
   source_batches: batches.map(({ part, retrieved_at, raw_sha256, observations }) =>
@@ -40,8 +48,8 @@ const evidence = {
     near_quarter_end_alerts: sessions.filter(({ alert, quarter_end }) => alert && quarter_end).length,
   })),
   episodes: report.episodes,
-  repo_2019_09_17: { session: repo, fit: us.fits[repo.fit] },
+  repo_2019_09_17: { session: repo, fit: us.fits[repo.fit], explanation },
 };
 mkdirSync("dist/liquidity-review", { recursive: true });
 writeFileSync("dist/liquidity-review/evidence.json", JSON.stringify(evidence, null, 2) + "\n");
-console.log(JSON.stringify({ markets: evidence.markets, episodes: evidence.episodes, repo_2019_09_17: repo }, null, 2));
+console.log(JSON.stringify({ markets: evidence.markets, episodes: evidence.episodes, repo_2019_09_17: explanation }, null, 2));

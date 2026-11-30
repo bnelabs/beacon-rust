@@ -199,6 +199,10 @@
                 <div class="source-controls"><a href="#liquidity">Open liquidity stress</a></div>
               </li>
               <li>
+                <div><h3>Bank borrowing from the Fed</h3><p>Open dated Wednesday balances and check when they became public.</p><small>Federal Reserve Board · Millions of US dollars</small></div>
+                <div class="source-controls"><a href="#fed-borrowing">Open Fed borrowing archive</a></div>
+              </li>
+              <li>
                 <div><h3>Cross-border bank claims</h3><p>90 reported claims between ten banking systems as of March 2023. The clearing model uses assumed starting cash.</p><small>Bank for International Settlements · USD</small></div>
                 <div class="source-controls"><a href="https://data.bis.org/topics/CBS">Source details</a><button id="sources-use-bis" class="primary" type="button">Use BIS dataset</button></div>
               </li>
@@ -434,7 +438,8 @@
       <section id="liquidity" hidden>
         <header class="section-head">
           <h1>Liquidity stress</h1>
-          <p>Find days when banks and dealers traded at unusual rates or volumes. Check what changed and where.</p>
+          <p>Find unusual combinations of borrowing rates, trading volumes and other funding signals.</p>
+          <a href="#fed-borrowing" class="section-link">Check bank borrowing from the Fed</a>
         </header>
         <div class="liquidity-layout">
           <form id="liquidity-form" class="liquidity-controls">
@@ -460,7 +465,7 @@
             </details>
             <details>
               <summary>Method and model card</summary>
-              <p>The model checks how far a day is from eight similar days in earlier market history (nearest neighbors). It uses 252 earlier sessions to learn typical conditions and another 60 earlier sessions to set the alert level.</p>
+              <p>The model compares six signals in the United States and five in the euro area with eight similar earlier trading sessions (nearest neighbors). It learns from 252 sessions and sets the alert level from a separate group of 60 sessions.</p>
               <p>The New York Fed and European Central Bank provide the source data. The calculation runs on your device. Historical data may include later corrections.</p>
               <p>Alert levels vary by market. The map covers wholesale funding conditions and uses one point per market.</p>
             </details>
@@ -488,6 +493,47 @@
               <div id="liquidity-episodes" class="liquidity-episodes"></div>
             </section>
             <details id="liquidity-proof-details" class="result"><summary>Data coverage, fitting dates and checksums</summary><div id="liquidity-proof"></div></details>
+          </section>
+        </div>
+      </section>
+
+      <section id="fed-borrowing" hidden>
+        <header class="section-head">
+          <h1>Fed borrowing archive</h1>
+          <p>See how much banks borrowed through the Fed’s primary credit program and when that information became public.</p>
+          <a href="#liquidity" class="section-link">Back to liquidity stress</a>
+        </header>
+        <div class="columns fed-layout">
+          <section aria-labelledby="fed-source-title">
+            <h2 id="fed-source-title">Choose releases</h2>
+            <p>The March 2023 releases cover the weeks before, during and after the initial banking shock.</p>
+            <button id="fed-sample" type="button" class="primary">Add March 2023 releases</button>
+            <details class="result">
+              <summary>Add more dates or a saved archive</summary>
+              <p>Open a dated release from the Fed calendar and save the page as HTML. Choose up to 12 HTML or archive JSON files to add to this workspace.</p>
+              <a href="https://www.federalreserve.gov/releases/h41/">Browse Federal Reserve releases</a>
+              <label>Fed release files <input id="fed-files" type="file" accept=".html,.htm,.json" multiple></label>
+            </details>
+            <p id="fed-status" class="status" role="status"></p>
+          </section>
+          <section id="fed-result" class="result fed-result" aria-labelledby="fed-result-title" hidden>
+            <header class="section-toolbar">
+              <h2 id="fed-result-title">What was known then</h2>
+              <button id="fed-save" type="button">Export archive</button>
+            </header>
+            <div class="fed-cutoff">
+              <label>As of (UTC) <input id="fed-cutoff" type="text" spellcheck="false" placeholder="YYYY-MM-DD or UTC timestamp"></label>
+              <label>Use dates from <select id="fed-clock"><option value="public">The published release</option><option value="local">The archive’s receipt</option></select></label>
+            </div>
+            <div id="fed-jump" class="actions" hidden>
+              <button id="fed-before" type="button">Just before the March 16 release</button>
+              <button id="fed-at" type="button">At the March 16 release</button>
+            </div>
+            <div id="fed-summary" class="fed-summary" aria-live="polite"></div>
+            <details id="fed-details">
+              <summary>Visible releases and checksums</summary>
+              <div id="fed-rows"></div>
+            </details>
           </section>
         </div>
       </section>

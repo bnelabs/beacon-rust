@@ -73,7 +73,7 @@ function showMap(canvas, outlines, markets) {
   }
 }
 
-function marketCard({ market, session, exclusion, result }, day) {
+function marketCard({ market, session, exclusion, result }, day, explain) {
   const card = item("article", undefined, "liquidity-market");
   const header = item("header");
   const label = !session ? "No score" : session.alert ? "Unusual" : "Within range";
@@ -103,6 +103,26 @@ function marketCard({ market, session, exclusion, result }, day) {
     ({ feature, value, deviation }) => [feature.label, number.format(value) + " " + feature.unit, number.format(deviation)],
   )));
   card.append(details);
+  const closest = item("details");
+  closest.append(item("summary", "Show closest earlier sessions"));
+  const explanation = item("div");
+  explanation.setAttribute("aria-live", "polite");
+  closest.append(explanation);
+  closest.addEventListener("toggle", async () => {
+    if (!closest.open || explanation.childElementCount > 0) return;
+    explanation.replaceChildren(item("p", "Rebuilding the score from the source data…", "quiet"));
+    try {
+      const proof = await explain(market, day);
+      explanation.replaceChildren(
+        item("p", "Matched " + proof.signal_count + " funding signals. An exact match has distance 0.", "quiet"),
+        table("Closest earlier trading sessions", ["Date", "Distance"],
+          proof.neighbors.map(({ day, distance }) => [day, distance.toFixed(4)])),
+      );
+    } catch (error) {
+      explanation.textContent = error.message;
+    }
+  });
+  card.append(closest);
   return card;
 }
 
@@ -149,7 +169,9 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       market: result.market, result, session: result.sessions.find(({ day }) => day === value),
       exclusion: result.excluded.find(({ day }) => day === value),
     }));
-    get("day-results").replaceChildren(...rows.map((row) => marketCard(row, value)));
+    const input = report.input;
+    const explain = (market, day) => run({ action: "explain_liquidity", input, market, day });
+    get("day-results").replaceChildren(...rows.map((row) => marketCard(row, value, explain)));
     draw();
   }
 

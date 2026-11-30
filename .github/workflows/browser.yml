@@ -17,6 +17,10 @@ on:
         description: Check one public EDGAR submissions response in WebAssembly
         type: boolean
         default: false
+      review_primary_credit:
+        description: Check archived Fed primary credit balances and publication times
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       refresh_public_feeds:
@@ -69,6 +73,7 @@ jobs:
           cp assets/beacon-mark.png assets/beacon-icon-*.png dist/site/assets/
           cp assets/natural-earth-land-lines.json dist/site/assets/
           cp fixtures/filings/jpm-filings-excerpt.json dist/site/assets/
+          cp fixtures/primary-credit/fed-march-2023.json dist/site/assets/
           checked_revision="$(git rev-parse HEAD)"
           sed -i "s/__ASSET_VERSION__/$checked_revision/g" dist/site/service-worker.js
           wasm-bindgen --target web --out-dir dist/site/pkg --out-name beacon_wasm target/wasm32-unknown-unknown/release/beacon_wasm.wasm
@@ -86,6 +91,9 @@ jobs:
       - name: Check the liquidity detector on official market history
         if: inputs.review_liquidity
         run: node web/tests/liquidity-review.mjs
+      - name: Check Fed credit against original archived releases
+        if: inputs.review_primary_credit
+        run: node web/tests/primary-credit-review.mjs
       - name: Run the frozen Philadelphia Fed comparison
         if: inputs.review_forecast
         run: |

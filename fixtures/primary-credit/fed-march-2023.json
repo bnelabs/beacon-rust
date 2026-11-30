@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "series": "WLCFLPCL",
+  "input_sha256": "b98264c47e873354eaf7c1bb59154b4edfa5a28e54e1e1e9c59ff71f2ce85db7",
+  "releases": [
+    {
+      "observed_on": "2023-03-08",
+      "released_on": "2023-03-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T22:40:33Z",
+      "usd_millions": 4581,
+      "source_sha256": "68ed3cd4d71ea2fd735ea8512b7005f21277bfdfcd6ba311f174ac153f6a0439"
+    },
+    {
+      "observed_on": "2023-03-15",
+      "released_on": "2023-03-16",
+      "published_at": "2023-03-16T20:30:00Z",
+      "retrieved_at": "2026-11-30T22:40:33Z",
+      "usd_millions": 152853,
+      "source_sha256": "30b65908f88c38215355500b504062852e4320fd436f4fecbb07d756282033d9"
+    },
+    {
+      "observed_on": "2023-03-22",
+      "released_on": "2023-03-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T22:40:33Z",
+      "usd_millions": 110248,
+      "source_sha256": "a30f85a143679a0d44649f82ac63362997d741183309d5087b55e25f74102197"
+    }
+  ]
+}

@@ -2,11 +2,25 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatch, finish_monitor, finish_releases, import_archive, import_csv, import_filings, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
+import { dispatch, finish_monitor, finish_releases, import_archive, import_csv, import_fed_borrowing, import_filings, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
 
 initSync({ module: readFileSync(new URL("../../dist/site/pkg/beacon_wasm_bg.wasm", import.meta.url)) });
 const run = (request) => JSON.parse(dispatch(JSON.stringify(request)));
 const file = (name) => readFileSync(new URL("../../examples/bis-march-2023/" + name, import.meta.url), "utf8");
+
+test("the portable Fed archive uses the official publication instant and the separate receipt clock", () => {
+  const source = readFileSync(new URL("../../fixtures/primary-credit/fed-march-2023.json", import.meta.url));
+  const archive = JSON.parse(import_fed_borrowing("null", true, source));
+  assert.deepEqual(JSON.parse(import_fed_borrowing(JSON.stringify(archive), true, source)), archive);
+  const options = { action: "inspect_fed_borrowing", archive, cutoff: "2023-03-16T20:30:00Z", clock: "public" };
+  assert.equal(run({ ...options, cutoff: "2023-03-16T20:29:59Z" }).releases[0].usd_millions, 4581);
+  const visible = run(options);
+  assert.equal(visible.releases[0].usd_millions, 152853);
+  assert.equal(visible.weekly_change_usd_millions, 148272);
+  assert.equal(run({ ...options, clock: "local" }).releases.length, 0);
+  archive.releases[0].usd_millions++;
+  assert.throws(() => run(options), /checksum/);
+});
 
 test("saved SEC company and receipt keys can reopen in a browser workspace and its backup", () => {
   const bytes = readFileSync(new URL("../../fixtures/filings/jpm-filings-excerpt.json", import.meta.url));

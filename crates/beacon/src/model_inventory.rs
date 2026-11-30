@@ -36,7 +36,6 @@ const ORIGINAL_ENCODERS: &str = "https://github.com/bnelabs/beacon/blob/2a7c4896
 const ORIGINAL_BASELINE: &str = "BEACON 6.2.4";
 
 pub(crate) const CARDS: &[Card] = &[
-    #[cfg(target_arch = "wasm32")]
     Card {
         id: "funding-neighbors",
         name: "Liquidity stress across funding markets",
@@ -45,9 +44,9 @@ pub(crate) const CARDS: &[Card] = &[
         purpose: "Recognize unusual combinations in daily overnight borrowing rates and trading activity.",
         method: "Compares with eight nearby historical sessions after learning typical levels and variation from earlier data (nearest neighbors).",
         training_data: "New York Fed repo and bank funding data, and ECB overnight funding and deposit rates. Uses 252 earlier sessions to train and 60 separate earlier sessions to set the alert level.",
-        evaluation: "Report later scores and compare alerts around documented episodes and in a comparison window. The report includes a rule using one interest rate spread.",
+        evaluation: "Compare alerts around documented episodes and in a comparison window. Open a scored date to see the eight earlier sessions used in the calculation. The report also includes the outcome of a rule using one interest rate spread.",
         limitations: "Covers two wholesale markets. Historical values can include revisions. Scores describe funding conditions and do not estimate a particular institution’s chance of default.",
-        compute: "CPU in a browser worker using WebAssembly. Replays offline from a saved report.",
+        compute: "CPU on Apple Silicon or in a browser worker using WebAssembly. Replays offline from a saved report.",
         reference: "https://bnelabs.github.io/beacon-rust/#liquidity",
     },
     Card {

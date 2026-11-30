@@ -204,6 +204,16 @@ canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(-
 .liquidity-legend i { border-radius: 50%; width: .58rem; height: .58rem; background: #175754; }
 .liquidity-legend .stress { background: #963523; }
 .liquidity-legend .missing { background: transparent; border: 1px solid #536464; }
+.fed-result { margin-top: 0; min-width: 0; }
+.fed-cutoff { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem 1rem; }
+.fed-cutoff label { min-width: min(14rem, 100%); }
+.fed-summary { border-block: 1px solid var(--rule); margin: 1rem 0; padding: .9rem 0; }
+.fed-summary strong { font-size: clamp(1.2rem, 3vw, 1.8rem); font-variant-numeric: tabular-nums; }
+.fed-summary p { margin: .35rem 0; }
+.fed-layout > section > p { margin: .35rem 0 1rem; }
+@media (min-width: 920px) {
+  .fed-layout { grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.85fr); }
+}
 .liquidity-episodes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1rem; }
 .liquidity-episode { min-width: 0; display: grid; align-content: space-between; justify-items: start; gap: .55rem; border-top: 1px solid var(--rule); padding: .7rem 0; }
 .liquidity-episode button { text-align: left; }

@@ -68,6 +68,25 @@ pub struct Input {
     pub batches: Vec<Batch>,
 }
 
+impl Input {
+    fn validate(&self) -> Result<()> {
+        let expected: BTreeSet<_> = plan(&self.selection)?
+            .into_iter()
+            .map(|request| request.part)
+            .collect();
+        let received: BTreeSet<_> = self.batches.iter().map(|batch| batch.part).collect();
+        if received != expected || received.len() != self.batches.len() {
+            return Err(invalid(
+                "Complete every requested funding source and date range before training.",
+            ));
+        }
+        for batch in &self.batches {
+            batch.validate()?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Report {
@@ -80,21 +99,9 @@ pub struct Report {
 
 impl Report {
     pub fn fit(mut input: Input) -> Result<Self> {
-        let expected: BTreeSet<_> = plan(&input.selection)?
-            .into_iter()
-            .map(|request| request.part)
-            .collect();
-        let received: BTreeSet<_> = input.batches.iter().map(|batch| batch.part).collect();
-        if received != expected || received.len() != input.batches.len() {
-            return Err(invalid(
-                "Complete every requested funding source and date range before training.",
-            ));
-        }
+        input.validate()?;
         input.selection.markets.sort_unstable();
         input.batches.sort_by_key(|batch| batch.part);
-        for batch in &input.batches {
-            batch.validate()?;
-        }
         let markets: Vec<_> = input
             .selection
             .markets
@@ -123,6 +130,83 @@ impl Report {
         }
         Ok(verified)
     }
+}
+
+#[derive(Debug, Serialize)]
+pub struct Explanation {
+    pub market: Market,
+    pub day: NaiveDate,
+    pub score: f64,
+    pub alert: bool,
+    pub alert_above: f64,
+    pub signal_count: usize,
+    pub training_from: NaiveDate,
+    pub training_through: NaiveDate,
+    pub threshold_from: NaiveDate,
+    pub threshold_through: NaiveDate,
+    pub neighbors: Vec<Neighbor>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Neighbor {
+    pub day: NaiveDate,
+    pub distance: f64,
+}
+
+/// Reconstruct just the fit used for this date from the normalized provider data.
+pub fn explain(input: &Input, market: Market, day: NaiveDate) -> Result<Explanation> {
+    input.validate()?;
+    if !input.selection.markets.contains(&market) {
+        return Err(invalid("This market is outside the report."));
+    }
+    let MarketHistory { ready, .. } = prepare_market(market, &input.batches);
+    let index = ready
+        .binary_search_by_key(&day, |session| session.day)
+        .ok()
+        .filter(|&index| index >= TRAIN + CALIBRATE)
+        .ok_or_else(|| invalid("This date has no score to explain."))?;
+    let first = ready
+        .partition_point(|session| {
+            (session.day.year(), session.day.month()) < (day.year(), day.month())
+        })
+        .max(TRAIN + CALIBRATE);
+    let history = &ready[first - TRAIN - CALIBRATE..first];
+    let features = features(market);
+    let model = Model::fit(&features, history);
+    let point = deviations(&model.scales, &ready[index].values);
+    let mut matches: Vec<_> = model
+        .training
+        .iter()
+        .zip(history)
+        .map(|(values, session)| (squared_distance(values, &point), session.day))
+        .collect();
+    matches.sort_unstable_by(|left, right| {
+        left.0
+            .total_cmp(&right.0)
+            .then_with(|| left.1.cmp(&right.1))
+    });
+    let neighbors = matches
+        .into_iter()
+        .take(NEIGHBORS)
+        .map(|(squared, day)| Neighbor {
+            day,
+            distance: rounded((squared / point.len() as f64).sqrt()),
+        })
+        .collect();
+    let score = model.score(&point);
+    Ok(Explanation {
+        market,
+        day,
+        score,
+        alert: score > model.threshold,
+        alert_above: model.threshold,
+        signal_count: features.len(),
+        training_from: history[0].day,
+        training_through: history[TRAIN - 1].day,
+        threshold_from: history[TRAIN].day,
+        threshold_through: history[TRAIN + CALIBRATE - 1].day,
+        neighbors,
+    })
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -244,9 +328,16 @@ struct SessionValues {
     values: Vec<f64>,
 }
 
-fn fit_market(market: Market, batches: &[Batch]) -> MarketResult {
+struct MarketHistory {
+    source_fields: usize,
+    withheld_fields: usize,
+    context_days: usize,
+    excluded: Vec<Exclusion>,
+    ready: Vec<SessionValues>,
+}
+
+fn prepare_market(market: Market, batches: &[Batch]) -> MarketHistory {
     use Signal::*;
-    let features = features(market);
     let days = sources::group(batches, market);
     let (mut source_fields, mut withheld_fields) = (0, 0);
     let mut volume_history = VecDeque::new();
@@ -330,6 +421,24 @@ fn fit_market(market: Market, batches: &[Batch]) -> MarketResult {
         }
         volume_history.push_back(volume);
     }
+    MarketHistory {
+        source_fields,
+        withheld_fields,
+        context_days,
+        excluded,
+        ready,
+    }
+}
+
+fn fit_market(market: Market, batches: &[Batch]) -> MarketResult {
+    let MarketHistory {
+        source_fields,
+        withheld_fields,
+        context_days,
+        excluded,
+        ready,
+    } = prepare_market(market, batches);
+    let features = features(market);
     let (fits, sessions) = walk_forward(&features, &ready);
     MarketResult {
         market,
@@ -392,13 +501,7 @@ impl Model {
         let mut distances: Vec<_> = self
             .training
             .iter()
-            .map(|neighbor| {
-                neighbor
-                    .iter()
-                    .zip(point)
-                    .map(|(a, b)| (a - b).powi(2))
-                    .sum::<f64>()
-            })
+            .map(|neighbor| squared_distance(neighbor, point))
             .collect();
         let (closest, _, _) = distances.select_nth_unstable_by(NEIGHBORS, f64::total_cmp);
         closest.sort_unstable_by(f64::total_cmp);
@@ -408,6 +511,10 @@ impl Model {
     fn rate_distance(&self, values: &[f64]) -> f64 {
         rounded((values[0] - self.scales[0].0).abs())
     }
+}
+
+fn squared_distance(left: &[f64], right: &[f64]) -> f64 {
+    left.iter().zip(right).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
 fn deviations(scales: &[(f64, f64)], values: &[f64]) -> Vec<f64> {

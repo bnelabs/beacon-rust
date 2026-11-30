@@ -2,9 +2,10 @@ use anyhow::{Context, Result};
 use beacon_core::forecast::training;
 use beacon_core::{
     Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, calibration, estimation,
-    filings, fire_sale, forecast, funding, layered, liquidity, parse_cutoff, regulatory, study,
+    filings, fire_sale, forecast, funding, layered, liquidity, parse_cutoff, primary_credit,
+    regulatory, study,
 };
-use chrono::{Datelike, Utc};
+use chrono::{Datelike, NaiveDate, Utc};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -76,6 +77,16 @@ enum Request {
     },
     ReplayLiquidity {
         report: Box<liquidity::Report>,
+    },
+    ExplainLiquidity {
+        input: Box<liquidity::Input>,
+        market: liquidity::Market,
+        day: NaiveDate,
+    },
+    InspectFedBorrowing {
+        archive: Box<primary_credit::Archive>,
+        cutoff: String,
+        clock: primary_credit::Clock,
     },
     TrainingSources,
     TrainMonthly {
@@ -292,6 +303,28 @@ pub fn collect_liquidity(part: &str, raw: &[u8]) -> std::result::Result<String, 
     execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }
 
+#[wasm_bindgen]
+pub fn import_fed_borrowing(
+    existing: &str,
+    is_archive: bool,
+    bytes: &[u8],
+) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let mut archive = if existing == "null" {
+            primary_credit::Archive::new()
+        } else {
+            primary_credit::Archive::read(existing.as_bytes())?
+        };
+        if is_archive {
+            archive.merge(primary_credit::Archive::read(bytes)?)?;
+        } else {
+            archive.insert(primary_credit::Release::from_html(bytes, None, Utc::now())?)?;
+        }
+        Ok(serde_json::to_string(&archive)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
 fn run(request: Request) -> Result<Value> {
     Ok(match request {
         Request::StudyDataset => serde_json::to_value(study::dataset()?)?,
@@ -354,6 +387,14 @@ fn run(request: Request) -> Result<Value> {
         Request::LiquidityPlan { selection } => serde_json::to_value(liquidity::plan(&selection)?)?,
         Request::FitLiquidity { input } => serde_json::to_value(liquidity::Report::fit(*input)?)?,
         Request::ReplayLiquidity { report } => serde_json::to_value(report.replay()?)?,
+        Request::ExplainLiquidity { input, market, day } => {
+            serde_json::to_value(liquidity::explain(&input, market, day)?)?
+        }
+        Request::InspectFedBorrowing {
+            archive,
+            cutoff,
+            clock,
+        } => serde_json::to_value(archive.as_of(parse_cutoff(&cutoff)?, clock)?)?,
         Request::TrainingSources => {
             let year = Utc::now().year();
             serde_json::to_value(training::BlsSeries::ALL.map(|source| source.source(year)))?

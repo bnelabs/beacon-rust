@@ -92,6 +92,42 @@ test("official corporate filings import once and reopen at the correct cutoff of
   }
 });
 
+test("the Fed borrowing archive works offline in an iPhone browser", { timeout: 45_000 }, async () => {
+  const browser = await webkit.launch();
+  try {
+    const context = await browser.newContext(devices["iPhone 15"]);
+    const page = await context.newPage();
+    await page.goto(url + "#sources");
+    await page.getByRole("link", { name: "Open Fed borrowing archive" }).click();
+    await page.getByRole("heading", { name: "Fed borrowing archive" }).waitFor();
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Add March 2023 releases" }).click();
+    await page.getByText("3 releases checked and saved in this workspace.").waitFor();
+    await page.getByText("USD 152,853 million", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Just before the March 16 release" }).click();
+    await page.getByText("USD 4,581 million", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "At the March 16 release", exact: true }).click();
+    await page.getByText("USD 152,853 million", { exact: true }).waitFor();
+    await page.getByLabel("Use dates from").selectOption("local");
+    await page.getByText("No releases in this archive were available by that time.").waitFor();
+    await page.reload();
+    await page.getByRole("button", { name: "At the March 16 release", exact: true }).click();
+    await page.getByText("USD 152,853 million", { exact: true }).waitFor();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Export archive" }).click(),
+    ]);
+    const archive = JSON.parse(await readFile(await download.path(), "utf8"));
+    assert.equal(archive.releases.length, 3);
+    assert.equal(archive.releases[1].usd_millions, 152853);
+    await mkdir("dist/browser-review", { recursive: true });
+    await page.screenshot({ path: "dist/browser-review/fed-borrowing-iphone.png", fullPage: true });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  } finally {
+    await browser.close();
+  }
+});
+
 async function collectFunding(page) {
   await page.getByLabel("Collect from").fill(fundingSelection.from);
   await page.getByLabel("Collect through").fill(fundingSelection.through);
@@ -143,6 +179,11 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
       assert.ok(market.fits.every((entry) =>
         entry.training_through < entry.calibration_from && entry.calibration_through < entry.first_score));
     }
+    await cards.nth(0).getByText("Show closest earlier sessions", { exact: true }).click();
+    const neighbors = cards.nth(0).getByRole("table", { name: "Closest earlier trading sessions" });
+    await neighbors.waitFor();
+    assert.equal(await neighbors.locator("tbody tr").count(), 8);
+    await cards.nth(0).getByText("Matched 6 funding signals.", { exact: false }).waitFor();
     await page.screenshot({ path: "dist/browser-review/liquidity-desktop.png", fullPage: true });
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await context.setOffline(true);
