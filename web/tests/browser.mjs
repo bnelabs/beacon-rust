@@ -36,6 +36,32 @@ test("official corporate filings import once and reopen at the correct cutoff of
   try {
     const context = await browser.newContext(devices["iPhone 15"]);
     const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    async function checkReopened(latest) {
+      try {
+        await latest.waitFor({ timeout: 12_000 });
+      } catch (error) {
+        const state = await page.evaluate(async () => {
+          const { readWorkspace } = await import("./workspace.js");
+          const { state } = await readWorkspace("default");
+          return {
+            url: location.href,
+            selectedPage: Array.from(document.querySelectorAll("main > section")).find((page) => !page.hidden)?.id,
+            summary: document.querySelector("#filings-summary").textContent,
+            status: document.querySelector("#filings-status").textContent,
+            company: document.querySelector("#filings-company").value,
+            picker: document.querySelector("#filings-picker").value,
+            visibleRows: document.querySelectorAll("#filings-list li").length,
+            storedCompanies: Object.keys(state.filings ?? {}),
+            storedRows: Object.keys(state.filings?.["19617"]?.reports ?? {}).length,
+          };
+        }).catch((detail) => ({ error: detail.message }));
+        await mkdir("dist/browser-review", { recursive: true });
+        await page.screenshot({ path: "dist/browser-review/filings-reload-failed.png" });
+        throw new Error(JSON.stringify({ state, errors }), { cause: error });
+      }
+    }
     await page.goto(url + "#sources");
     await page.getByRole("link", { name: "Open company filings" }).click();
     await page.getByRole("heading", { name: "SEC company filings", exact: true }).waitFor();
@@ -53,10 +79,10 @@ test("official corporate filings import once and reopen at the correct cutoff of
     await page.getByText("The browser has saved the app for offline use.").waitFor({ state: "attached" });
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await page.reload();
-    await latest.waitFor();
+    await checkReopened(latest);
     await context.setOffline(true);
     await page.reload();
-    await latest.waitFor();
+    await checkReopened(latest);
     await page.getByLabel("What was known by").fill("2026-11-10");
     await page.getByRole("button", { name: "Show saved filings" }).click();
     await page.getByText("No filings were available by this cutoff.", { exact: true }).waitFor();
