@@ -110,6 +110,9 @@ jobs:
           cargo test -p beacon-core --locked --release --test layered benchmark_three_layers -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --test fire_sale benchmark_coupled_fire_sale -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --lib benchmark_bounded_price_fit -- --ignored --nocapture
+      - name: Measure a new and repeated CSV import
+        if: runner.arch == 'ARM64'
+        run: python tests/measure_import.py "$RUNNER_TEMP/beacon-unpacked/BEACON.app/Contents/MacOS/beacon"
       - name: Measure desktop launch where a GUI session is available
         if: runner.arch == 'ARM64'
         run: |
