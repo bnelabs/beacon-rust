@@ -3,6 +3,7 @@ pub mod calibration;
 mod clearing;
 pub mod estimation;
 pub mod fire_sale;
+pub mod forecast;
 pub mod funding;
 mod ingest;
 pub mod layered;

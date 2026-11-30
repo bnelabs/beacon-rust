@@ -24,6 +24,7 @@
       <a href="#monitoring">Monitoring</a>
       <a href="#releases">Releases</a>
       <a href="#scenarios">Scenarios</a>
+      <a href="#forecast">Forecast checks</a>
       <a href="#jobs">Jobs</a>
       <a href="#workspace">Workspaces</a>
       <a href="#connections">Connections</a>
@@ -328,6 +329,44 @@
         </div>
       </section>
 
+      <section id="forecast" hidden>
+        <header class="section-head">
+          <h1>Test forecasts on later data</h1>
+          <p>Compare simple predictions on the same dates using the records available at each cutoff.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="forecast-title">
+            <h2 id="forecast-title">Run a historical comparison</h2>
+            <form id="forecast-form">
+              <label>Monthly archive or prepared data
+                <input id="forecast-file" type="file" accept=".xlsx,.json" required>
+              </label>
+              <details id="forecast-windows">
+                <summary>Dates used to set ranges and check errors</summary>
+                <label>Set ranges from <input id="forecast-calibration-from" type="month" value="2019-01" required></label>
+                <label>Set ranges through <input id="forecast-calibration-through" type="month" value="2021-12" required></label>
+                <label>Check from <input id="forecast-evaluation-from" type="month" value="2022-01" required></label>
+                <label>Check through <input id="forecast-evaluation-through" type="month" value="2024-12" required></label>
+              </details>
+              <button class="primary">Compare forecasts</button>
+            </form>
+            <p id="forecast-status" class="status" role="status"></p>
+            <section id="forecast-result" class="result" hidden>
+              <header class="section-toolbar"><h2>Errors on later releases</h2><button id="forecast-save">Save replayable JSON</button></header>
+              <div id="forecast-summary"></div>
+              <details><summary>Dates, exclusions and upstream evidence</summary><div id="forecast-proof"></div></details>
+            </section>
+          </section>
+          <aside aria-labelledby="forecast-source">
+            <h2 id="forecast-source">Choose a source</h2>
+            <p>Open the original Philadelphia Fed monthly consumer price index workbook for the dated study. For another series, use a prepared monthly input file.</p>
+            <a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi">Get the Philadelphia Fed workbook</a>
+            <p>Each forecast uses 60 consecutive observations. The next month's archive supplies the observed value. The earlier evaluation dates set the width of a 90% range.</p>
+            <a href="https://github.com/bnelabs/beacon-rust/blob/codex/browser-wasm/web/README.md#forecast-checks">Read the method and file format</a>
+          </aside>
+        </div>
+      </section>
+
       <section id="jobs" hidden>
         <header class="section-head">
           <h1>Saved clearing jobs</h1>
@@ -400,7 +439,7 @@
                 <label>Result JSON <input type="file" id="replay-file" accept=".json" required></label>
                 <label>Calculation
                   <select id="replay-method">
-                    <option value="clear">Clearing</option><option value="priority">Payment priority</option>
+                    <option value="clear">Clearing</option><option value="forecast">Monthly forecast check</option><option value="priority">Payment priority</option>
                     <option value="forced_sales">Forced sales</option><option value="funding">Funding stress</option>
                     <option value="regulatory">Regulatory ratios</option><option value="estimated_links">Estimated links</option>
                     <option value="price_fit">Price impact fit</option>

@@ -9,6 +9,7 @@ import { scenarioResult } from "./scenario-results.js";
 import { releaseHistory } from "./releases.js";
 import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
+import { forecastChecks } from "./forecast.js";
 import { calculate, calculationInputs, toolJson } from "./calculation-tools.js";
 
 const get = (id) => document.getElementById(id);
@@ -24,6 +25,7 @@ const archives = legacyArchives({ run, currentWorkspace: () => workspaceId, perf
 const dataMap = networkPanel(get("data-map"), run);
 const studyMap = networkPanel(get("study-map"), run, true);
 const estimatedMap = networkPanel(get("scenario-map"), run);
+forecastChecks({ run, perform, download });
 const assistant = assistantConnections({ run, currentWorkspace: () => workspaceId, perform, showStudy });
 function navigate() {
   const id = location.hash.slice(1);
@@ -492,7 +494,10 @@ get("replay-form").addEventListener("submit", (event) => {
   void perform("replay-status", "Checking inputs and replaying the result…", async () => {
     const report = await fileJson("replay-file");
     const kind = get("replay-method").value;
-    await run(kind === "clear" ? { action: "replay", result: report } : { action: "replay_scenario", kind, report });
+    const request = kind === "clear" ? { action: "replay", result: report }
+      : kind === "forecast" ? { action: "replay_forecast", report }
+        : { action: "replay_scenario", kind, report };
+    await run(request);
     return "Verified. The calculation reproduced the saved result.";
   }, event.submitter);
 });

@@ -4,11 +4,19 @@ on:
   push:
     branches: [codex/browser-wasm]
   workflow_dispatch:
+    inputs:
+      review_forecast:
+        description: Check the frozen Philadelphia Fed workbook
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       refresh_public_feeds:
         type: boolean
         required: true
+      review_forecast:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,6 +65,15 @@ jobs:
           wasm-bindgen --target web --out-dir dist/site/pkg --out-name beacon_wasm target/wasm32-unknown-unknown/release/beacon_wasm.wasm
       - name: Check the built WebAssembly
         run: node --test web/tests/engine.mjs
+      - name: Run the frozen Philadelphia Fed comparison
+        if: inputs.review_forecast
+        run: |
+          workbook="$RUNNER_TEMP/pcpi.xlsx"
+          curl --fail --silent --show-error --retry 1 --max-time 20 --max-filesize 5242880 \
+            'https://www.philadelphiafed.org/-/media/FRBP/Assets/Surveys-And-Data/real-time-data/data-files/xlsx/pcpiMvMd.xlsx?hash=E41A743DC6423F950B10C3DE7A4F674D&sc_lang=en' \
+            --output "$workbook"
+          printf '%s  %s\n' fb53489950fd362a4f23174d3ccd338c29552cf31f978608ed81997656032f79 "$workbook" | sha256sum -c
+          node web/tests/pcpi.mjs "$workbook"
       - name: Test browser workflows online and offline
         run: |
           npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1

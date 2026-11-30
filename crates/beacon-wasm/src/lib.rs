@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use beacon_core::{
     Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, calibration, estimation,
-    fire_sale, funding, layered, parse_cutoff, regulatory, study,
+    fire_sale, forecast, funding, layered, parse_cutoff, regulatory, study,
 };
 use chrono::Utc;
 use serde::Deserialize;
@@ -59,6 +59,12 @@ enum Request {
     },
     ScenarioTemplate {
         kind: Scenario,
+    },
+    BacktestForecast {
+        input: Box<forecast::Input>,
+    },
+    ReplayForecast {
+        report: Box<forecast::Report>,
     },
     CheckPriceFit {
         report: Box<calibration::Report>,
@@ -200,6 +206,16 @@ pub fn finish_releases(
     execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }
 
+#[wasm_bindgen]
+pub fn backtest_pcpi(windows: &str, workbook: &[u8]) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let dates = serde_json::from_str(windows)?;
+        let prepared = forecast::pcpi::prepare(workbook, Utc::now(), dates)?;
+        Ok(serde_json::to_string(&forecast::Report::new(prepared)?)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
 fn run(request: Request) -> Result<Value> {
     Ok(match request {
         Request::Study {
@@ -254,6 +270,10 @@ fn run(request: Request) -> Result<Value> {
             settings,
         } => kind.solve(input, saved_fit.map(|fit| *fit), settings)?,
         Request::ScenarioTemplate { kind } => kind.template()?,
+        Request::BacktestForecast { input } => {
+            serde_json::to_value(forecast::Report::new(*input)?)?
+        }
+        Request::ReplayForecast { report } => serde_json::to_value(report.replay()?)?,
         Request::CheckPriceFit { report } => {
             let replay = report.replay()?;
             match replay.check_for_scenario() {
