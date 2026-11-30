@@ -11,6 +11,7 @@ import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
 import { forecastChecks } from "./forecast.js";
 import { remoteTools } from "./mcp-panel.js";
+import { companionPanel } from "./companion.js";
 import { sourceCatalogue } from "./sources.js";
 import { calculate, calculationInputs, toolJson } from "./calculation-tools.js";
 
@@ -31,6 +32,7 @@ const studyMap = networkPanel(get("study-map"), run, true);
 const estimatedMap = networkPanel(get("scenario-map"), run);
 forecastChecks({ run, perform, download });
 remoteTools({ perform, download, saveDataset: (files) => saveDataset(workspaceId, files) });
+companionPanel({ perform, download });
 const assistant = assistantConnections({ run, currentWorkspace: () => workspaceId, perform, showStudy });
 function navigate() {
   const id = location.hash.slice(1);

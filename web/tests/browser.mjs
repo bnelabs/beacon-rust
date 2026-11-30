@@ -30,6 +30,93 @@ const origin = "http://127.0.0.1:" + server.address().port;
 const url = origin + "/beacon-rust/";
 const datasetFiles = [["manifest", "manifest.json"], ["observations", "observations.csv"], ["exposures", "exposures.csv"]];
 
+test("the browser sends only deliberate tasks to the local companion and displays receipts", { timeout: 45_000 }, async () => {
+  const code = "c".repeat(64);
+  const calls = [];
+  const faults = [];
+  const companion = createServer(async (request, reply) => {
+    const headers = {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type",
+      "Content-Type": "application/json",
+    };
+    if (request.method === "OPTIONS") {
+      reply.writeHead(204, headers).end();
+      return;
+    }
+    try {
+      assert.equal(request.headers.origin, origin);
+      assert.equal(request.headers.authorization, "Bearer " + code);
+      assert.equal(request.headers.cookie, undefined);
+      assert.equal(request.headers.referer, undefined);
+      calls.push(request.method + " " + request.url);
+      if (request.method === "GET" && request.url === "/status") {
+        reply.writeHead(200, headers).end(JSON.stringify({
+          version: 1, assistant: "Codex", tools: ["run_clearing"], workspace: false, fitting_files: false,
+        }));
+        return;
+      }
+      assert.equal(request.headers["content-type"], "application/json");
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      assert.deepEqual(JSON.parse(Buffer.concat(chunks)), {
+        task: "Run the March 2023 study with outside cash in France set to zero.",
+      });
+      reply.writeHead(200, headers).end(JSON.stringify({
+        answer: "Eight banking systems fall short in this scenario.",
+        calls: [{ tool: "run_clearing", completed: true, result: { institutions_in_default: 8 } }],
+        limited: false,
+      }));
+    } catch (error) {
+      faults.push(error);
+      reply.writeHead(400, headers).end(JSON.stringify({ error: error.message }));
+    }
+  });
+  await new Promise((ready) => companion.listen(0, "127.0.0.1", ready));
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    await page.goto(url + "#connections");
+    await page.locator("#companion-pane > summary").click();
+    const address = page.getByLabel("Companion address");
+    const token = page.getByLabel("Connection code");
+    const connect = page.getByRole("button", { name: "Connect to Codex" });
+    await address.fill("https://example.org:12345");
+    await token.fill(code);
+    await connect.click();
+    await page.getByText("Enter the local address printed by the companion.").waitFor();
+    assert.deepEqual(calls, []);
+    await address.fill("http://127.0.0.1:" + companion.address().port);
+    await token.fill(code);
+    assert.deepEqual(calls, []);
+    await connect.click();
+    await page.getByText("Codex connected. It can use the built-in data.").waitFor();
+    assert.equal(await token.inputValue(), "");
+    assert.deepEqual(calls, ["GET /status"]);
+    await page.getByRole("button", { name: "Use the March 2023 study", exact: true }).click();
+    await page.getByRole("button", { name: "Run with Codex" }).click();
+    await page.getByText("Codex finished and returned BEACON tool results.").waitFor();
+    await page.getByText("Eight banking systems fall short in this scenario.").waitFor();
+    await page.getByText("BEACON tool results", { exact: true }).click();
+    await page.locator("#companion-output").filter({ hasText: '"institutions_in_default": 8' }).waitFor();
+    const [output] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Save Codex result JSON" }).click(),
+    ]);
+    assert.equal(output.suggestedFilename(), "beacon-codex-result.json");
+    await page.getByRole("button", { name: "Disconnect Codex" }).click();
+    assert.equal(await page.locator("#companion-result").isVisible(), false);
+    assert.deepEqual(calls, ["GET /status", "POST /run"]);
+    assert.deepEqual(faults, []);
+  } finally {
+    await browser.close();
+    companion.closeAllConnections();
+    await new Promise((done) => companion.close(done));
+  }
+});
+
 async function importDataset(page) {
   await page.getByRole("link", { name: "Import data" }).click();
   for (const [input, file] of datasetFiles) {

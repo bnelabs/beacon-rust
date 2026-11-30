@@ -47,9 +47,13 @@ Open **Connections → Connect to a tool server (MCP)**. Enter the server's exac
 
 The server must allow the Pages origin in its browser access settings (CORS). The connector uses the July 2026 Streamable HTTP protocol, with a fallback to the supported 2025 handshake revisions. It accepts JSON replies and request-scoped event streams. For a 2025 server that creates sessions, expose `Mcp-Session-Id` in the response and permit it on subsequent requests. For the current protocol, permit `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` and the `Mcp-Param-*` headers required by your tools. Both routes use a supplied bearer token or a public endpoint. [Current MCP transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) · [2025 transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 
-The **AI provider** form supports the Claude Messages API in addition to OpenAI, Gemini, Hugging Face and compatible servers. Browser-hosted tasks use provider keys. Use the Mac app's local tool setup to connect Codex, Claude Code, Antigravity CLI or OpenCode with your existing sign-in. [Claude Messages](https://platform.claude.com/docs/en/api/messages) · [Local assistant setup](https://github.com/bnelabs/beacon-rust/blob/main/docs/model-tools.md#connect-a-command-line-assistant)
+The **AI provider** form supports the Claude Messages API in addition to OpenAI, Gemini, Hugging Face and compatible servers. Browser-hosted API tasks use provider keys. To use Claude Code, Antigravity CLI or OpenCode with their existing sign-ins, start them directly on the Mac and connect BEACON's local calculation tools. [Claude Messages](https://platform.claude.com/docs/en/api/messages) · [Local assistant setup](https://github.com/bnelabs/beacon-rust/blob/main/docs/model-tools.md#connect-a-command-line-assistant)
 
 A tool can return a compatible dataset in `structuredContent.beacon_dataset` with schema version 1 and three UTF-8 fields named `manifest_json`, `observations_csv` and `exposures_csv`. Review the response and select **Check and save dataset**. The same Rust importer applies identity, unit, receipt and exposure checks before adding the data to the active workspace.
+
+## Use Codex on the Mac
+
+From **Connections → Use Codex on this Mac**, pair a signed-in Codex CLI with the browser on the same computer. The BEACON 0.5.0 app includes the companion command. The browser sends only the task you submit and displays the returned answer and calculation details. Use a recent Chrome and allow local access when prompted. Disconnect clears the code and result from the page. Stopping the companion in Terminal ends the local connection. An iPhone or Android browser can still use HTTPS connectors. [Companion setup and scope](https://github.com/bnelabs/beacon-rust/blob/main/docs/model-tools.md#use-a-signed-in-cli-from-the-browser)
 
 ## Find or add data
 

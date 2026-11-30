@@ -141,6 +141,8 @@ tbody tr:hover { background: #f0f3ef; }
 footer { border-top: 1px solid var(--rule); margin-top: 2rem; padding: .77rem 0 0; color: var(--muted); font-size: .84rem; }
 pre, code { font-size: .83rem; overflow-wrap: anywhere; }
 pre { overflow: auto; max-height: 28rem; }
+#companion-pane summary { font-size: 1.08rem; }
+#companion-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
 .workspace-label { margin: .8rem 0; }
 .job-row { padding: .85rem 0; border-bottom: 1px solid var(--rule); }
 .job-row h3 { margin: 0; font-size: 1rem; }

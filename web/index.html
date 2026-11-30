@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="BEACON Rust checks financial data and models how payment shortfalls spread.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https: http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>BEACON Rust</title>
   <meta name="theme-color" content="#f7f7f2">
   <link rel="icon" href="./assets/beacon-mark.png">
@@ -512,6 +512,44 @@
           <h1>Connect data and tools</h1>
           <p>Use an AI provider, bring in your own data, or run tools from an MCP server you choose.</p>
         </header>
+        <details id="companion-pane" class="result">
+          <summary>Use Codex on this Mac</summary>
+          <div class="columns">
+            <section aria-label="Mac connection settings">
+              <form id="companion-connection">
+                <label>Companion address <input id="companion-address" type="url" required autocomplete="off" placeholder="http://127.0.0.1:53012"></label>
+                <label>Connection code <input id="companion-code" type="password" required minlength="64" maxlength="64" autocomplete="off"></label>
+                <button class="primary">Connect to Codex</button>
+              </form>
+              <p id="companion-status" class="status" role="status"></p>
+              <form id="companion-task-form" hidden>
+                <div class="actions">
+                  <button id="companion-example" type="button">Use the March 2023 study</button>
+                  <button id="companion-disconnect" type="button">Disconnect Codex</button>
+                </div>
+                <label>Task for Codex <textarea id="companion-task" rows="4" maxlength="4096" required></textarea></label>
+                <button class="primary">Run with Codex</button>
+              </form>
+              <p id="companion-run-status" class="status" role="status"></p>
+              <section id="companion-result" class="result" hidden aria-labelledby="companion-result-title">
+                <h3 id="companion-result-title">Answer from Codex</h3>
+                <p id="companion-answer"></p>
+                <details id="companion-receipts">
+                  <summary>BEACON tool results</summary>
+                  <pre id="companion-output"></pre>
+                </details>
+                <button id="companion-download" type="button">Save Codex result JSON</button>
+              </section>
+            </section>
+            <aside>
+              <p>Start the companion on the Mac where your Codex CLI is signed in with ChatGPT. Use Chrome on the same Mac and allow local access if prompted.</p>
+              <p>From the folder containing BEACON 0.5.0 or later, open Terminal and run this command. Paste the address and code it prints.</p>
+              <p><code id="companion-command">"$PWD/BEACON.app/Contents/MacOS/beacon" browser-companion</code></p>
+              <p>The task and the calculation results it uses go to your signed-in provider. The browser keeps the connection code in this tab.</p>
+              <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/model-tools.md#use-a-signed-in-cli-from-the-browser">Setup, downloads, and what Codex can use</a>
+            </aside>
+          </div>
+        </details>
         <div class="columns">
           <section aria-labelledby="task-title">
             <h2 id="task-title">AI provider</h2>
