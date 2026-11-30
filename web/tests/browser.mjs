@@ -250,3 +250,42 @@ test("Hugging Face catalogue and scoped assistant tools call the WebAssembly eng
     await browser.close();
   }
 });
+
+test("custom price history and original 6.2.4 files work through the browser controls", { timeout: 60_000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 395, height: 855 } });
+    await page.goto(url + "#scenarios");
+    await page.locator("#method").selectOption("price_fit");
+    await page.getByText("Edit inputs and calculation settings", { exact: true }).click();
+    await page.getByRole("button", { name: "Load an editable template" }).click();
+    await page.getByText("The editor is ready.", { exact: false }).waitFor();
+    const caseFile = JSON.parse(await page.locator("#scenario-content").inputValue());
+    caseFile.asset_id = "my-price-series";
+    await page.locator("#scenario-content").fill(JSON.stringify(caseFile));
+    await page.getByRole("button", { name: "Run scenario" }).click();
+    await page.getByText("Calculation used your inputs.", { exact: true }).waitFor({ timeout: 15_000 });
+    await page.getByText("On later sales", { exact: true }).waitFor();
+    const [result] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Save JSON", exact: true }).click(),
+    ]);
+    assert.equal(JSON.parse(await readFile(await result.path(), "utf8")).input.asset_id, "my-price-series");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+    await page.getByRole("link", { name: "Workspaces", exact: true }).click();
+    await page.locator("#archive-format").selectOption("original");
+    const source = JSON.parse(await readFile("fixtures/legacy-snapshot/export.json", "utf8"));
+    const data = (name, value) => ({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value)) });
+    await page.locator("#archive-manifest").setInputFiles(data("snapshot.json", source.snapshot));
+    await page.locator("#archive-files").setInputFiles("fixtures/legacy-snapshot/panel.csv");
+    await page.locator("#archive-mappings").setInputFiles(data("mappings.json", { [source.files[0].code]: source.files[0].csv.mapping }));
+    await page.getByRole("button", { name: "Verify and import archive" }).click();
+    await page.getByText("Archive verified and saved.", { exact: true }).waitFor();
+    await page.locator("#archive-list summary").first().click();
+    await page.getByRole("button", { name: "Inspect snapshot" }).click();
+    await page.locator("#archive-list pre").filter({ hasText: '"available": true' }).waitFor();
+  } finally {
+    await browser.close();
+  }
+});

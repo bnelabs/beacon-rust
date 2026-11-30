@@ -26,6 +26,10 @@
       <a href="#study">Study</a>
     </nav>
     <main>
+      <div id="app-update" class="app-update" hidden>
+        <p role="status">An updated app is ready.</p>
+        <button id="app-update-action" type="button">Reload to update</button>
+      </div>
       <section id="study" hidden>
         <header class="section-head">
           <h1>March 2023 cross-border banking study</h1>
@@ -219,7 +223,13 @@
                   <option value="estimated_links">Estimated links</option><option value="price_fit">Fit price impact</option>
                 </select>
               </label>
-              <label>Input JSON <small>Optional · uses sample settings when empty</small><input type="file" id="scenario-input" accept=".json"></label>
+              <label>Input file (JSON)<small>Choose your own data, enter it below, or run the built-in case.</small><input type="file" id="scenario-input" accept=".json"></label>
+              <details id="scenario-edit">
+                <summary>Edit inputs and calculation settings</summary>
+                <button type="button" id="scenario-template">Load an editable template</button>
+                <label>Input data (JSON) <textarea id="scenario-content" rows="8" spellcheck="false"></textarea></label>
+                <label id="scenario-settings-label">Calculation settings (JSON) <textarea id="scenario-settings" rows="4" spellcheck="false"></textarea></label>
+              </details>
               <label id="saved-fit-label" hidden>Saved price fit <input type="file" id="saved-fit" accept=".json"></label>
               <button class="primary">Run scenario</button>
             </form>
@@ -227,6 +237,17 @@
             <section class="result" id="scenario-result" hidden>
               <header class="section-toolbar"><h2>Result</h2><button id="scenario-download">Save JSON</button></header>
               <div id="scenario-summary"></div>
+              <details id="scenario-map" hidden>
+                <summary>Map of estimated links</summary>
+                <label>Link estimate <select id="estimated-map-kind"><option value="maximum_entropy">Balanced across more links</option><option value="sparse">Fewer links</option></select></label>
+                <label>Location file<input type="file" accept=".json"></label>
+                <div class="map-controls">
+                  <label>Institution<select class="map-filter" hidden></select></label>
+                  <p class="map-status" role="status"></p>
+                </div>
+                <canvas width="640" height="300" aria-label="Map of estimated interbank claims" hidden></canvas>
+                <p class="map-evidence quiet"></p>
+              </details>
               <details><summary>Full result and verification details</summary><pre id="scenario-details"></pre></details>
             </section>
           </section>
@@ -277,17 +298,28 @@
             </form>
             <p id="workspace-status" class="status" role="status"></p>
             <section class="result" aria-labelledby="archive-title">
-              <h2 id="archive-title">Open a BEACON 6.2.4 export</h2>
+              <h2 id="archive-title">Open BEACON 6.2.4 data</h2>
               <form id="archive-form">
-                <label>Export type
+                <label>File type
                   <select id="archive-kind">
                     <option value="snapshot">Certified data snapshot</option>
                     <option value="exposure">Bilateral exposures</option>
                     <option value="job">Archived job and results</option>
                   </select>
                 </label>
-                <label>Export settings <input type="file" id="archive-manifest" accept=".json" required></label>
+                <label>Format
+                  <select id="archive-format">
+                    <option value="portable">Portable export</option>
+                    <option value="original">Original BEACON files</option>
+                  </select>
+                </label>
+                <label>Archive settings (JSON) <input type="file" id="archive-manifest" accept=".json" required></label>
                 <label>Related files <input type="file" id="archive-files" multiple required></label>
+                <label id="archive-mappings-label" hidden>Column mappings (optional) <input type="file" id="archive-mappings" accept=".json"></label>
+                <label id="archive-unit-label" hidden>Documented currency
+                  <select id="archive-unit"><option value="">Unknown</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="CHF">CHF</option><option value="JPY">JPY</option><option value="CAD">CAD</option><option value="AUD">AUD</option><option value="TRY">TRY</option></select>
+                </label>
+                <label id="archive-instance-label" hidden>Legacy installation name <input type="text" id="archive-instance" maxlength="128"></label>
                 <button>Verify and import archive</button>
               </form>
               <p id="archive-status" class="status" role="status"></p>

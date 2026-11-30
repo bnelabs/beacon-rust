@@ -69,6 +69,7 @@ nav a + a { margin-top: .26rem; }
 nav a:hover { background: #e5ebe7; }
 nav a[aria-current] { border-color: var(--green); background: #dce6e0; font-weight: 700; }
 main { padding: clamp(1.15rem, 2.2vw, 2.3rem); min-width: 0; }
+.app-update { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; padding-bottom: 1rem; margin-bottom: 1.35rem; border-bottom: 1px solid var(--rule); }
 .section-head { padding-bottom: 1.35rem; border-bottom: 1px solid var(--rule); }
 .section-head p { margin-top: .5rem; color: var(--muted); font-size: clamp(1rem, 1.57vw, 1.38rem); }
 .columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr); margin-top: 1.5rem; gap: clamp(1.25rem, 2vw, 2rem); }
@@ -99,6 +100,12 @@ details label { margin-top: .65rem; }
 .status:empty { display: none; }
 .status.error { color: var(--rust); }
 .table-wrap { overflow: auto; margin: .65rem 0; }
+#scenario-summary .table-wrap { margin-block: 1rem; }
+#scenario-summary caption { text-align: left; font-weight: 650; margin-bottom: .35rem; }
+#scenario-summary p + p { margin-top: .55rem; }
+#scenario-edit { max-width: 29rem; width: 100%; }
+#scenario-template { margin-top: .7rem; }
+#scenario-edit textarea { max-width: none; font-family: ui-monospace, Menlo, monospace; font-size: .9rem; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 .mobile-units { display: none; }
 th, td { padding: .42rem .67rem; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }

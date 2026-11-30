@@ -10,7 +10,7 @@ self.addEventListener("message", async ({ data: { id, request } }) => {
     } else if (request.action === "finish_monitor") {
       self.postMessage({ id, result: JSON.parse(finish_monitor(JSON.stringify(request.check), request.payload)) });
     } else if (request.action === "import_archive") {
-      self.postMessage({ id, result: JSON.parse(import_archive(request.kind, request.manifest, request.files)) });
+      self.postMessage({ id, result: JSON.parse(import_archive(request.kind, request.manifest, request.files, request.options && JSON.stringify(request.options))) });
     } else {
       self.postMessage({ id, result: JSON.parse(dispatch(JSON.stringify(request))) });
     }

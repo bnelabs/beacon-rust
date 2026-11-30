@@ -5,6 +5,7 @@ import { jobQueue } from "./jobs.js";
 import { legacyArchives } from "./legacy.js";
 import { networkPanel } from "./network.js";
 import { assistantConnections } from "./assistant.js";
+import { scenarioResult } from "./scenario-results.js";
 
 const get = (id) => document.getElementById(id);
 const { run } = connectEngine();
@@ -17,6 +18,7 @@ const queue = jobQueue({ run, currentWorkspace: () => workspaceId, perform, stat
 const archives = legacyArchives({ run, currentWorkspace: () => workspaceId, perform, download });
 const dataMap = networkPanel(get("data-map"), run);
 const studyMap = networkPanel(get("study-map"), run, true);
+const estimatedMap = networkPanel(get("scenario-map"), run);
 const assistant = assistantConnections({ run, currentWorkspace: () => workspaceId, perform, showStudy });
 function navigate() {
   const id = location.hash.slice(1);
@@ -156,7 +158,7 @@ async function showStudy(fundingFreeze) {
   get("study-result").hidden = false;
   payments("study-table", report, true);
   showProof("study-proof", report);
-  studyMap.update(report);
+  studyMap.update(mapInput(report));
   return report;
 }
 
@@ -279,13 +281,21 @@ get("dataset-form").addEventListener("submit", (event) => {
   }, event.submitter);
 });
 
+function mapInput(report) {
+  return {
+    links: report.inputs.network.data.liabilities,
+    scope: report.inputs.manifest.dataset_id,
+    cutoff: report.inputs.as_of,
+  };
+}
+
 function showDataResult(report) {
   reports.set("data", report);
   get("data-result").hidden = false;
   get("data-total").textContent = money(report.result.total_shortfall, false) + " " + report.inputs.manifest.network.unit + " unpaid";
   payments("data-table", report, false);
   showProof("data-proof", report);
-  dataMap.update(report);
+  dataMap.update(mapInput(report));
 }
 
 async function loadModels() {
@@ -295,9 +305,13 @@ async function loadModels() {
       const details = element("details");
       details.append(
         element("summary", card.name),
+        element("small", (card.availability === "fit_locally" ? "Fit locally" : "Original model under review") + " · " + card.version),
         element("p", card.purpose),
+        element("p", card.method),
         element("p", card.training_data),
         element("p", card.evaluation),
+        element("p", card.limitations),
+        element("p", card.compute),
       );
       const link = element("a", "Read the model reference");
       link.href = card.reference;
@@ -309,32 +323,75 @@ async function loadModels() {
   }
 }
 
+const scenarioDrafts = new Map();
+let scenarioKind = get("method").value;
+const draft = (id) => get(id).value.trim();
 get("method").addEventListener("change", ({ target }) => {
-  get("saved-fit-label").hidden = target.value !== "forced_sales";
+  scenarioDrafts.set(scenarioKind, [draft("scenario-content"), draft("scenario-settings")]);
+  scenarioKind = target.value;
+  const [input, settings] = scenarioDrafts.get(scenarioKind) ?? ["", ""];
+  get("scenario-content").value = input;
+  get("scenario-settings").value = settings;
+  get("scenario-input").value = "";
+  get("saved-fit-label").hidden = scenarioKind !== "forced_sales";
+  get("scenario-settings-label").hidden = scenarioKind === "price_fit";
+  get("scenario-result").hidden = true;
+  status("scenario-status", "");
 });
+
+get("scenario-template").addEventListener("click", ({ target }) =>
+  perform("scenario-status", "Reading the editable template…", async () => {
+    const kind = scenarioKind;
+    const { input, settings } = await run({ action: "scenario_template", kind });
+    if (scenarioKind !== kind) return;
+    if (!draft("scenario-content") && !get("scenario-input").files.length) {
+      get("scenario-content").value = JSON.stringify(input, null, 2);
+    }
+    if (!draft("scenario-settings") && settings) get("scenario-settings").value = JSON.stringify(settings, null, 2);
+    get("scenario-content").focus();
+    return "The editor is ready. Existing inputs were kept.";
+  }, target));
+
+function parseEditor(value, label) {
+  if (new TextEncoder().encode(value).length > 16 * 1024 * 1024) {
+    throw new Error(label + " must be smaller than 16 MiB.");
+  }
+  try { return JSON.parse(value); }
+  catch { throw new Error(label + " contains invalid JSON."); }
+}
+
 get("scenario-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const kind = get("method").value;
+  const kind = scenarioKind;
+  const inputText = draft("scenario-content");
+  const settingsText = draft("scenario-settings");
   get("scenario-result").hidden = true;
   void perform("scenario-status", "Running the selected calculation…", async () => {
-    const [input, saved_fit] = await Promise.all([fileJson("scenario-input", true),
-      kind === "forced_sales" ? fileJson("saved-fit", true) : null]);
-    const report = await run({ action: "scenario", kind, input, saved_fit });
+    const [input, saved_fit] = await Promise.all([
+      inputText ? parseEditor(inputText, "Input data") : fileJson("scenario-input", true),
+      kind === "forced_sales" ? fileJson("saved-fit", true) : null,
+    ]);
+    const settings = settingsText && kind !== "price_fit" ? parseEditor(settingsText, "Calculation settings") : null;
+    const report = await run({ action: "scenario", kind, input, saved_fit, settings });
+    const fitCheck = kind === "price_fit" ? await run({ action: "check_price_fit", report }) : undefined;
+    if (kind !== scenarioKind) return;
     reports.set("scenario", report);
-    get("scenario-result").hidden = false;
     get("scenario-details").textContent = JSON.stringify(report, null, 2);
-    if (kind === "price_fit") {
-      detailsList(get("scenario-summary"), [
-        ["Sales used for fitting", String(report.fit_events)], ["Later sales", String(report.check_events)],
-        ["Average error on later sales", units.format(report.robust_fit.check_mean_absolute_error)],
-        ["Ordinary fit", units.format(report.least_squares.check_mean_absolute_error)],
-        ["No price change", units.format(report.no_impact.check_mean_absolute_error)],
-      ]);
-    } else {
-      get("scenario-summary").replaceChildren(element("p", "The calculation is ready to inspect or replay."));
-    }
+    scenarioResult(get("scenario-summary"), kind, report, fitCheck);
+    get("scenario-map").hidden = kind !== "estimated_links";
+    get("scenario-result").hidden = false;
+    if (kind === "estimated_links") updateEstimatedMap();
+    return input === null ? "Calculation used the built-in dataset." : "Calculation used your inputs.";
   }, event.submitter);
 });
+
+function updateEstimatedMap() {
+  const report = reports.get("scenario");
+  const method = get("estimated-map-kind").value;
+  estimatedMap.update({ links: report[method].liabilities, scope: report.input_digest, cutoff: report.inputs.as_of });
+}
+get("estimated-map-kind").addEventListener("change", updateEstimatedMap);
+
 get("scenario-download").addEventListener("click", () => {
   if (reports.has("scenario")) download("beacon-scenario.json", JSON.stringify(reports.get("scenario"), null, 2), "application/json");
 });
@@ -373,11 +430,31 @@ get("replay-form").addEventListener("submit", (event) => {
 });
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./service-worker.js").then(() => navigator.serviceWorker.ready).then(() => {
+  void prepareOfflineApp();
+}
+
+async function prepareOfflineApp() {
+  const service = navigator.serviceWorker;
+  try {
+    const registration = await service.register("./service-worker.js", { updateViaCache: "none" });
+    const revealUpdate = () => {
+      if (registration.waiting && service.controller) get("app-update").hidden = false;
+    };
+    const watch = () => registration.installing?.addEventListener("statechange", revealUpdate);
+    revealUpdate();
+    watch();
+    registration.addEventListener("updatefound", watch);
+    get("app-update-action").addEventListener("click", ({ target }) => {
+      if (!registration.waiting) { location.reload(); return; }
+      target.disabled = true;
+      service.addEventListener("controllerchange", () => location.reload(), { once: true });
+      registration.waiting.postMessage("activate-beacon-update");
+    });
+    await service.ready;
     get("offline-status").textContent = "The browser has saved the app for offline use.";
-  }).catch(() => {
+  } catch {
     get("offline-status").textContent = "This browser could not save the app for offline use.";
-  });
+  }
 }
 
 async function registerPublicTools(context) {

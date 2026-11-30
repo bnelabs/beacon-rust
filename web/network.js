@@ -22,7 +22,7 @@ function landOutlines() {
 export function networkPanel(panel, run, publicStudy = false) {
   const canvas = panel.querySelector("canvas");
   const source = panel.querySelector('input[type="file"]');
-  const selection = panel.querySelector("select");
+  const selection = panel.querySelector(".map-controls select");
   const status = panel.querySelector(".map-status");
   const evidence = panel.querySelector(".map-evidence");
   let report;
@@ -32,13 +32,13 @@ export function networkPanel(panel, run, publicStudy = false) {
   async function render() {
     if (!panel.open || !report) return;
     const current = ++version;
-    const links = report.inputs.network.data.liabilities;
+    const { links, scope } = report;
     try {
       if (!publicStudy && !validated) {
         canvas.hidden = true;
         selection.hidden = true;
         evidence.textContent = "";
-        status.textContent = "Choose a location file for " + report.inputs.manifest.dataset_id + ".";
+        status.textContent = "Choose a location file for this network. Scope " + scope + ".";
         return;
       }
       const locations = publicStudy ? studyCoords : validated.institutions;
@@ -73,7 +73,7 @@ export function networkPanel(panel, run, publicStudy = false) {
     const current = report;
     try {
       const document = await file.text();
-      const checked = await run({ action: "locations", document, scope: current.inputs.manifest.dataset_id, cutoff: current.inputs.as_of });
+      const checked = await run({ action: "locations", document, scope: current.scope, cutoff: current.cutoff });
       if (current !== report) return;
       validated = checked;
       options(checked.institutions);
@@ -85,9 +85,11 @@ export function networkPanel(panel, run, publicStudy = false) {
   if (typeof ResizeObserver === "function") new ResizeObserver(render).observe(panel);
   return {
     update(value) {
+      if (report?.scope !== value.scope || report?.cutoff !== value.cutoff) {
+        validated = undefined;
+        if (source) source.value = "";
+      }
       report = value;
-      validated = undefined;
-      if (source) source.value = "";
       void render();
     },
   };

@@ -41,8 +41,19 @@ test("an import keeps exact local receipt semantics and makes portable backups",
 
 test("the calculation reports and model inventory use the shared Rust routines", () => {
   for (const kind of ["priority", "forced_sales", "funding", "regulatory", "estimated_links", "price_fit"]) {
+    const { input, settings } = run({ action: "scenario_template", kind });
     const report = run({ action: "scenario", kind });
+    assert.deepEqual(run({ action: "scenario", kind, input, settings }), report);
     assert.deepEqual(run({ action: "replay_scenario", kind, report }), report);
+    if (kind === "priority") {
+      settings.max_iterations = 1;
+      input.title = "Custom payment priority";
+      const changed = run({ action: "scenario", kind, input, settings });
+      assert.equal(changed.inputs.title, input.title);
+      assert.equal(changed.settings.max_iterations, 1);
+      assert.notEqual(changed.scenario_digest, report.scenario_digest);
+    }
+    if (kind === "price_fit") assert.equal(run({ action: "check_price_fit", report }).usable, true);
   }
   assert.equal(run({ action: "models", id: "price-impact" }).id, "price-impact");
 });
@@ -97,6 +108,16 @@ test("the browser imports portable snapshots, exposures and job attachments", ()
     const manifest = read(kind, "export.json").toString();
     const { entry, slot: actual } = JSON.parse(import_archive(kind, manifest, [[name, new Uint8Array(read(kind, name))]]));
     assert.equal(actual, slot);
+    const portable = JSON.parse(manifest);
+    const original = { snapshot: portable.snapshot, exposure: portable.manifest, job: portable.job }[kind];
+    const options = { original: true, unit: portable.unit, instance: portable.instance };
+    if (kind === "snapshot") {
+      options.mappings = JSON.stringify({ [portable.files[0].code]: portable.files[0].csv.mapping });
+      original.files[portable.files[0].code] = "/old-workspace/" + name;
+    }
+    const opened = JSON.parse(import_archive(kind, JSON.stringify(original), [[name, new Uint8Array(read(kind, name))]], JSON.stringify(options)));
+    assert.equal(opened.entry.import_sha256, entry.import_sha256);
+    assert.equal(opened.slot, slot);
     state[slot] = [entry];
     assert.throws(() => import_archive(kind, manifest, []), /Choose the related file/);
   }

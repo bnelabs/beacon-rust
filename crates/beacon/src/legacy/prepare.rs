@@ -1,26 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use beacon_core::Unit;
-use beacon_core::legacy::{Export, FileSpec, Mapping, Snapshot, exposure, jobs};
+use beacon_core::legacy::prepare::{OriginalSnapshot, recorded_filename, table_format};
+use beacon_core::legacy::{Mapping, exposure, jobs};
 use chrono::Utc;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Serialize, de::DeserializeOwned};
 
 use super::{MAX_MANIFEST, MAX_PAYLOAD, read_payload, read_regular_file};
 use crate::export;
 
 const MANIFEST_NAME: &str = "export.json";
-
-#[derive(Deserialize)]
-struct OriginalSnapshot {
-    #[serde(flatten)]
-    fingerprint: serde_json::Value,
-    files: BTreeMap<String, String>,
-    payload_bytes: Option<usize>,
-    #[serde(rename = "root")]
-    _source_root: Option<String>,
-}
 
 #[derive(Serialize)]
 pub(crate) struct WrittenExport {
@@ -36,65 +27,24 @@ pub(crate) fn snapshot(
     mappings: Option<&Path>,
     destination: &Path,
 ) -> Result<WrittenExport> {
-    let OriginalSnapshot {
-        fingerprint,
-        mut files,
-        payload_bytes,
-        ..
-    } = read_json(original)?;
-    let mut snapshot: Snapshot =
-        serde_json::from_value(fingerprint).context("Read the original snapshot fingerprint.")?;
-    snapshot
-        .datasets
-        .sort_unstable_by(|a, b| a.code.cmp(&b.code));
-    let mut mappings: BTreeMap<String, Mapping> =
+    let snapshot: OriginalSnapshot = read_json(original)?;
+    let mappings: BTreeMap<String, Mapping> =
         mappings.map(read_json).transpose()?.unwrap_or_default();
+    let source_dir = original
+        .parent()
+        .context("Choose the original manifest file.")?;
     let staging = export::stage_export(destination)?;
-    let mut declarations = Vec::new();
-    let mut source_names = BTreeSet::new();
-    let mut copied_bytes = 0_usize;
-    for (index, table) in snapshot.datasets.iter().enumerate() {
-        let recorded_path = files
-            .remove(&table.code)
-            .with_context(|| format!("The snapshot does not name a file for {:?}.", table.code))?;
-        let source = adjacent_file(original, &recorded_path)?;
-        ensure!(
-            source_names.insert(filename(&source)?.to_lowercase()),
-            "Multiple tables name the same original payload."
-        );
-        let (extension, _) = data_format(&source)?;
-        let name = format!("table-{:03}.{extension}", index + 1);
-        let bytes = read_regular_file(&source, MAX_PAYLOAD)?;
-        copied_bytes = copied_bytes
-            .checked_add(bytes.len())
-            .context("The combined snapshot payload size is too large.")?;
-        export::write_bytes(&bytes, &staging.path().join(&name))?;
-        declarations.push(FileSpec::from_payload(
-            table,
-            name,
-            bytes,
-            mappings.remove(&table.code),
-        )?);
-    }
-    // Some job responses carry a reference to snapshot.json in addition to the tables.
-    files.remove("snapshot.json");
-    ensure!(
-        files.is_empty(),
-        "The snapshot names a file outside its dataset list."
-    );
-    ensure!(
-        mappings.is_empty(),
-        "A mapping names a dataset outside this snapshot."
-    );
-    ensure!(
-        payload_bytes.is_none_or(|expected| expected == copied_bytes),
-        "The copied payload size differs from the original snapshot."
-    );
-    let count = declarations.len();
-    let portable = write_manifest(
-        staging.path(),
-        &Export::from_snapshot(snapshot, declarations)?,
-    )?;
+    let mut count = 0;
+    let portable = snapshot.prepare(mappings, |source, name| {
+        let copy = || -> Result<Vec<u8>> {
+            let bytes = read_regular_file(&source_dir.join(source), MAX_PAYLOAD)?;
+            export::write_bytes(&bytes, &staging.path().join(name))?;
+            Ok(bytes)
+        };
+        count += 1;
+        copy().map_err(|error| beacon_core::Error::Invalid(format!("{error:#}")))
+    })?;
+    let portable = write_manifest(staging.path(), &portable)?;
     let checked = portable.import(Utc::now(), |filename| {
         read_payload(staging.path(), filename, MAX_PAYLOAD)
     })?;
@@ -127,7 +77,7 @@ pub(crate) fn exposure(
             &adjacent
         }
     };
-    let (extension, format) = data_format(source)?;
+    let (extension, format) = table_format(filename(source)?)?;
     let staged_name = format!("matrix.{extension}");
     let bytes = read_regular_file(source, MAX_PAYLOAD)?;
     let portable =
@@ -192,7 +142,7 @@ pub(crate) fn job(
 }
 
 fn adjacent_file(manifest: &Path, recorded: &str) -> Result<PathBuf> {
-    let name = filename(Path::new(recorded))?;
+    let name = recorded_filename(recorded)?;
     let directory = manifest
         .parent()
         .context("Choose the original manifest file.")?;
@@ -203,18 +153,6 @@ fn filename(path: &Path) -> Result<&str> {
     path.file_name()
         .and_then(|name| name.to_str())
         .context("A legacy file needs a filename that can be written as text.")
-}
-
-fn data_format(path: &Path) -> Result<(&'static str, exposure::Format)> {
-    match path.extension().and_then(|value| value.to_str()) {
-        Some(extension) if extension.eq_ignore_ascii_case("csv") => {
-            Ok(("csv", exposure::Format::Csv))
-        }
-        Some(extension) if extension.eq_ignore_ascii_case("parquet") => {
-            Ok(("parquet", exposure::Format::Parquet))
-        }
-        _ => bail!("Choose a legacy table or matrix in CSV or Parquet format."),
-    }
 }
 
 fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {

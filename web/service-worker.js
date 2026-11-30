@@ -1,7 +1,7 @@
 const cacheName = "beacon-rust-__ASSET_VERSION__";
 const appFiles = [
   "./", "./index.html", "./styles.css", "./app.js", "./engine.js", "./workspace.js",
-  "./monitor.js", "./client.js", "./jobs.js", "./legacy.js", "./network.js", "./assistant.js",
+  "./monitor.js", "./client.js", "./jobs.js", "./legacy.js", "./network.js", "./assistant.js", "./scenario-results.js",
   "./pkg/beacon_wasm.js", "./pkg/beacon_wasm_bg.wasm", "./assets/beacon-mark.png",
   "./assets/natural-earth-land-lines.json",
 ];
@@ -11,6 +11,10 @@ const localAssets = new Set(appFiles.map((file) => new URL(file, base).href));
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) =>
     cache.addAll(appFiles.map((file) => new Request(file, { cache: "reload" })))));
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data === "activate-beacon-update") event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {

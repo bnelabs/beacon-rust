@@ -15,6 +15,20 @@ function text(tag, value) {
 
 export function legacyArchives({ run, currentWorkspace, perform, download }) {
   const list = get("archive-list");
+  const kind = get("archive-kind");
+  const format = get("archive-format");
+
+  function showFields() {
+    const original = format.value === "original";
+    get("archive-mappings-label").hidden = !original || kind.value !== "snapshot";
+    get("archive-unit-label").hidden = !original || kind.value !== "exposure";
+    get("archive-instance-label").hidden = !original || kind.value !== "job";
+    get("archive-instance").required = original && kind.value === "job";
+    get("archive-files").required = kind.value !== "job";
+  }
+  kind.addEventListener("change", showFields);
+  format.addEventListener("change", showFields);
+  showFields();
 
   function section(label, evidence) {
     const details = document.createElement("details");
@@ -82,10 +96,19 @@ export function legacyArchives({ run, currentWorkspace, perform, download }) {
       if (related.reduce((sum, file) => sum + file.size, 0) > 64 * 1024 * 1024) {
         throw new Error("Choose up to 64 MiB of related files at a time.");
       }
+      const archiveKind = kind.value;
+      const options = { original: format.value === "original" };
+      if (options.original && archiveKind === "snapshot") {
+        const mapping = get("archive-mappings").files[0];
+        if (mapping?.size > 1024 * 1024) throw new Error("Choose column mappings smaller than 1 MiB.");
+        if (mapping) options.mappings = await mapping.text();
+      }
+      if (options.original && archiveKind === "exposure") options.unit = get("archive-unit").value || null;
+      if (options.original && archiveKind === "job") options.instance = get("archive-instance").value.trim();
       const files = [];
       for (const file of related) files.push([file.name, new Uint8Array(await file.arrayBuffer())]);
       const { slot, entry, key } = await run({
-        action: "import_archive", kind: get("archive-kind").value, manifest: await manifest.text(), files,
+        action: "import_archive", kind: archiveKind, manifest: await manifest.text(), files, options,
       }, files.map(([, bytes]) => bytes.buffer));
       const message = await updateWorkspace(workspaceId, (state) => {
         const group = state[slot] ??= [];

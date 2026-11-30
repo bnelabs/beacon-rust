@@ -52,6 +52,13 @@ enum Request {
         kind: Scenario,
         input: Option<Value>,
         saved_fit: Option<Box<calibration::Report>>,
+        settings: Option<Value>,
+    },
+    ScenarioTemplate {
+        kind: Scenario,
+    },
+    CheckPriceFit {
+        report: Box<calibration::Report>,
     },
     ReplayScenario {
         kind: Scenario,
@@ -179,7 +186,16 @@ fn run(request: Request) -> Result<Value> {
             kind,
             input,
             saved_fit,
-        } => kind.solve(input, saved_fit.map(|fit| *fit))?,
+            settings,
+        } => kind.solve(input, saved_fit.map(|fit| *fit), settings)?,
+        Request::ScenarioTemplate { kind } => kind.template()?,
+        Request::CheckPriceFit { report } => {
+            let replay = report.replay()?;
+            match replay.check_for_scenario() {
+                Ok(()) => json!({"usable": true}),
+                Err(error) => json!({"usable": false, "reason": error.to_string()}),
+            }
+        }
         Request::ReplayScenario { kind, report } => kind.replay(report)?,
         Request::Backup { state } => {
             serde_json::to_value(backup::Archive::new(state, Utc::now())?)?
@@ -220,7 +236,33 @@ fn run(request: Request) -> Result<Value> {
 }
 
 impl Scenario {
-    fn solve(self, input: Option<Value>, saved_fit: Option<calibration::Report>) -> Result<Value> {
+    fn template(self) -> Result<Value> {
+        Ok(match self {
+            Self::Priority => {
+                json!({"input": layered::LayeredInput::example()?, "settings": layered::Settings::default()})
+            }
+            Self::ForcedSales => {
+                json!({"input": fire_sale::Inputs::example()?, "settings": fire_sale::Settings::default()})
+            }
+            Self::Funding => {
+                json!({"input": funding::Inputs::example()?, "settings": funding::Settings::default()})
+            }
+            Self::Regulatory => {
+                json!({"input": regulatory::Inputs::example()?, "settings": layered::Settings::default()})
+            }
+            Self::EstimatedLinks => {
+                json!({"input": estimation::Inputs::example()?, "settings": estimation::Settings::default()})
+            }
+            Self::PriceFit => json!({"input": calibration::Input::example()?, "settings": null}),
+        })
+    }
+
+    fn solve(
+        self,
+        input: Option<Value>,
+        saved_fit: Option<calibration::Report>,
+        settings: Option<Value>,
+    ) -> Result<Value> {
         anyhow::ensure!(
             saved_fit.is_none() || matches!(self, Self::ForcedSales),
             "A saved fit applies to forced sales."
@@ -228,31 +270,37 @@ impl Scenario {
         Ok(match self {
             Self::Priority => serde_json::to_value(layered::LayeredRun::new(
                 chosen_input(input, layered::LayeredInput::example)?,
-                Default::default(),
+                chosen_settings(settings)?,
             )?)?,
             Self::ForcedSales => {
                 let mut inputs = chosen_input(input, fire_sale::Inputs::example)?;
                 if let Some(fit) = saved_fit {
                     fit.apply(&mut inputs)?;
                 }
-                serde_json::to_value(fire_sale::Run::new(inputs, Default::default())?)?
+                serde_json::to_value(fire_sale::Run::new(inputs, chosen_settings(settings)?)?)?
             }
             Self::Funding => serde_json::to_value(funding::Run::new(
                 chosen_input(input, funding::Inputs::example)?,
-                Default::default(),
+                chosen_settings(settings)?,
             )?)?,
             Self::Regulatory => serde_json::to_value(regulatory::Run::new(
                 chosen_input(input, regulatory::Inputs::example)?,
-                Default::default(),
+                chosen_settings(settings)?,
             )?)?,
             Self::EstimatedLinks => serde_json::to_value(estimation::Run::new(
                 chosen_input(input, estimation::Inputs::example)?,
-                Default::default(),
+                chosen_settings(settings)?,
             )?)?,
-            Self::PriceFit => serde_json::to_value(calibration::Report::new(chosen_input(
-                input,
-                calibration::Input::example,
-            )?)?)?,
+            Self::PriceFit => {
+                anyhow::ensure!(
+                    settings.is_none(),
+                    "Price fitting takes its settings from the sales input."
+                );
+                serde_json::to_value(calibration::Report::new(chosen_input(
+                    input,
+                    calibration::Input::example,
+                )?)?)?
+            }
         })
     }
 
@@ -288,6 +336,13 @@ fn chosen_input<T: DeserializeOwned>(
         Some(input) => Ok(serde_json::from_value(input)?),
         None => Ok(sample()?),
     }
+}
+
+fn chosen_settings<T: DeserializeOwned + Default>(value: Option<Value>) -> Result<T> {
+    Ok(value
+        .map(serde_json::from_value)
+        .transpose()?
+        .unwrap_or_default())
 }
 
 fn payments_csv(run: &Run) -> Result<String> {
