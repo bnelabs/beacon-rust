@@ -43,3 +43,15 @@ beacon scenario funding-spiral
 beacon scenario funding-spiral --input fixtures/funding-spiral/scenario.json > result.json
 beacon scenario replay-funding-spiral result.json
 ```
+
+## Balance sheet stress
+
+Choose **Balance sheet stress** under **Scenarios**. The example traces Bank B's unpaid USD 100 to Bank A as a creditor loss. A 10% decline on Bank A's declared USD 100 price-sensitive book adds USD 10. Its liquidity coverage falls from 150% to 40%, and its leverage ratio falls from 10% to zero. Net stable funding remains above its modeled threshold. The result shows the two loss channels, any losses beyond the modeled liquid assets, and the numerator and denominator of each ratio.
+
+Declare balance sheets in one currency at one as-of timestamp. Include the layered network at the same timestamp to apply creditor losses, a price decline to apply a separate mark, or both. Set the rule edition explicitly. The covered Basel edition uses declared eligible balances and requires confirmation that no short-term secured transaction needs to be unwound for the HQLA caps. The 6.2.4 historical edition preserves the original factor treatment for comparison. The JSON export includes both the selected edition and the calculation evidence. [Synthetic balance sheets](../fixtures/regulatory/scenario.json) · [Rule scope and process review](reviews/regulatory.md)
+
+```sh
+beacon scenario balance-sheet
+beacon scenario balance-sheet --input fixtures/regulatory/scenario.json > result.json
+beacon scenario replay-balance-sheet result.json
+```

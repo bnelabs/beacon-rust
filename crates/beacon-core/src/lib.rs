@@ -5,6 +5,8 @@ mod ingest;
 pub mod layered;
 mod model;
 pub mod monitoring;
+pub mod regulatory;
+mod regulatory_factors;
 mod vintage;
 
 pub use clearing::{

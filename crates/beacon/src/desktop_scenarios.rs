@@ -1,8 +1,10 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use beacon_core::fire_sale::{Outcome, Run as FireSaleRun};
 use beacon_core::funding::{Driver, Outcome as FundingOutcome, Run as FundingRun};
 use beacon_core::layered::{DefaultCause, LayeredRun};
+use beacon_core::regulatory::{Ratio, Run as RegulatoryRun, Threshold};
 use eframe::egui::{self, Color32, RichText};
 
 use crate::desktop::{ACCENT, ALERT, MUTED, utc};
@@ -13,6 +15,7 @@ pub enum Kind {
     Layered,
     FireSale,
     Funding,
+    Regulatory,
 }
 
 impl Kind {
@@ -21,16 +24,18 @@ impl Kind {
             Self::Layered => "Seniority clearing",
             Self::FireSale => "Coupled fire sale",
             Self::Funding => "Funding spiral",
+            Self::Regulatory => "Balance sheet stress",
         }
     }
 }
 
-#[derive(Clone, serde::Serialize)]
+#[derive(serde::Serialize)]
 #[serde(untagged)]
 pub enum Report {
     Layered(Box<LayeredRun>),
     FireSale(Box<FireSaleRun>),
     Funding(Box<FundingRun>),
+    Regulatory(Box<RegulatoryRun>),
 }
 
 pub enum Action {
@@ -40,15 +45,15 @@ pub enum Action {
 
 #[derive(Default)]
 pub struct Panel {
-    pub run: Option<Report>,
+    pub run: Option<Arc<Report>>,
     kind: Kind,
-    selected_layer: usize,
+    selected_detail: usize,
 }
 
 impl Panel {
     pub fn show_run(&mut self, run: Report) {
-        self.run = Some(run);
-        self.selected_layer = 0;
+        self.run = Some(Arc::new(run));
+        self.selected_detail = 0;
     }
 
     pub fn sidebar(&mut self, ui: &mut egui::Ui) -> Option<Action> {
@@ -58,7 +63,12 @@ impl Panel {
         egui::ComboBox::from_id_salt("scenario-kind")
             .selected_text(self.kind.label())
             .show_ui(ui, |ui| {
-                for kind in [Kind::Layered, Kind::FireSale, Kind::Funding] {
+                for kind in [
+                    Kind::Layered,
+                    Kind::FireSale,
+                    Kind::Funding,
+                    Kind::Regulatory,
+                ] {
                     ui.selectable_value(&mut self.kind, kind, kind.label());
                 }
             });
@@ -69,6 +79,10 @@ impl Panel {
             Kind::Layered => ("Run seniority example", "BEACON Layered Result.json"),
             Kind::FireSale => ("Run fire-sale example", "BEACON Fire Sale Result.json"),
             Kind::Funding => ("Run funding example", "BEACON Funding Result.json"),
+            Kind::Regulatory => (
+                "Run balance sheet example",
+                "BEACON Balance Sheet Result.json",
+            ),
         };
         let example =
             egui::Button::new(RichText::new(example_label).strong().color(Color32::WHITE))
@@ -98,14 +112,18 @@ impl Panel {
     }
 
     pub fn workspace(&mut self, ui: &mut egui::Ui) {
-        let run = match &self.run {
+        let run = match self.run.as_deref() {
             Some(Report::Layered(run)) => run,
             Some(Report::FireSale(run)) => {
-                fire_sale_result(ui, run, &mut self.selected_layer);
+                fire_sale_result(ui, run, &mut self.selected_detail);
                 return;
             }
             Some(Report::Funding(run)) => {
-                funding_result(ui, run, &mut self.selected_layer);
+                funding_result(ui, run, &mut self.selected_detail);
+                return;
+            }
+            Some(Report::Regulatory(run)) => {
+                balance_sheet_result(ui, run, &mut self.selected_detail);
                 return;
             }
             None => {
@@ -114,6 +132,7 @@ impl Panel {
                     Kind::Layered => "Run the synthetic example to see how a shortfall moves through secured, margin and unsecured claims.",
                     Kind::FireSale => "Run the synthetic example to see how forced sales change prices and clearing losses.",
                     Kind::Funding => "Run the synthetic example to see how clearing shortfalls and tighter margin reduce the position a holder can finance.",
+                    Kind::Regulatory => "Run the synthetic example to compare liquidity, funding and leverage before and after a loss.",
                 });
                 return;
             }
@@ -169,13 +188,13 @@ impl Panel {
         ui.add_space(8.0);
         egui::CollapsingHeader::new("Layer settlement").show(ui, |ui| {
             egui::ComboBox::from_id_salt("layer")
-                .selected_text(&result.layers[self.selected_layer].id)
+                .selected_text(&result.layers[self.selected_detail].id)
                 .show_ui(ui, |ui| {
                     for (index, layer) in result.layers.iter().enumerate() {
-                        ui.selectable_value(&mut self.selected_layer, index, &layer.id);
+                        ui.selectable_value(&mut self.selected_detail, index, &layer.id);
                     }
                 });
-            let layer = &result.layers[self.selected_layer];
+            let layer = &result.layers[self.selected_detail];
             ui.label(format!(
                 "Priority {} · equal priorities share payments pro rata",
                 layer.seniority
@@ -329,6 +348,106 @@ fn funding_result(ui: &mut egui::Ui, run: &FundingRun, selected: &mut usize) {
         ui.label("Input SHA-256");
         ui.monospace(&run.input_digest);
     });
+}
+
+fn balance_sheet_result(ui: &mut egui::Ui, run: &RegulatoryRun, selected: &mut usize) {
+    let input = &run.inputs;
+    ui.label(
+        RichText::new(input.data_kind.to_string())
+            .color(ACCENT)
+            .strong(),
+    );
+    ui.heading(&input.title);
+    ui.label(RichText::new(input.rule_edition.label()).color(MUTED));
+    if run.results.len() > 1 {
+        egui::ComboBox::from_id_salt("balance-sheet-institution")
+            .selected_text(&run.results[*selected].institution)
+            .show_ui(ui, |ui| {
+                for (index, row) in run.results.iter().enumerate() {
+                    ui.selectable_value(selected, index, &row.institution);
+                }
+            });
+    } else {
+        ui.label(&run.results[*selected].institution);
+    }
+    let row = &run.results[*selected];
+    ui.label(
+        RichText::new(format!(
+            "Total applied loss {:.2} {}",
+            row.total_applied_loss, input.unit
+        ))
+        .size(24.0)
+        .strong(),
+    );
+    if row.capital_exhausted {
+        ui.colored_label(ALERT, "Tier 1 capital exhausted");
+    }
+    let metrics = [
+        ("Liquidity coverage", &row.before.lcr, &row.after.lcr),
+        ("Net stable funding", &row.before.nsfr, &row.after.nsfr),
+        ("Leverage", &row.before.leverage, &row.after.leverage),
+    ];
+    table(
+        ui,
+        "balance-sheet-ratios",
+        &["Ratio", "Before", "After", "Threshold", "After stress"],
+        metrics.len(),
+        |ui, i| {
+            let (name, before, after) = metrics[i];
+            ui.label(name);
+            regulatory_ratio(ui, before);
+            regulatory_ratio(ui, after);
+            ui.monospace(format!("{:.0}%", after.threshold * 100.0));
+            let state = match after.status {
+                Threshold::BelowThreshold => "Below threshold",
+                Threshold::MeetsThreshold => "Meets threshold",
+                Threshold::Unavailable => "Denominator is zero",
+            };
+            ui.label(state);
+        },
+    );
+    egui::CollapsingHeader::new("Loss and ratio evidence").show(ui, |ui| {
+        if let Some(loss) = row.creditor_loss {
+            ui.label(format!("Creditor loss {loss:.2} {}", input.unit));
+        } else if run.clearing.is_some() {
+            ui.label("Creditor loss unavailable for this institution");
+        }
+        if let Some(loss) = row.price_loss {
+            ui.label(format!("Price loss {loss:.2} {}", input.unit));
+        }
+        ui.label(format!(
+            "Loss beyond liquid assets {:.2} {}",
+            row.loss_beyond_hqla, input.unit
+        ));
+        ui.label(format!(
+            "HQLA after caps {:.2} {} · 30-day net outflows {:.2} {}",
+            row.after.lcr.numerator, input.unit, row.after.lcr.denominator, input.unit
+        ));
+        ui.label(format!(
+            "Required stable funding {:.2} {} · leverage exposure {:.2} {}",
+            row.after.nsfr.denominator, input.unit, row.after.leverage.denominator, input.unit
+        ));
+    });
+    egui::CollapsingHeader::new("Inputs and solver").show(ui, |ui| {
+        ui.label(&input.source);
+        ui.label(format!("Declared as-of time {}", utc(input.as_of)));
+        ui.label(&run.solver_version);
+        ui.label("Input SHA-256");
+        ui.monospace(&run.input_digest);
+    });
+}
+
+fn regulatory_ratio(ui: &mut egui::Ui, ratio: &Ratio) {
+    let color = match ratio.status {
+        Threshold::BelowThreshold => ALERT,
+        Threshold::MeetsThreshold => ACCENT,
+        Threshold::Unavailable => MUTED,
+    };
+    let formatted = ratio
+        .value
+        .map(|value| format!("{:.2}%", value * 100.0))
+        .unwrap_or_else(|| "Unavailable".to_owned());
+    ui.label(RichText::new(formatted).monospace().color(color));
 }
 
 fn amount(ui: &mut egui::Ui, value: f64) {

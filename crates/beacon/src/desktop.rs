@@ -195,6 +195,11 @@ impl Desktop {
                         desktop_scenarios::Kind::Funding => desktop_scenarios::Report::Funding(
                             Box::new(scenarios::run_funding_spiral(path.as_deref(), None)?),
                         ),
+                        desktop_scenarios::Kind::Regulatory => {
+                            desktop_scenarios::Report::Regulatory(Box::new(
+                                scenarios::run_balance_sheet(path.as_deref(), None)?,
+                            ))
+                        }
                     };
                     Ok(Update::Scenario(report))
                 });
@@ -204,7 +209,7 @@ impl Desktop {
                     return;
                 };
                 self.work(ctx, "Writing replayable JSON…", move || {
-                    scenarios::save_result(&run, &path)?;
+                    scenarios::save_result(run.as_ref(), &path)?;
                     Ok(Update::Exported(path))
                 });
             }

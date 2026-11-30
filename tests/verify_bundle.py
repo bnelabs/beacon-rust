@@ -163,15 +163,61 @@ def compare_funding_reference(reference, report):
         )
 
 
-def main(app_path, kernel_path, fire_sale_path, spiral_path):
+def compare_regulatory_reference(kernel, reference, report):
+    inputs = report["inputs"]
+    network = inputs["clearing"]
+    ids = [row["institution"] for row in network["endowments"]]
+    indices = {name: i for i, name in enumerate(ids)}
+    matrix = np.zeros((len(ids), len(ids)))
+    assert len(network["layers"]) == 1
+    for debt in network["layers"][0]["liabilities"]:
+        matrix[indices[debt["debtor"]], indices[debt["creditor"]]] = debt["amount"]
+    clearing = kernel.sequential_clearing(matrix, [row["amount"] for row in network["endowments"]], node_ids=ids)
+
+    def amounts(rows):
+        return {row["category"]: row["amount"] for row in rows}
+
+    institutions = []
+    for row in inputs["institutions"]:
+        liquidity, funding, leverage = row["liquidity"], row["funding"], row["leverage"]
+        hqla = liquidity["hqla"]
+        institutions.append(reference.InstitutionState(
+            institution_id=row["id"], price_sensitive_assets=row["price_sensitive_assets"],
+            liquidity=reference.LiquidityPosition(
+                level1_assets=hqla["level1"], level2a_assets=hqla["level2a"], level2b_assets=hqla["level2b_other"],
+                outflows_by_category=amounts(liquidity["outflows"]), inflows_by_category=amounts(liquidity["inflows"]),
+            ),
+            funding=reference.StableFundingPosition(
+                asf_by_category=amounts(funding["available"]), rsf_by_category=amounts(funding["required"]),
+            ),
+            leverage=reference.LeveragePosition(
+                tier1_capital=leverage["tier1_capital"], on_balance_sheet_assets=leverage["on_balance_sheet_assets"],
+                derivative_exposure=leverage["derivative_exposure"],
+                off_balance_sheet_items=amounts(leverage["off_balance_sheet"]),
+            ),
+        ))
+    expected = reference.translate_systemic_stress(institutions, clearing=clearing, price_decline=inputs["price_decline"])
+    for row in report["results"]:
+        expected_row = expected.row_for(row["institution"])
+        assert row["creditor_loss"] == expected_row.clearing_loss
+        assert row["price_loss"] == expected_row.price_loss
+        for metric in ("lcr", "nsfr", "leverage"):
+            for phase in ("before", "after"):
+                assert math.isclose(row[phase][metric]["value"], getattr(expected_row, f"{metric}_{phase}"), abs_tol=1e-12)
+
+
+def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, exceptions_path):
     binary = app_path.resolve() / "Contents/MacOS/beacon"
     fixture = Path(__file__).resolve().parents[1] / "fixtures/three-bank"
-    package = ModuleType("beacon_reference")
-    package.__path__ = []
-    sys.modules[package.__name__] = package
-    kernel = reference_module(kernel_path, "beacon_reference.clearing")
-    spiral = reference_module(spiral_path, "beacon_reference.liquidity_spiral")
-    reference = reference_module(fire_sale_path, "beacon_reference.fire_sale")
+    for name in ("backend", "backend.modules", "backend.modules.risk"):
+        package = ModuleType(name)
+        package.__path__ = []
+        sys.modules[name] = package
+    reference_module(exceptions_path, "backend.exceptions")
+    kernel = reference_module(kernel_path, "backend.modules.risk.clearing")
+    spiral = reference_module(spiral_path, "backend.modules.risk.liquidity_spiral")
+    reference = reference_module(fire_sale_path, "backend.modules.risk.fire_sale")
+    regulatory = reference_module(regulatory_path, "backend.modules.risk.regulatory")
 
     with TemporaryDirectory(prefix="beacon-bundle-") as temporary:
         root = Path(temporary)
@@ -282,6 +328,22 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path):
         assert funding == command("scenario", "replay-funding-spiral", funding_file)
         capped_funding = command("scenario", "funding-spiral", "--max-iterations", "1")
         assert capped_funding["holders"][0]["with_margin_feedback"]["outcome"] == "iteration_limit"
+        balance_sheet = command("scenario", "balance-sheet")
+        a = balance_sheet["results"][0]
+        assert a["total_applied_loss"] == 110.0 and a["after"]["lcr"]["value"] == 0.4
+        balance_sheet_file = root / "balance-sheet.json"
+        balance_sheet_file.write_text(json.dumps(balance_sheet))
+        assert balance_sheet == command("scenario", "replay-balance-sheet", balance_sheet_file)
+        legacy_inputs = balance_sheet["inputs"]
+        legacy_inputs["rule_edition"] = "beacon624"
+        for institution in legacy_inputs["institutions"]:
+            for entry in institution["funding"]["required"]:
+                if entry["category"] == "other_unencumbered_performing_nonfinancial_loans_at_least_1y":
+                    entry["category"] = "loans_corporate_over_1y"
+        legacy_file = root / "historical-balance-sheet.json"
+        legacy_file.write_text(json.dumps(legacy_inputs))
+        compare_regulatory_reference(kernel, regulatory, command("scenario", "balance-sheet", "--input", legacy_file))
+        print("Balance sheet ratios and creditor losses matched BEACON 6.2.4 under its historical factor edition.")
         print("The funding shock, positions, margin and amplification matched the pinned spiral.")
         print("Coupled fire sale matched the pinned round path and zero-impact comparison.")
         print("Layered clearing matched BEACON 6.2.4 payments and default causes and replayed exactly.")

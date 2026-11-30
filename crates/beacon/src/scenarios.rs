@@ -86,3 +86,26 @@ pub fn replay_funding_spiral(path: &Path) -> Result<beacon_core::funding::Run> {
         serde_json::from_slice(&read_bounded(path, 256 * 1024 * 1024)?)?;
     Ok(exported.replay()?)
 }
+
+pub fn run_balance_sheet(
+    input: Option<&Path>,
+    max_iterations: Option<u32>,
+) -> Result<beacon_core::regulatory::Run> {
+    use beacon_core::regulatory::{Inputs, Run};
+
+    let input = match input {
+        Some(path) => serde_json::from_slice(&read_bounded(path, 16 * 1024 * 1024)?)?,
+        None => Inputs::example()?,
+    };
+    let mut settings = Settings::default();
+    if let Some(limit) = max_iterations {
+        settings.max_iterations = limit;
+    }
+    Ok(Run::new(input, settings)?)
+}
+
+pub fn replay_balance_sheet(path: &Path) -> Result<beacon_core::regulatory::Run> {
+    let exported: beacon_core::regulatory::Run =
+        serde_json::from_slice(&read_bounded(path, 256 * 1024 * 1024)?)?;
+    Ok(exported.replay()?)
+}

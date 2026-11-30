@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "title": "Clearing and price losses on two balance sheets",
+  "source": "Synthetic balance sheets derived from the pinned worked case",
+  "as_of": "2025-01-03T18:00:00Z",
+  "data_kind": "synthetic",
+  "unit": "USD",
+  "rule_edition": "bcbs_covered2026",
+  "price_decline": 0.1,
+  "clearing": {
+    "schema_version": 1,
+    "title": "Loan between Bank A and Bank B",
+    "source": "Synthetic bilateral loan",
+    "as_of": "2025-01-03T18:00:00Z",
+    "data_kind": "synthetic",
+    "unit": "USD",
+    "endowments": [
+      { "institution": "Bank-A", "amount": 0.0 },
+      { "institution": "Bank-B", "amount": 0.0 }
+    ],
+    "layers": [
+      {
+        "id": "unsecured",
+        "seniority": 0,
+        "liabilities": [
+          { "debtor": "Bank-B", "creditor": "Bank-A", "amount": 100.0 }
+        ]
+      }
+    ]
+  },
+  "institutions": [
+    {
+      "id": "Bank-A",
+      "price_sensitive_assets": 100.0,
+      "liquidity": {
+        "hqla": { "level1": 150.0, "level2a": 0.0, "level2b_other": 0.0 },
+        "outflows": [{ "category": "stable_retail_deposits", "amount": 2000.0 }],
+        "inflows": [],
+        "no_hqla_unwind_required": true
+      },
+      "funding": {
+        "available": [
+          { "category": "tier1_capital", "amount": 100.0 },
+          { "category": "stable_retail_deposits", "amount": 400.0 }
+        ],
+        "required": [
+          { "category": "hqla_level1", "amount": 150.0 },
+          { "category": "other_unencumbered_performing_nonfinancial_loans_at_least_1y", "amount": 400.0 }
+        ]
+      },
+      "leverage": {
+        "tier1_capital": 100.0,
+        "on_balance_sheet_assets": 1000.0,
+        "derivative_exposure": 0.0,
+        "off_balance_sheet": []
+      }
+    },
+    {
+      "id": "Bank-B",
+      "price_sensitive_assets": 0.0,
+      "liquidity": {
+        "hqla": { "level1": 50.0, "level2a": 0.0, "level2b_other": 0.0 },
+        "outflows": [{ "category": "stable_retail_deposits", "amount": 1000.0 }],
+        "inflows": [],
+        "no_hqla_unwind_required": true
+      },
+      "funding": {
+        "available": [
+          { "category": "tier1_capital", "amount": 20.0 },
+          { "category": "stable_retail_deposits", "amount": 100.0 }
+        ],
+        "required": [
+          { "category": "hqla_level1", "amount": 50.0 },
+          { "category": "other_unencumbered_performing_nonfinancial_loans_at_least_1y", "amount": 50.0 }
+        ]
+      },
+      "leverage": {
+        "tier1_capital": 20.0,
+        "on_balance_sheet_assets": 200.0,
+        "derivative_exposure": 0.0,
+        "off_balance_sheet": []
+      }
+    }
+  ]
+}
