@@ -51,15 +51,16 @@ test("official corporate filings import once and reopen at the correct cutoff of
     await page.getByRole("button", { name: "Check and save filings" }).click();
     await page.getByText("Saved 0 new or updated filings.", { exact: true }).waitFor();
     await page.getByText("The browser has saved the app for offline use.").waitFor({ state: "attached" });
-    await page.close();
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await page.reload();
+    await latest.waitFor();
     await context.setOffline(true);
-    const offline = await context.newPage();
-    await offline.goto(url + "#filings");
-    await offline.getByRole("link", { name: "10-Q filed 2026-11-03" }).waitFor();
-    await offline.getByLabel("What was known by").fill("2026-11-10");
-    await offline.getByRole("button", { name: "Show saved filings" }).click();
-    await offline.getByText("No filings were available by this cutoff.", { exact: true }).waitFor();
-    assert.equal(await offline.locator("#filings-list li").count(), 0);
+    await page.reload();
+    await latest.waitFor();
+    await page.getByLabel("What was known by").fill("2026-11-10");
+    await page.getByRole("button", { name: "Show saved filings" }).click();
+    await page.getByText("No filings were available by this cutoff.", { exact: true }).waitFor();
+    assert.equal(await page.locator("#filings-list li").count(), 0);
   } finally {
     await browser.close();
   }
