@@ -33,11 +33,10 @@ pub(crate) fn profile() -> Result<Metrics> {
     let measurement = Measurement::default();
     let probe = Probe::new(measurement.clone());
     run_window(temporary.path().join("beacon.redb"), Some(probe))?;
-    let result = measurement
+    measurement
         .borrow_mut()
         .take()
-        .context("The desktop closed before the measurement completed.")?;
-    result
+        .context("The desktop closed before the measurement completed.")?
 }
 
 fn run_window(db: PathBuf, probe: Option<Probe>) -> Result<()> {
