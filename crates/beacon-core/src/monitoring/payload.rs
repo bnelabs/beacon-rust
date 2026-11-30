@@ -1,3 +1,5 @@
+pub(super) mod pinned;
+
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
@@ -35,6 +37,8 @@ impl ProviderBatch {
             }
             Feed::BoeBankRate | Feed::BoeSonia => parse_boe(feed, body)?,
             Feed::BlsCpi => parse_bls(feed, window, body)?,
+            Feed::FdicChaseDeposits => pinned::parse_fdic(window, body)?,
+            Feed::WorldBankUsBankCredit => pinned::parse_world_bank(window, body)?,
         };
         if raw.is_empty() {
             return Err(invalid("The provider response contains no observations."));

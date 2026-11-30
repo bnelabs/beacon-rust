@@ -1,5 +1,6 @@
 use beacon_core::monitoring::{
     Direction, Feed, Freshness, Health, MonitorHistory, ProviderBatch, Refresh, Threshold, Window,
+    public_request,
 };
 use beacon_core::{Unit, parse_cutoff};
 use chrono::{DateTime, Utc};
@@ -9,6 +10,8 @@ const FRED: &str = include_str!("../../../fixtures/monitoring/fred-observations.
 const ECB: &str = include_str!("../../../fixtures/monitoring/ecb-estr.csv");
 const BIS_RATIO: &str = include_str!("../../../fixtures/monitoring/bis-credit-ratio.csv");
 const BIS_GAP: &str = include_str!("../../../fixtures/monitoring/bis-credit-gap.csv");
+const FDIC_DEPOSITS: &str = include_str!("../../../fixtures/monitoring/fdic-deposits.json");
+const WORLD_BANK_CREDIT: &str = include_str!("../../../fixtures/monitoring/world-bank-credit.json");
 const NYFED_SOFR: &str = r#"{"refRates":[
   {"effectiveDate":"2025-01-07","type":"SOFR","percentRate":3.12,"percentPercentile99":3.21},
   {"effectiveDate":"2025-01-08","type":"SOFR","percentRate":3.13,"percentPercentile99":3.24}
@@ -246,6 +249,95 @@ fn consumer_prices_keep_month_ends_missing_values_units_and_receipts() {
 }
 
 #[test]
+fn fdic_deposits_bind_the_bank_reporting_date_and_thousands_scale() {
+    let feed = Feed::FdicChaseDeposits;
+    let window = Window {
+        from: date("2024-11-30").date_naive(),
+        through: date("2026-11-30").date_naive(),
+    };
+    let request = public_request(feed, window).unwrap();
+    assert_eq!(
+        request.parameters["filters"],
+        "CERT:628 AND REPDTE:[20241130 TO 20261130]"
+    );
+    let parse = |raw: &str| ProviderBatch::parse(feed, window, raw.as_bytes(), None);
+    let mut history = MonitorHistory::new(feed);
+    assert_eq!(
+        record(&mut history, parse(FDIC_DEPOSITS).unwrap(), "2026-11-30"),
+        Some(8)
+    );
+    let view = history.as_of(date("2026-11-30")).unwrap();
+    let latest = &view.observations.last().unwrap().observation;
+    assert_eq!(latest.period, date("2026-09-30").date_naive());
+    assert_eq!(latest.value, Some(2285.468));
+    assert_eq!(latest.unit, Unit::UsdBillions);
+    assert_eq!(latest.published_at, None);
+    assert_eq!(view.freshness, Freshness::Fresh);
+
+    for bad in [
+        FDIC_DEPOSITS.replace("\"CERT\":628", "\"CERT\":620"),
+        FDIC_DEPOSITS.replace("CERT,REPDTE,DEPDOM", "CERT,REPDTE,DEP"),
+        FDIC_DEPOSITS.replace("\"total\":8", "\"total\":9"),
+        FDIC_DEPOSITS.replace("20260630", "20260930"),
+        FDIC_DEPOSITS.replace("20260930", "20260928"),
+        FDIC_DEPOSITS.replace("2285468000", "-1"),
+    ] {
+        assert!(parse(&bad).is_err());
+    }
+    let missing = FDIC_DEPOSITS.replace("2285468000", "null");
+    assert_eq!(
+        record(&mut history, parse(&missing).unwrap(), "2026-12-01"),
+        Some(1)
+    );
+    let checked = history.as_of(date("2026-12-01")).unwrap();
+    assert_eq!(checked.observations.last().unwrap().observation.value, None);
+}
+
+#[test]
+fn world_bank_credit_keeps_bank_scope_annual_periods_and_page_completeness() {
+    let feed = Feed::WorldBankUsBankCredit;
+    let window = Window {
+        from: date("2016-11-30").date_naive(),
+        through: date("2026-11-30").date_naive(),
+    };
+    let request = public_request(feed, window).unwrap();
+    assert_eq!(request.parameters["date"], "2016:2026");
+    assert_eq!(request.parameters["source"], "2");
+    let parse = |raw: &str| ProviderBatch::parse(feed, window, raw.as_bytes(), None);
+    let mut history = MonitorHistory::new(feed);
+    assert_eq!(
+        record(
+            &mut history,
+            parse(WORLD_BANK_CREDIT).unwrap(),
+            "2026-11-30"
+        ),
+        Some(10)
+    );
+    let view = history.as_of(date("2026-11-30")).unwrap();
+    let latest = &view.observations.last().unwrap().observation;
+    assert_eq!(latest.period, date("2025-12-31").date_naive());
+    assert!((latest.value.unwrap() - 44.5117051546902).abs() < 1e-12);
+    assert_eq!(latest.unit, Unit::PercentOfGdp);
+    assert_eq!(latest.published_at, None);
+    assert_eq!(view.freshness, Freshness::Fresh);
+    assert_eq!(
+        history.as_of(date("2029-01-01")).unwrap().freshness,
+        Freshness::Stale
+    );
+    for bad in [
+        WORLD_BANK_CREDIT.replace("\"pages\":1", "\"pages\":2"),
+        WORLD_BANK_CREDIT.replace("\"sourceid\":\"2\"", "\"sourceid\":\"99\""),
+        WORLD_BANK_CREDIT.replace("FD.AST.PRVT.GD.ZS", "FS.AST.PRVT.GD.ZS"),
+        WORLD_BANK_CREDIT.replace("(% of GDP)", "(current US$)"),
+        WORLD_BANK_CREDIT.replace("\"USA\"", "\"GBR\""),
+        WORLD_BANK_CREDIT.replace("\"2024\"", "\"2025\""),
+        WORLD_BANK_CREDIT.replace("\"2016\"", "\"2015\""),
+    ] {
+        assert!(parse(&bad).is_err());
+    }
+}
+
+#[test]
 fn rejected_metadata_cannot_mix_bis_ratio_and_gap_or_transform_units() {
     let metadata_drift = FRED_METADATA.replace("Billions of US Dollars", "Percent");
     assert!(
@@ -342,6 +434,69 @@ fn revision_first_seen_partial_failure_and_restart_keep_certified_history() {
     );
     assert!(early.input_digest.is_some() && late.input_digest.is_some());
     assert_ne!(early.input_digest, late.input_digest);
+}
+
+#[test]
+fn historical_view_waits_for_certification_and_keeps_the_prior_revision() {
+    let feed = Feed::EcbEstr;
+    let mut history = MonitorHistory::new(feed);
+    let first_started = date("2025-01-08T10:00:00Z");
+    let first_seen = date("2025-01-08T10:00:01Z");
+    let first_certified = date("2025-01-08T10:00:05Z");
+    assert_eq!(
+        history
+            .accept(batch(feed, ECB), first_started, first_seen, first_certified)
+            .unwrap(),
+        Some(2)
+    );
+    let received_only = history.as_of(first_seen).unwrap();
+    assert_eq!(received_only.freshness, Freshness::Unavailable);
+    assert!(received_only.observations.is_empty());
+    assert_eq!(received_only.input_digest, None);
+    assert_eq!(received_only.latest_refresh, None);
+    let first = history.as_of(first_certified).unwrap();
+    assert_eq!(first.observations[1].observation.value, Some(3.1));
+    assert_eq!(first.latest_refresh.unwrap().finished_at, first_certified);
+
+    let changed = ECB.replace("3.1,A", "3.05,A");
+    let received_later = date("2025-01-10T10:00:01Z");
+    let certified_later = date("2025-01-10T10:00:05Z");
+    assert_eq!(
+        history
+            .accept(
+                batch(feed, &changed),
+                received_later,
+                received_later,
+                certified_later
+            )
+            .unwrap(),
+        Some(1)
+    );
+    let clock_went_back = date("2025-01-10T10:00:04Z");
+    assert_eq!(
+        history
+            .accept(
+                batch(feed, ECB),
+                clock_went_back,
+                clock_went_back,
+                clock_went_back
+            )
+            .unwrap(),
+        None
+    );
+    let recovered: MonitorHistory =
+        serde_json::from_slice(&serde_json::to_vec(&history).unwrap()).unwrap();
+    let before_revision = recovered.as_of(received_later).unwrap();
+    assert_eq!(before_revision.observations[1].observation.value, Some(3.1));
+    assert_eq!(before_revision.observations[1].observation.revision, 1);
+    assert_eq!(before_revision.latest_refresh, None);
+    let after_revision = recovered.as_of(certified_later).unwrap();
+    assert_eq!(after_revision.observations[1].observation.value, Some(3.05));
+    assert_eq!(after_revision.observations[1].observation.revision, 2);
+    assert_eq!(
+        after_revision.latest_refresh.unwrap().finished_at,
+        certified_later
+    );
 }
 
 #[test]
