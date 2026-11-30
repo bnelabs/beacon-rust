@@ -4,8 +4,8 @@ The [migration plan](rust-migration-plan.md) defines the acceptance criteria. Ea
 
 | Milestone | Status | Evidence required to advance |
 | --- | --- | --- |
-| 1. Offline slice | Verification in progress | Fresh Apple Silicon bundle, CSV import and certification, repeat import, late revision, clearing parity and JSON replay |
-| 2. Monitoring | Planned | Pinned provider contracts, per-series freshness, recorded fixtures, bounded live checks and offline restart |
+| 1. Offline slice | Accepted 30 November 2026 | Fresh Apple Silicon bundle, CSV import and certification, repeat import, late revision, clearing parity and JSON replay |
+| 2. Monitoring | In progress | Pinned provider contracts, per-series freshness, recorded fixtures, bounded live checks and offline restart |
 | 3. Scenario depth | Planned | Layered clearing and fire-sale fixtures, orientation, economic invariants, convergence and replay |
 | 4. Migration and release | Planned | Legacy import comparisons, backup and restore, artifact integrity and a clean release launch |
 | Forecast evidence | Follow-on review | Prespecified baselines and vintage-aware holdout results per target and series |
@@ -13,3 +13,11 @@ The [migration plan](rust-migration-plan.md) defines the acceptance criteria. Ea
 ## Milestone 1
 
 The hand-checkable example expects payments of USD 5, 0 and 6 for A, B and C before the revised network is available. The total shortfall is USD 14, with a zero residual. After the revision becomes visible, the shortfall is USD 4. Repeat import must preserve the original receipt and certificate. The native workflow must inspect both vintages and export a result that replays from its JSON alone.
+
+Reviewed revision `2a2ed02` on 30 November 2026. **Accepted.** Monitoring can advance.
+
+- The GitHub-hosted arm64 job passed formatting, Clippy, eight Rust tests, bundle signing verification, and the fresh-bundle smoke test. The smoke test confirmed persistence across processes, repeat import, cutoff behavior, JSON/CSV exports, replay, and numerical parity with the pinned BEACON 6.2.4 kernel. [Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46385310368)
+- The native test opened the checksum-verified bundle on an M1 Air with an empty store. The import added three observation revisions and two network editions. A repeat added zero. A cutoff before local receipt showed no records. The synthetic example then displayed revisions 1 and 2 with shortfalls of USD 14 and USD 4, respectively, and converged in three iterations with zero residual. Keyboard focus moved to the import control, and the native file panels imported and exported successfully.
+- The native JSON export replayed exactly with network access denied. The CSV listed the three institutions and carried the same input digest as the JSON certificate.
+- The hosted single-layer benchmark used 200 institutions and 199 liabilities across 31 solver runs. Median runtime was 135.792 µs and maximum runtime was 494.167 µs. The multi-layer target is reviewed in Milestone 3.
+- The reviewed artifact is an ad hoc signed development bundle. Cold-start and settled idle memory measurements remain open for release verification.
