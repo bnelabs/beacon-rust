@@ -4,6 +4,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
+### Added
+
+- Import and inspect SEC corporate filings. Keep amendments, filing dates, reporting periods, and receipt times in portable workspaces.
+
 ## [0.8.0] - 2026-11-30
 
 ### Added

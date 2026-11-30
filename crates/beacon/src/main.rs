@@ -2,6 +2,7 @@ mod assistant;
 mod backup;
 mod browser_companion;
 mod export;
+mod filings;
 mod harness;
 mod jobs;
 mod legacy;
@@ -22,6 +23,8 @@ mod desktop;
 mod desktop_assistant;
 #[cfg(target_os = "macos")]
 mod desktop_estimation;
+#[cfg(target_os = "macos")]
+mod desktop_filings;
 #[cfg(target_os = "macos")]
 mod desktop_jobs;
 #[cfg(target_os = "macos")]
@@ -46,6 +49,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use anyhow::Result;
+use beacon_core::filings::Cik;
 use beacon_core::monitoring::Feed;
 use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, Unit, parse_cutoff, study};
 use chrono::{NaiveDate, Utc};
@@ -125,6 +129,11 @@ enum Command {
     News {
         #[command(subcommand)]
         command: NewsCommand,
+    },
+    /// Collect and inspect corporate filings from SEC EDGAR.
+    Filings {
+        #[command(subcommand)]
+        command: FilingsCommand,
     },
     /// Run and replay explicitly declared systemic scenarios.
     Scenario {
@@ -276,6 +285,34 @@ enum NewsCommand {
     },
     /// Fetch the Federal Reserve Board's monetary policy announcements.
     Refresh,
+}
+
+#[derive(Subcommand)]
+enum FilingsCommand {
+    /// Show the saved corporate filings available by a UTC date or time.
+    Status {
+        #[arg(long, value_name = "CIK")]
+        company: Option<Cik>,
+        #[arg(long)]
+        cutoff: Option<String>,
+    },
+    /// Check and save an official EDGAR submissions JSON file.
+    Import {
+        #[arg(value_name = "JSON_FILE")]
+        response: PathBuf,
+        #[arg(long, value_name = "CIK")]
+        company: Option<Cik>,
+        /// Import an older file listed by this company's main submissions file.
+        #[arg(long, requires = "company")]
+        older: bool,
+    },
+    /// Fetch the main submissions file or one listed older file directly from EDGAR.
+    Refresh {
+        #[arg(long, value_name = "CIK")]
+        company: Cik,
+        #[arg(long, value_name = "SEC_FILE_NAME")]
+        older_file: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -832,6 +869,21 @@ fn main() -> Result<()> {
                         print_json(&news::views(&db, cutoff.unwrap_or_else(Utc::now))?)
                     }
                     NewsCommand::Refresh => print_json(&news::refresh(&db)?),
+                },
+                Some(Command::Filings { command }) => match command {
+                    FilingsCommand::Status { company, cutoff } => {
+                        let at = cutoff.as_deref().map(parse_cutoff).transpose()?;
+                        print_json(&filings::status(&db, company, at.unwrap_or_else(Utc::now))?)
+                    }
+                    FilingsCommand::Import {
+                        response,
+                        company,
+                        older,
+                    } => print_json(&filings::import(&db, &response, company, older)?),
+                    FilingsCommand::Refresh {
+                        company,
+                        older_file,
+                    } => print_json(&filings::refresh(&db, company, older_file.as_deref())?),
                 },
                 #[cfg(target_os = "macos")]
                 Some(Command::DesktopCheck) => unreachable!("Handled desktop performance check"),

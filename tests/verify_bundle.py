@@ -149,6 +149,35 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
     print("The local MCP client discovered BEACON tools, ran clearing and fitting, and refused unshared inputs.")
 
 
+def verify_filings(command, root):
+    source = Path(__file__).resolve().parents[1] / "fixtures" / "filings" / "jpm-filings-excerpt.json"
+    workspace = root / "filings.redb"
+    options = ("--company", "19617")
+    command("filings", "import", source, "--company", "1", workspace=workspace, error="different company")
+    imported = command("filings", "import", source, *options, workspace=workspace)
+    assert imported["imported"]["added_or_revised"] == 3
+    assert imported["imported"]["receipt"]["response_sha256"] == sha256(source.read_bytes()).hexdigest()
+    first = imported["imported"]["receipt"]["first_seen_at"]
+    view = command("filings", "status", *options, "--cutoff", first, workspace=workspace)
+    assert view["filings"][0]["filing"]["period_end"] == "2026-09-30"
+    assert view["filings"][0]["filing"]["filed_on"] == "2026-11-03"
+    assert view["filings"][0]["index_url"].endswith("0001628280-26-069523-index.htm")
+    assert view["filings"][0]["receipt"]["origin"] == "imported_file"
+    past = ("--cutoff", "2026-11-10")
+    assert command("filings", "status", *options, *past, workspace=workspace)["filings"] == []
+    replay = command("filings", "import", source, *options, workspace=workspace)
+    assert replay["imported"]["added_or_revised"] == 0
+    assert replay["imported"]["receipt"] == imported["imported"]["receipt"]
+    archive = root / "filings.beacon-backup"
+    restored = root / "restored-filings.redb"
+    command("backup", "create", archive, workspace=workspace)
+    command("backup", "verify", archive)
+    command("backup", "restore", archive, restored)
+    assert command("filings", "status", *options, "--cutoff", first, workspace=restored) == view
+    assert command("filings", "status", *options, *past, workspace=restored)["filings"] == []
+    print("SEC filing dates, local receipts and older cutoffs survived portable backup and restore.")
+
+
 def verify_public_study(command, kernel, root):
     files = root / "public-study-files"
     assert set(command("starter-files", "--study", "--output", files)["files"]) == {
@@ -961,6 +990,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         assert command("job", "result", queued["id"], workspace=restored_db) == early
         verify_legacy_exports(command, root, fixture.parent, parquet_manifest)
         verify_public_study(command, kernel, root)
+        verify_filings(command, root)
         verify_local_tools(binary, root, version)
         verify_local_tools(binary, root, version, modern=True)
         monitoring_scope = root / "mcp-monitoring.redb"

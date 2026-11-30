@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use beacon_core::backup::{Archive, State};
+use beacon_core::filings;
 use beacon_core::legacy::ImportedSnapshot;
 use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::monitoring::{Feed, MonitorHistory};
@@ -28,6 +29,8 @@ const DATASETS: TableDefinition<&str, &str> = TableDefinition::new("catalogue_v1
 const VINTAGES: TableDefinition<&str, &[u8]> = TableDefinition::new("dataset_vintages_v1");
 const MONITOR: TableDefinition<&str, &[u8]> = TableDefinition::new("monitoring_v1");
 const NEWS: TableDefinition<&str, &[u8]> = TableDefinition::new("release_history_v1");
+const FILINGS: TableDefinition<&str, &[u8]> = TableDefinition::new("sec_filings_v1");
+const FILING_HISTORY: &str = "history";
 const LEGACY: TableDefinition<&str, &[u8]> = TableDefinition::new("legacy_snapshots_v1");
 type ExposureKey<'a> = (&'a str, i64, u32);
 const LEGACY_EXPOSURES: TableDefinition<ExposureKey<'_>, &[u8]> =
@@ -79,6 +82,7 @@ impl Store {
         }
         txn.open_table(MONITOR)?;
         txn.open_table(NEWS)?;
+        txn.open_table(FILINGS)?;
         txn.open_table(LEGACY)?;
         txn.open_table(LEGACY_EXPOSURES)?;
         legacy_jobs::prepare(&txn)?;
@@ -167,6 +171,7 @@ impl Store {
                 legacy_jobs: legacy_jobs::archive_all(&txn)?,
                 clearing_jobs: queue::archive_all(&txn)?,
                 news: read_news(&txn)?,
+                filings: read_filings(&txn)?,
             },
             Utc::now(),
         )?)
@@ -179,12 +184,14 @@ impl Store {
             let mut datasets = txn.open_table(VINTAGES)?;
             let mut monitoring = txn.open_table(MONITOR)?;
             let mut news_table = txn.open_table(NEWS)?;
+            let mut filings_table = txn.open_table(FILINGS)?;
             let mut legacy = txn.open_table(LEGACY)?;
             let mut legacy_exposures = txn.open_table(LEGACY_EXPOSURES)?;
             if catalogue.iter()?.next().is_some()
                 || datasets.iter()?.next().is_some()
                 || monitoring.iter()?.next().is_some()
                 || news_table.iter()?.next().is_some()
+                || filings_table.iter()?.next().is_some()
                 || legacy.iter()?.next().is_some()
                 || legacy_exposures.iter()?.next().is_some()
             {
@@ -203,6 +210,10 @@ impl Store {
             if !state.news.is_empty() {
                 let encoded = serde_json::to_vec(&state.news)?;
                 news_table.insert(news::FEED_ID, encoded.as_slice())?;
+            }
+            if !state.filings.is_empty() {
+                let encoded = serde_json::to_vec(&state.filings)?;
+                filings_table.insert(FILING_HISTORY, encoded.as_slice())?;
             }
             for snapshot in &state.legacy {
                 let encoded = serde_json::to_vec(snapshot)?;
@@ -356,6 +367,31 @@ impl Store {
         read_news(&self.0.begin_read()?)
     }
 
+    pub(crate) fn filings(&self) -> Result<filings::History> {
+        read_filings(&self.0.begin_read()?)
+    }
+
+    pub(crate) fn update_filings(
+        &self,
+        update: impl FnOnce(&mut filings::History) -> Result<filings::Imported>,
+    ) -> Result<(filings::History, filings::Imported)> {
+        let txn = self.0.begin_write()?;
+        let (history, imported) = {
+            let mut table = txn.open_table(FILINGS)?;
+            let mut history: filings::History = table
+                .get(FILING_HISTORY)?
+                .map(|saved| serde_json::from_slice(saved.value()))
+                .transpose()?
+                .unwrap_or_default();
+            let imported = update(&mut history)?;
+            let encoded = serde_json::to_vec(&history)?;
+            table.insert(FILING_HISTORY, encoded.as_slice())?;
+            (history, imported)
+        };
+        txn.commit()?;
+        Ok((history, imported))
+    }
+
     pub(crate) fn add_news(
         &self,
         headlines: Vec<news::Headline>,
@@ -482,6 +518,19 @@ fn read_news(txn: &ReadTransaction) -> Result<NewsHistory> {
     Ok(table
         .get(news::FEED_ID)?
         .map(|stored| serde_json::from_slice(stored.value()))
+        .transpose()?
+        .unwrap_or_default())
+}
+
+fn read_filings(txn: &ReadTransaction) -> Result<filings::History> {
+    let table = match txn.open_table(FILINGS) {
+        Ok(table) => table,
+        Err(TableError::TableDoesNotExist(_)) => return Ok(filings::History::default()),
+        Err(error) => return Err(error.into()),
+    };
+    Ok(table
+        .get(FILING_HISTORY)?
+        .map(|saved| serde_json::from_slice(saved.value()))
         .transpose()?
         .unwrap_or_default())
 }
