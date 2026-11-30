@@ -1,0 +1,86 @@
+use std::path::PathBuf;
+
+use beacon_core::calibration;
+use eframe::egui::{self, Color32, RichText};
+
+use crate::desktop::{ACCENT, MUTED, panel, primary_button};
+use crate::desktop_scenarios;
+use crate::model_inventory::{Availability, CARDS};
+
+#[derive(Default)]
+pub(crate) struct Panel {
+    chosen: usize,
+    pub(crate) saved_fit: Option<Box<calibration::Report>>,
+}
+
+pub(crate) enum Action {
+    Fit,
+    OpenSaved(PathBuf),
+}
+
+impl Panel {
+    pub(crate) fn sidebar(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("Model inventory").size(18.0).strong());
+        ui.add_space(9.0);
+        for (index, card) in CARDS.iter().enumerate() {
+            ui.selectable_value(&mut self.chosen, index, card.name);
+        }
+    }
+
+    pub(crate) fn workspace(&self, ui: &mut egui::Ui) -> Option<Action> {
+        let card = &CARDS[self.chosen];
+        let available = card.availability == Availability::FitLocally;
+        ui.heading(card.name);
+        ui.label(
+            RichText::new(card.availability.label())
+                .color(if available { ACCENT } else { MUTED })
+                .strong(),
+        );
+        ui.label(card.purpose);
+        let mut action = None;
+        if available {
+            ui.horizontal_wrapped(|ui| {
+                if ui.add(primary_button("Open price fitting")).clicked() {
+                    action = Some(Action::Fit);
+                }
+                if ui.button("Open saved fit…").clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .set_title("Open a BEACON price fit")
+                        .add_filter("Saved fit (JSON)", &["json"])
+                        .pick_file()
+                {
+                    action = Some(Action::OpenSaved(path));
+                }
+            });
+        }
+        if action.is_some() {
+            return action;
+        }
+        ui.add_space(8.0);
+        panel(Color32::WHITE).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            for (heading, text) in [
+                ("How it works", card.method),
+                ("Data used to fit it", card.training_data),
+                ("How it performed", card.evaluation),
+                ("Limits", card.limitations),
+                ("Where it runs", card.compute),
+            ] {
+                ui.label(RichText::new(heading).strong());
+                ui.label(text);
+                ui.add_space(6.0);
+            }
+            egui::CollapsingHeader::new("Version and source")
+                .id_salt(card.id)
+                .show(ui, |ui| {
+                    ui.monospace(card.version);
+                    ui.hyperlink_to("Read the source", card.reference);
+                });
+        });
+        if available && let Some(report) = &self.saved_fit {
+            ui.add_space(12.0);
+            desktop_scenarios::calibration_result(ui, report);
+        }
+        None
+    }
+}

@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Color32, RichText};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::assistant::{Connection, Provider, Report};
 use crate::desktop::{ALERT, MUTED, panel, primary_button};
+use crate::harness::Harness;
 use crate::model_tools::Tools;
 
 #[derive(Default)]
@@ -19,6 +20,7 @@ pub(crate) struct Panel {
     sale_history: Option<PathBuf>,
     fire_sale_scenario: Option<PathBuf>,
     pub(crate) result: Option<Box<Report>>,
+    setup_feedback: Option<String>,
 }
 
 pub(crate) enum Action {
@@ -65,16 +67,17 @@ impl Panel {
             .width(ui.available_width() - 8.0)
             .selected_text(self.provider.map_or("Choose a provider", Provider::label))
             .show_ui(ui, |ui| {
-                for provider in [Provider::Openai, Provider::Gemini, Provider::Compatible] {
+                for provider in Provider::ALL {
                     ui.selectable_value(&mut self.provider, Some(provider), provider.label());
                 }
             });
         let address_changed = if self.provider == Some(Provider::Compatible) {
-            ui.label("API address");
+            let address = ui.label("API address");
             ui.add(
                 egui::TextEdit::singleline(&mut self.address)
                     .hint_text("https://server.example/v1"),
             )
+            .labelled_by(address.id)
             .changed()
         } else {
             false
@@ -85,13 +88,21 @@ impl Panel {
             self.model.clear();
             self.result = None;
         }
-        self.provider?;
+        let provider = self.provider?;
         ui.add_space(7.0);
-        let key_label = ui.label("API key");
+        let key_label = ui.label(if provider == Provider::HuggingFace {
+            "Hugging Face token"
+        } else {
+            "API key"
+        });
         ui.add(
             egui::TextEdit::singleline(&mut self.key)
                 .password(true)
-                .hint_text("Paste your key"),
+                .hint_text(if provider == Provider::HuggingFace {
+                    "Paste your token"
+                } else {
+                    "Paste your key"
+                }),
         )
         .labelled_by(key_label.id);
         let connection = self.connection().ok();
@@ -133,6 +144,13 @@ impl Panel {
                 connection,
                 key: entered_key(&self.key),
             });
+        }
+        if provider == Provider::HuggingFace {
+            ui.label(RichText::new("Browse models without a token. To run a task, use a token that can make inference requests.").small().color(MUTED));
+            ui.hyperlink_to(
+                "Hugging Face token guide",
+                "https://huggingface.co/docs/hub/en/security-tokens",
+            );
         }
         None
     }
@@ -177,10 +195,15 @@ impl Panel {
         };
         let connection = self.connection().ok();
         if let Some(connection) = &connection {
+            let destination = if self.provider == Some(Provider::HuggingFace) {
+                "Hugging Face and the provider serving your selected model"
+            } else {
+                connection.destination()
+            };
             ui.label(
                 RichText::new(format!(
                     "Sends your task and tool summaries to {}.",
-                    connection.destination()
+                    destination
                 ))
                 .small()
                 .color(MUTED),
@@ -218,22 +241,26 @@ impl Panel {
             show_report(ui, report);
         }
         ui.add_space(13.0);
-        egui::CollapsingHeader::new("Connect Codex or Antigravity").show(ui, |ui| {
-            ui.label("Use these tools from your own command-line assistant through a local connection (MCP).");
-            ui.label(RichText::new("The setup uses the data access and file choices above.").small().color(MUTED));
-            if let Ok(binary) = std::env::current_exe() {
-                let args = setup_args(&tools);
-                if ui.button("Copy Codex command").clicked() {
-                    let command = std::iter::once(binary.to_string_lossy().into_owned()).chain(args.iter().cloned())
-                        .map(|value| shell_quote(&value)).collect::<Vec<_>>().join(" ");
-                    ui.ctx().copy_text(format!("codex mcp add beacon -- {command}"));
-                }
-                if ui.button("Copy Antigravity setup").clicked() {
-                    let settings = json!({"mcpServers":{"beacon":{"command":binary,"args":args}}});
-                    if let Ok(value) = serde_json::to_string_pretty(&settings) {
-                        ui.ctx().copy_text(value);
+        egui::CollapsingHeader::new("Connect a command-line assistant (MCP)").show(ui, |ui| {
+            ui.label("Copy setup for the assistant you already use. The connection can run BEACON tools with the data choices above.");
+            ui.horizontal_wrapped(|ui| {
+                for client in Harness::ALL {
+                    if ui.button(format!("Copy {} setup", client.label())).clicked() {
+                        match std::env::current_exe()
+                            .map_err(anyhow::Error::from)
+                            .and_then(|binary| client.setup(&binary, &tools))
+                        {
+                            Ok(setup) => {
+                                ui.ctx().copy_text(setup.text);
+                                self.setup_feedback = Some(format!("Copied {} setup. {}", setup.client, setup.instructions));
+                            }
+                            Err(error) => self.setup_feedback = Some(error.to_string()),
+                        }
                     }
                 }
+            });
+            if let Some(feedback) = &self.setup_feedback {
+                ui.label(RichText::new(feedback).small().color(MUTED));
             }
         });
         None
@@ -286,27 +313,6 @@ fn choose_file(ui: &mut egui::Ui, label: &str, selected: &mut Option<PathBuf>) {
             }
         }
     });
-}
-
-fn setup_args(tools: &Tools) -> Vec<String> {
-    let mut args = Vec::new();
-    if let Some(workspace) = &tools.workspace {
-        args.extend(["--db".to_owned(), workspace.to_string_lossy().into_owned()]);
-    }
-    args.push("mcp".to_owned());
-    for (flag, file) in [
-        ("--sale-history", &tools.sale_history),
-        ("--fire-sale-scenario", &tools.fire_sale_scenario),
-    ] {
-        if let Some(file) = file {
-            args.extend([flag.to_owned(), file.to_string_lossy().into_owned()]);
-        }
-    }
-    args
-}
-
-fn shell_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
 }
 
 fn entered_key(key: &str) -> Option<String> {

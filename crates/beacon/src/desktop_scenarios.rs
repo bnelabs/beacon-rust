@@ -63,6 +63,14 @@ pub struct Panel {
 }
 
 impl Panel {
+    pub(crate) fn show_price_fitting(&mut self) {
+        if self.kind != Kind::Calibration {
+            self.kind = Kind::Calibration;
+            self.run = None;
+            self.selected_detail = 0;
+        }
+    }
+
     pub fn show_run(&mut self, run: Report) {
         self.run = Some(Arc::new(run));
         self.selected_detail = 0;
@@ -275,7 +283,7 @@ impl Panel {
     }
 }
 
-fn calibration_result(ui: &mut egui::Ui, report: &calibration::Report) {
+pub(crate) fn calibration_result(ui: &mut egui::Ui, report: &calibration::Report) {
     let unit = report.input.currency;
     ui.label(
         RichText::new(report.input.data_kind.to_string())

@@ -15,6 +15,7 @@ use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 
 use crate::desktop_assistant::{self, Action as AssistantAction};
 use crate::desktop_jobs::{self, Action as JobAction};
+use crate::desktop_models::{self, Action as ModelsAction};
 use crate::desktop_monitor::{self, Action};
 use crate::desktop_network::{self, NetworkView};
 use crate::desktop_news::{self, Action as NewsAction};
@@ -89,6 +90,7 @@ enum Page {
     Clearing,
     Monitoring,
     Scenarios,
+    Models,
     Jobs,
     Workspace,
     Connections,
@@ -107,6 +109,7 @@ struct Desktop {
     monitor_tab: MonitorTab,
     news: desktop_news::Panel,
     scenarios: desktop_scenarios::Panel,
+    models: desktop_models::Panel,
     network_map: desktop_network::Panel,
     legacy_catalogue: Vec<legacy::Summary>,
     legacy_snapshot: Option<Box<ImportedSnapshot>>,
@@ -181,6 +184,7 @@ enum Update {
     QueuedResult(u64, Box<Run>),
     AssistantModels(Vec<String>),
     AssistantResult(Box<crate::assistant::Report>),
+    SavedModel(Box<beacon_core::calibration::Report>),
 }
 
 struct QueueWorker {
@@ -208,6 +212,7 @@ impl Desktop {
             monitor_tab: MonitorTab::Rates,
             news: desktop_news::Panel::default(),
             scenarios: desktop_scenarios::Panel::default(),
+            models: desktop_models::Panel::default(),
             network_map: desktop_network::Panel::default(),
             legacy_catalogue: Vec::new(),
             legacy_snapshot: None,
@@ -674,6 +679,23 @@ impl Desktop {
                 self.work(ctx, "Writing replayable JSON…", move || {
                     export::write_json(run.as_ref(), &path)?;
                     Ok(Update::Exported(path))
+                });
+            }
+        }
+    }
+
+    fn model_action(&mut self, ctx: &egui::Context, action: ModelsAction) {
+        match action {
+            ModelsAction::Fit => {
+                self.scenarios.show_price_fitting();
+                self.page = Page::Scenarios;
+            }
+            ModelsAction::OpenSaved(path) => {
+                self.models.saved_fit = None;
+                self.work(ctx, "Checking the saved price fit…", move || {
+                    Ok(Update::SavedModel(Box::new(scenarios::replay_price_fit(
+                        &path,
+                    )?)))
                 });
             }
         }
@@ -1306,6 +1328,7 @@ impl eframe::App for Desktop {
                     ..Default::default()
                 };
                 self.assistant.workspace_changed();
+                self.models.saved_fit = None;
                 self.reset_override();
             }
             Ok(Update::Monitoring(views)) => self.monitor.update(views),
@@ -1418,6 +1441,10 @@ impl eframe::App for Desktop {
                 self.assistant.models = models;
             }
             Ok(Update::AssistantResult(report)) => self.assistant.result = Some(report),
+            Ok(Update::SavedModel(report)) => {
+                self.models.saved_fit = Some(report);
+                self.status = Some((false, "Saved price fit verified.".to_owned()));
+            }
             Err(error) => self.status = Some((true, format!("{error:#}"))),
         }
     }
@@ -1445,6 +1472,7 @@ impl eframe::App for Desktop {
                         (Page::Clearing, "Clearing"),
                         (Page::Monitoring, "Monitoring"),
                         (Page::Scenarios, "Scenarios"),
+                        (Page::Models, "Models"),
                         (Page::Jobs, "Jobs"),
                         (Page::Workspace, "Workspace"),
                         (Page::Connections, "Connections"),
@@ -1507,6 +1535,7 @@ impl eframe::App for Desktop {
                                 self.scenario_action(&ui.ctx().clone(), action);
                             }
                         }
+                        Page::Models => self.models.sidebar(ui),
                         Page::Jobs => {
                             let queued = self
                                 .archived_jobs
@@ -1553,6 +1582,11 @@ impl eframe::App for Desktop {
                             }
                             Page::Clearing => self.workspace(ui),
                             Page::Scenarios => self.scenarios.workspace(ui),
+                            Page::Models => {
+                                if let Some(action) = self.models.workspace(ui) {
+                                    self.model_action(&ui.ctx().clone(), action);
+                                }
+                            }
                             Page::Workspace => self.storage_workspace(ui),
                             Page::Connections => {
                                 if let Some(action) = self.assistant.workspace(ui, &self.db) {

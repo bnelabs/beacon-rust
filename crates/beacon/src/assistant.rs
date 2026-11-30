@@ -21,14 +21,24 @@ const KEYCHAIN_SERVICE: &str = "com.bnelabs.beacon-rust.assistant";
 pub(crate) enum Provider {
     Openai,
     Gemini,
+    HuggingFace,
     Compatible,
 }
 
 impl Provider {
+    #[cfg(target_os = "macos")]
+    pub(crate) const ALL: [Self; 4] = [
+        Self::Openai,
+        Self::Gemini,
+        Self::HuggingFace,
+        Self::Compatible,
+    ];
+
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Openai => "OpenAI",
             Self::Gemini => "Google Gemini",
+            Self::HuggingFace => "Hugging Face",
             Self::Compatible => "OpenAI-compatible server",
         }
     }
@@ -86,6 +96,14 @@ struct ModelList {
 #[derive(Deserialize)]
 struct Model {
     id: String,
+    #[serde(default)]
+    providers: Vec<HostedRoute>,
+}
+
+#[derive(Deserialize)]
+struct HostedRoute {
+    status: String,
+    supports_tools: Option<bool>,
 }
 
 impl Connection {
@@ -93,6 +111,7 @@ impl Connection {
         let base = match provider {
             Provider::Openai => "https://api.openai.com/v1/",
             Provider::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai/",
+            Provider::HuggingFace => "https://router.huggingface.co/v1/",
             Provider::Compatible => custom_url
                 .context("Enter the server's API address.")?
                 .trim(),
@@ -129,7 +148,13 @@ impl Connection {
     }
 
     pub(crate) fn models(&self, key: Option<&str>) -> Result<Vec<String>> {
-        self.validate_key(key)?;
+        let key = if self.provider == Provider::HuggingFace {
+            // Hugging Face offers this catalogue publicly. Browsing does not need a token.
+            None
+        } else {
+            self.validate_key(key)?;
+            key
+        };
         let endpoint = self.base.join("models")?;
         let agent = agent();
         let mut request = agent
@@ -139,13 +164,7 @@ impl Connection {
             request = request.header("Authorization", format!("Bearer {key}"));
         }
         let response: ModelList = read_response(request.call())?;
-        let ids: BTreeSet<_> = response
-            .data
-            .into_iter()
-            .map(|model| model.id)
-            .filter(|id| valid_model(id))
-            .collect();
-        Ok(ids.into_iter().take(1_000).collect())
+        Ok(model_ids(response, self.provider == Provider::HuggingFace))
     }
 
     pub(crate) fn run(
@@ -176,10 +195,15 @@ impl Connection {
         ];
         let mut receipts = Vec::new();
         let mut seen = BTreeSet::new();
+        let token_field = if self.provider == Provider::HuggingFace {
+            "max_tokens"
+        } else {
+            "max_completion_tokens"
+        };
         for _ in 0..MAX_ROUNDS {
             let body = serde_json::to_vec(&json!({
                 "model":model,"messages":messages,"tools":definitions,"tool_choice":"auto",
-                "max_completion_tokens":MAX_TOKENS,"stream":false
+                (token_field):MAX_TOKENS,"stream":false
             }))?;
             let mut request = agent
                 .post(endpoint.as_str())
@@ -278,6 +302,23 @@ impl Connection {
     }
 }
 
+fn model_ids(response: ModelList, require_tools: bool) -> Vec<String> {
+    let ids: BTreeSet<_> = response
+        .data
+        .into_iter()
+        .filter(|model| {
+            valid_model(&model.id)
+                && (!require_tools
+                    || model
+                        .providers
+                        .iter()
+                        .any(|route| route.status == "live" && route.supports_tools == Some(true)))
+        })
+        .map(|model| model.id)
+        .collect();
+    ids.into_iter().take(1_000).collect()
+}
+
 fn valid_model(id: &str) -> bool {
     (1..=256).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_graphic())
 }
@@ -320,4 +361,34 @@ fn read_response<T: serde::de::DeserializeOwned>(
         .read_to_vec()
         .context("Read the provider's bounded response.")?;
     serde_json::from_slice(&body).context("The provider did not return the expected format.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hugging_face_catalogue_lists_live_tool_models_and_requires_a_token_to_run() {
+        let body = r#"{"data":[
+            {"id":"example/tools","providers":[{"status":"live","supports_tools":true}]},
+            {"id":"example/down","providers":[{"status":"error","supports_tools":true}]},
+            {"id":"example/text","providers":[{"status":"live","supports_tools":false}]},
+            {"id":"example/unknown","providers":[{"status":"live","supports_tools":null}]}
+        ]}"#;
+        let models = model_ids(serde_json::from_str(body).unwrap(), true);
+        assert_eq!(models, ["example/tools"]);
+        let connection = Connection::new(Provider::HuggingFace, None).unwrap();
+        assert_eq!(
+            connection.base.as_str(),
+            "https://router.huggingface.co/v1/"
+        );
+        assert!(Connection::new(Provider::HuggingFace, Some("http://localhost/v1")).is_err());
+        assert!(
+            connection
+                .run(None, "example/tools", "Run clearing.", &Tools::default())
+                .unwrap_err()
+                .to_string()
+                .contains("API key")
+        );
+    }
 }

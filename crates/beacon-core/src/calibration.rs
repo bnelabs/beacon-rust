@@ -9,7 +9,7 @@ use crate::model::{validate_id, validate_text};
 use crate::{DataKind, Result, Unit, digest, invalid};
 
 const VERSION: u32 = 1;
-const METHOD: &str = "bounded-huber-linear-price-impact-v1";
+pub const METHOD: &str = "bounded-huber-linear-price-impact-v1";
 const MAX_RECORDS: usize = 4_000;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -9,6 +9,7 @@ from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import select
+import shlex
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -427,6 +428,32 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         (incomplete / "observations.csv").write_bytes((starter / "observations.csv").read_bytes())
         command("import", incomplete / "manifest.json", error="Put exposures.csv next to manifest.json")
         assert command("list") == []
+
+        model_cards = command("models")
+        assert {card["id"] for card in model_cards} >= {
+            "price-impact", "temporal-attention", "lstm-forecast", "multi-source-forecast"
+        }
+        price_fit = command("models", "price-impact")
+        assert price_fit["availability"] == "fit_locally" and price_fit["compute"].startswith("CPU")
+        command("models", "missing-model", error="Unknown model ID")
+
+        selected_history = root / "example's sale history.json"
+        model_args = ["--db", str(db), "mcp", "--sale-history", str(selected_history)]
+        for client, prefix in {
+            "codex": ["codex", "mcp", "add", "beacon", "--"],
+            "claude-code": ["claude", "mcp", "add", "--transport", "stdio", "--scope", "local", "beacon", "--"],
+        }.items():
+            setup = command("assistant", "setup", client, "--sale-history", selected_history)
+            assert setup["format"] == "shell"
+            assert shlex.split(setup["text"]) == prefix + [str(binary)] + model_args
+        agy = command("assistant", "setup", "antigravity", "--sale-history", selected_history)
+        assert json.loads(agy["text"])["mcpServers"]["beacon"] == {
+            "command": str(binary), "args": model_args
+        }
+        opencode = command("assistant", "setup", "opencode", "--sale-history", selected_history)
+        assert json.loads(opencode["text"])["mcp"]["servers"]["beacon"] == {
+            "type": "local", "command": [str(binary)] + model_args
+        }
 
         imported = command("import", starter / "manifest.json")
         assert imported["inserted_observations"] == 3

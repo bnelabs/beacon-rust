@@ -1,8 +1,10 @@
 mod assistant;
 mod backup;
 mod export;
+mod harness;
 mod jobs;
 mod legacy;
+mod model_inventory;
 mod model_tools;
 mod monitoring;
 mod news;
@@ -20,6 +22,8 @@ mod desktop_assistant;
 mod desktop_estimation;
 #[cfg(target_os = "macos")]
 mod desktop_jobs;
+#[cfg(target_os = "macos")]
+mod desktop_models;
 #[cfg(target_os = "macos")]
 mod desktop_monitor;
 #[cfg(target_os = "macos")]
@@ -136,6 +140,11 @@ enum Command {
     Assistant {
         #[command(subcommand)]
         command: AssistantCommand,
+    },
+    /// Read model cards, available training paths and evaluation notes.
+    Models {
+        #[arg(value_name = "MODEL_ID")]
+        id: Option<String>,
     },
     /// Save a printable summary, workbook, and replay files from a clearing result.
     Report {
@@ -274,6 +283,15 @@ struct ConnectionArgs {
 
 #[derive(Subcommand)]
 enum AssistantCommand {
+    /// Print setup for a local command-line assistant and the selected data scope.
+    Setup {
+        #[arg(value_enum)]
+        client: harness::Harness,
+        #[arg(long, value_name = "FILE")]
+        sale_history: Option<PathBuf>,
+        #[arg(long, value_name = "FILE")]
+        fire_sale_scenario: Option<PathBuf>,
+    },
     /// List available models without running one.
     Models {
         #[command(flatten)]
@@ -498,6 +516,13 @@ fn main() -> Result<()> {
             fire_sale_scenario,
         }),
         Some(Command::Assistant { command }) => assistant_command(args.db, command),
+        Some(Command::Models { id }) => match id {
+            Some(id) => print_json(
+                model_inventory::card(&id)
+                    .ok_or_else(|| anyhow::anyhow!("Unknown model ID {id}."))?,
+            ),
+            None => print_json(&model_inventory::CARDS),
+        },
         Some(Command::Demo {
             cutoff,
             endowment,
@@ -612,6 +637,7 @@ fn main() -> Result<()> {
                     | Command::Scenario { .. }
                     | Command::Mcp { .. }
                     | Command::Assistant { .. }
+                    | Command::Models { .. }
                     | Command::Report { .. }
                     | Command::StarterFiles { .. }
                     | Command::Backup { .. },
@@ -661,9 +687,21 @@ fn job(db: &Path, command: JobCommand) -> Result<()> {
 }
 
 fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> Result<()> {
-    let key = std::env::var("BEACON_ASSISTANT_API_KEY").ok();
     match command {
+        AssistantCommand::Setup {
+            client,
+            sale_history,
+            fire_sale_scenario,
+        } => print_json(&client.setup(
+            &std::env::current_exe()?,
+            &model_tools::Tools {
+                workspace,
+                sale_history,
+                fire_sale_scenario,
+            },
+        )?),
         AssistantCommand::Models { connection } => {
+            let key = assistant_key(connection.provider);
             let connection =
                 assistant::Connection::new(connection.provider, connection.base_url.as_deref())?;
             let models = connection.models(key.as_deref())?;
@@ -676,6 +714,7 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
             sale_history,
             fire_sale_scenario,
         } => {
+            let key = assistant_key(connection.provider);
             let connection =
                 assistant::Connection::new(connection.provider, connection.base_url.as_deref())?;
             let tools = model_tools::Tools {
@@ -686,6 +725,14 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
             print_json(&connection.run(key.as_deref(), &model, &task, &tools)?)
         }
     }
+}
+
+fn assistant_key(provider: assistant::Provider) -> Option<String> {
+    std::env::var("BEACON_ASSISTANT_API_KEY").ok().or_else(|| {
+        (provider == assistant::Provider::HuggingFace)
+            .then(|| std::env::var("HF_TOKEN").ok())
+            .flatten()
+    })
 }
 
 fn run(

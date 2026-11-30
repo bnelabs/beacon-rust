@@ -1,0 +1,95 @@
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Availability {
+    FitLocally,
+    OriginalReference,
+}
+
+impl Availability {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::FitLocally => "Fit in BEACON",
+            Self::OriginalReference => "Original model under review",
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Card {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub availability: Availability,
+    pub version: &'static str,
+    pub purpose: &'static str,
+    pub method: &'static str,
+    pub training_data: &'static str,
+    pub evaluation: &'static str,
+    pub limitations: &'static str,
+    pub compute: &'static str,
+    pub reference: &'static str,
+}
+
+const ORIGINAL_ENCODERS: &str = "https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/engine/models.py";
+const ORIGINAL_BASELINE: &str = "BEACON 6.2.4";
+
+pub(crate) const CARDS: &[Card] = &[
+    Card {
+        id: "price-impact",
+        name: "Price change from selling",
+        availability: Availability::FitLocally,
+        version: beacon_core::calibration::METHOD,
+        purpose: "Estimate how far the price of one asset falls as more units are sold. Use an accepted fit in a forced-sale scenario.",
+        method: "Fits one slope, gives unusual observations less weight (Huber loss), and compares the fit with a standard fit and a no-change baseline.",
+        training_data: "Sales of one asset in one currency, with units sold, a reference price, a trading price, an event time and a receipt time. You choose the dates that end fitting and evaluation.",
+        evaluation: "In the fictional sample, average error on later sales was USD 0.3929. The standard fit gave USD 2.9333 and the no-change baseline gave USD 2.7500. Each saved fit records its own scores and data checksum.",
+        limitations: "The effect is assumed to rise in proportion to units sold. Use comparable trades and review the largest sale in the fitted data. The sample result measures performance on fictional prices.",
+        compute: "CPU, double precision. Fits run locally and work offline.",
+        reference: "https://github.com/bnelabs/beacon-rust/blob/main/docs/scenarios.md",
+    },
+    Card {
+        id: "temporal-attention",
+        name: "Time-series forecast with attention",
+        availability: Availability::OriginalReference,
+        version: ORIGINAL_BASELINE,
+        purpose: "Forecast a financial series from recent observations by learning which earlier values matter most.",
+        method: "The source defines a temporal-attention encoder (Transformer). Original runs depend on their saved settings, input features and weights.",
+        training_data: "Ordered time-series windows. A reproducible Rust run needs the exact series, revisions, preprocessing and date splits.",
+        evaluation: "The original forecast evidence is available for review. Each restored model needs a comparison with last value and a simple model on later dates.",
+        limitations: "A time-series dependency describes how observations move together. Measures of who owes whom come from the exposure data.",
+        compute: "Original PyTorch model. A Rust training and prediction path with recorded hardware use remains under review.",
+        reference: ORIGINAL_ENCODERS,
+    },
+    Card {
+        id: "lstm-forecast",
+        name: "Time-series forecast with memory (LSTM)",
+        availability: Availability::OriginalReference,
+        version: ORIGINAL_BASELINE,
+        purpose: "Forecast financial series with a model that updates its internal state as it reads each observation.",
+        method: "The source defines a recurrent forecast model (LSTM) with a learned memory across ordered inputs.",
+        training_data: "Ordered windows of observed numeric data with known availability dates. Match the original scaling and series definitions when checking migration.",
+        evaluation: "Replaying the original outputs and comparing Rust forecasts with simple baselines are separate checks. New results need later, untrained dates.",
+        limitations: "The forecast depends on the choice of lookback, inputs and data stability. A new run needs per-series accuracy and uncertainty checks.",
+        compute: "Original PyTorch model. Metal training and Core ML prediction are candidates after a CPU comparison.",
+        reference: ORIGINAL_ENCODERS,
+    },
+    Card {
+        id: "multi-source-forecast",
+        name: "Forecast across sources and time scales",
+        availability: Availability::OriginalReference,
+        version: ORIGINAL_BASELINE,
+        purpose: "Use several series with different release schedules to forecast financial conditions.",
+        method: "The original trainer assembles per-source windows for a temporal model. Match the model actually fitted to each job's recorded architecture.",
+        training_data: "Source-labelled observations, exact availability times and the training and evaluation split. Feature scaling must come from training data.",
+        evaluation: "Use the archived results to check migration. A Rust model needs an untouched later period and error reported by series and forecast horizon.",
+        limitations: "A broad early-warning claim requires consistent performance across several series. Some older job labels recorded a model name different from the model actually fitted.",
+        compute: "Original PyTorch workflow. Batches of dense training are a GPU candidate once the inputs and comparisons are ready.",
+        reference: "https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/engine/multi_scale_trainer.py",
+    },
+];
+
+pub(crate) fn card(id: &str) -> Option<&'static Card> {
+    CARDS.iter().find(|card| card.id == id)
+}
