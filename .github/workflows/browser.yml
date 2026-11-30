@@ -49,8 +49,8 @@ jobs:
           cargo test --release --locked -p beacon-core
           cargo build --release --locked -p beacon-wasm --target wasm32-unknown-unknown
           mkdir -p dist/site/assets dist/site/pkg
-          cp web/*.html web/*.css web/*.js dist/site/
-          cp assets/beacon-mark.png dist/site/assets/
+          cp web/*.html web/*.css web/*.js web/*.webmanifest dist/site/
+          cp assets/beacon-mark.png assets/beacon-icon-*.png dist/site/assets/
           cp assets/natural-earth-land-lines.json dist/site/assets/
           checked_revision="$(git rev-parse HEAD)"
           sed -i "s/__ASSET_VERSION__/$checked_revision/g" dist/site/service-worker.js

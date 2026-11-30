@@ -9,6 +9,7 @@ import { scenarioResult } from "./scenario-results.js";
 import { releaseHistory } from "./releases.js";
 import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
+import { calculate, calculationInputs, toolJson } from "./calculation-tools.js";
 
 const get = (id) => document.getElementById(id);
 const { run } = connectEngine();
@@ -549,6 +550,16 @@ async function registerPublicTools(context) {
     inputSchema: { type: "object", properties: { id: { type: "string" } }, additionalProperties: false },
     annotations: { readOnlyHint: true, untrustedContentHint: false },
     execute: async ({ id } = {}) => reply(await run({ action: "models", id })),
+  }, {
+    name: "beacon_calculate_scenario",
+    description: "Run a BEACON scenario or fit price impact using the supplied JSON input. Returns calculation checksums and a result summary.",
+    inputSchema: calculationInputs,
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: async ({ method, input_json, settings_json, saved_fit_json }) => reply(await calculate(run, method, {
+      input: toolJson(input_json, "input"),
+      settings: settings_json == null ? null : toolJson(settings_json, "settings"),
+      saved_fit: saved_fit_json == null ? null : toolJson(saved_fit_json, "saved fit"),
+    })),
   }];
   for (const tool of tools) {
     await context.registerTool(tool);

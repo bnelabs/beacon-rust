@@ -6,7 +6,10 @@
   <meta name="description" content="BEACON Rust checks financial data and models how payment shortfalls spread.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>BEACON Rust</title>
+  <meta name="theme-color" content="#f7f7f2">
   <link rel="icon" href="./assets/beacon-mark.png">
+  <link rel="apple-touch-icon" href="./assets/beacon-icon-192.png">
+  <link rel="manifest" href="./app.webmanifest">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
 </head>
@@ -439,6 +442,16 @@
               <label>Task <textarea id="assistant-task" rows="4" maxlength="8000" required></textarea></label>
               <button type="button" id="assistant-example">Use the March 2023 comparison</button>
               <label class="inline-choice"><input type="checkbox" id="assistant-scope"> Allow results from this workspace for this task</label>
+              <details>
+                <summary>Attach calculation inputs</summary>
+                <p>The file stays in BEACON. The provider can request a calculation and receive its summary.</p>
+                <label>Calculation
+                  <select id="assistant-calculation-kind">
+                    <option value="price_fit">Fit price impact</option><option value="priority">Payment priority</option><option value="forced_sales">Forced sales</option><option value="funding">Funding stress</option><option value="regulatory">Regulatory ratios</option><option value="estimated_links">Estimated links</option>
+                  </select>
+                </label>
+                <label>Input file (JSON) <input type="file" id="assistant-calculation-file" accept=".json"></label>
+              </details>
               <p id="assistant-destination" class="quiet"></p>
               <button class="primary">Run task</button>
             </form>

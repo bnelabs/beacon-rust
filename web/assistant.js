@@ -1,3 +1,4 @@
+import { calculate, scenarioMethods, toolJson } from "./calculation-tools.js";
 import { readWorkspace } from "./workspace.js";
 
 const bases = {
@@ -5,7 +6,7 @@ const bases = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai/",
   hf: "https://router.huggingface.co/v1/",
 };
-const scenarios = ["priority", "forced_sales", "funding", "regulatory", "estimated_links"];
+const scenarios = scenarioMethods.filter((method) => method !== "price_fit");
 const modelId = /^[A-Za-z0-9_.:/-]{1,256}$/;
 const routeId = /^[a-z0-9-]{1,64}$/;
 
@@ -24,10 +25,12 @@ const publicTools = [
     { kind: { type: "string", enum: scenarios } }, ["kind"]),
 ];
 const workspaceFields = { dataset: { type: "string" }, known_by: { type: "string" } };
+const fileTool = contract("run_attached_calculation", "Calculate the selected method with the attached input file. The tool returns a summary and its checksum.");
+const stressInput = { ...workspaceFields, institution: { type: "string" }, starting_cash: { type: "number" } };
 const workspaceTools = [
   contract("list_workspace_datasets", "List dataset IDs and titles in the workspace allowed for this task."),
   contract("inspect_workspace_cutoff", "Check the receipt cutoff for an allowed dataset.", workspaceFields, ["dataset", "known_by"]),
-  contract("run_workspace_clearing", "Calculate clearing using an allowed dataset at an exact UTC date or timestamp.", workspaceFields, ["dataset", "known_by"]),
+  contract("run_workspace_clearing", "Calculate clearing from an allowed dataset at an exact UTC date or timestamp. To override cash, provide both an institution ID and starting_cash.", stressInput, ["dataset", "known_by"]),
 ];
 
 function summary(report) {
@@ -121,24 +124,23 @@ export function assistantConnections({ run, currentWorkspace, perform, showStudy
     return models.length + (models.length === 1 ? " model" : " models") + " available. Start typing in Model name to choose one.";
   }, get("load")));
 
-  async function invoke(name, args, workspaceId) {
+  async function attachment() {
+    const file = get("calculation-file").files[0];
+    if (!file) return null;
+    const method = get("calculation-kind").value;
+    if (file.size > 16 * 1024 * 1024) throw new Error("Choose an input file no larger than 16 MiB.");
+    return { method, input: toolJson(await file.text(), "calculation file", 16 * 1024 * 1024) };
+  }
+
+  async function invoke(name, args, workspaceId, attached) {
     if (name === "run_march_2023_study") {
       if (typeof args.funding_freeze !== "boolean") throw new Error("Choose a true or false funding freeze.");
       return summary(await showStudy(args.funding_freeze));
     }
     if (name === "read_model_cards") return run({ action: "models" });
-    if (name === "fit_sample_price_impact") {
-      const fit = await run({ action: "scenario", kind: "price_fit" });
-      return { method: fit.method, checksum: fit.input_sha256, fit_through: fit.input.fit_through,
-        evaluate_through: fit.input.evaluate_through, unit: fit.input.currency, robust: fit.robust_fit,
-        ordinary: fit.least_squares, no_impact: fit.no_impact };
-    }
-    if (name === "run_sample_scenario") {
-      if (!scenarios.includes(args.kind)) throw new Error("Choose a listed scenario type.");
-      const result = await run({ action: "scenario", kind: args.kind });
-      const { inputs, settings, ...summary } = result;
-      return summary;
-    }
+    if (name === "fit_sample_price_impact") return calculate(run, "price_fit");
+    if (name === "run_sample_scenario") return calculate(run, args.kind);
+    if (name === "run_attached_calculation" && attached) return calculate(run, attached.method, attached);
     if (!workspaceId) throw new Error("Workspace data is outside the scope of this task.");
     const { state } = await readWorkspace(workspaceId);
     if (name === "list_workspace_datasets") {
@@ -154,8 +156,15 @@ export function assistantConnections({ run, currentWorkspace, perform, showStudy
           missing: inputs.observations.filter((row) => row.data.value === null).length,
           network_available: Boolean(inputs.network), unit: inputs.manifest.network.unit };
       }
-      case "run_workspace_clearing":
-        return summary(await run({ action: "clear", dataset, cutoff: args.known_by }));
+      case "run_workspace_clearing": {
+        const hasOverride = args.institution !== undefined || args.starting_cash !== undefined;
+        if (hasOverride && (typeof args.institution !== "string" || !Number.isFinite(args.starting_cash))) {
+          throw new Error("A cash override needs both an institution ID and a finite amount.");
+        }
+        return summary(await run({ action: "clear", dataset, cutoff: args.known_by,
+          starting_cash: hasOverride ? { institution: args.institution, amount: args.starting_cash } : null,
+        }));
+      }
       default:
         throw new Error("Choose an available BEACON tool.");
     }
@@ -175,11 +184,13 @@ export function assistantConnections({ run, currentWorkspace, perform, showStudy
       if (!task || new TextEncoder().encode(task).length > 8000) throw new Error("Enter a task of at most 8,000 bytes.");
       const workspaceId = scope.checked ? currentWorkspace() : undefined;
       scope.checked = false;
-      const tools = workspaceId ? publicTools.concat(workspaceTools) : publicTools;
+      const attached = await attachment();
+      get("calculation-file").value = "";
+      const tools = publicTools.concat(workspaceId ? workspaceTools : [], attached ? [fileTool] : []);
       const allowed = new Set(tools.map((item) => item.function.name));
       const progress = await complete(endpoint, token, selected, routed, task, tools, async (name, parameters) => {
         if (!allowed.has(name)) throw new Error("That tool is outside the scope of this task.");
-        return invoke(name, parameters, workspaceId);
+        return invoke(name, parameters, workspaceId, attached);
       }, (count) => { get("status").textContent = "Completed " + count + " tool calls."; });
       if (!workspaceId || workspaceId === currentWorkspace()) render(progress);
     }, event.submitter);
@@ -209,7 +220,7 @@ export function assistantConnections({ run, currentWorkspace, perform, showStudy
     }
   }
 
-  return { clear() { scope.checked = false; output.hidden = true; } };
+  return { clear() { scope.checked = false; get("calculation-file").value = ""; output.hidden = true; } };
 }
 
 async function complete(endpoint, token, provider, model, task, tools, invoke, progress) {

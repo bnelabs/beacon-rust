@@ -6,7 +6,7 @@ import test, { after } from "node:test";
 import { chromium, devices, webkit } from "playwright";
 
 const root = resolve("dist/site");
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".png": "image/png" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const server = createServer(async (request, response) => {
   const pathname = new URL(request.url, "http://127.0.0.1").pathname;
   if (!pathname.startsWith("/beacon-rust/")) return response.writeHead(404).end();
@@ -63,8 +63,15 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
       const reply = await tools.beacon_run_march_2023_study.execute({ scenario: "france_funding_freeze" });
       return [Object.keys(tools).sort(), JSON.parse(reply.content[0].text)];
     });
-    assert.deepEqual(names, ["beacon_read_model_cards", "beacon_run_march_2023_study"]);
+    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_read_model_cards", "beacon_run_march_2023_study"]);
     assert.equal(assisted.result.institutions.filter((row) => row.defaulted).length, 8);
+    const history = await readFile("fixtures/fire-sale/calibration.json", "utf8");
+    const fitted = await page.evaluate(async (input_json) => {
+      const reply = await window.testPublicTools.beacon_calculate_scenario.execute({ method: "price_fit", input_json });
+      return JSON.parse(reply.content[0].text);
+    }, history);
+    assert.equal(fitted.later_events, 2);
+    assert.equal(fitted.verification.usable, true);
     const [result] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save JSON" }).click()]);
     assert.equal(result.suggestedFilename(), "bis-march-2023-result.json");
     for (const [label, extension] of [["Save PDF", ".pdf"], ["Save workbook", ".xlsx"]]) {
@@ -208,6 +215,7 @@ test("Hugging Face catalogue and scoped assistant tools call the WebAssembly eng
         case 3: json = response(toolCall("approved", "run_workspace_clearing", {
           dataset: "bis-march-2023", known_by: new Date().toISOString(),
         })); break;
+        case 5: json = response(toolCall("attached", "run_attached_calculation", {})); break;
         default: json = { choices: [{ message: { content: "I ran the requested calculation." } }] };
       }
       await route.fulfill({ headers: cors, json });
@@ -246,6 +254,19 @@ test("Hugging Face catalogue and scoped assistant tools call the WebAssembly eng
     const cleared = JSON.parse(calls[3].body.messages.find((message) => message.role === "tool").content);
     assert.equal(cleared.dataset, "bis-march-2023");
     assert.equal(cleared.unpaid, 0);
+    await page.getByText("Attach calculation inputs", { exact: true }).click();
+    await page.locator("#assistant-calculation-file").setInputFiles("fixtures/fire-sale/calibration.json");
+    await page.getByLabel("Task", { exact: true }).fill("Fit the local sale history.");
+    await page.getByRole("button", { name: "Run task" }).click();
+    await page.getByText("run attached calculation", { exact: true }).waitFor();
+    assert.equal(calls.length, 6);
+    assert.ok(calls[4].body.tools.some(({ function: tool }) => tool.name === "run_attached_calculation"));
+    assert.ok(!calls[4].body.tools.some(({ function: tool }) => tool.name === "list_workspace_datasets"));
+    const attached = JSON.parse(calls[5].body.messages.find((message) => message.role === "tool").content);
+    assert.equal(attached.later_events, 2);
+    assert.equal(attached.verification.usable, true);
+    assert.equal(attached.sales, undefined);
+    assert.equal(attached.input, undefined);
   } finally {
     await browser.close();
   }

@@ -139,6 +139,7 @@ canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(-
   aside { border-inline-start: 0; border-block-start: 1px solid var(--rule); padding: 1rem 0 0; }
 }
 @media (max-width: 620px) {
+  input, select, textarea { font-size: 16px; }
   .shell { display: block; }
   nav { display: flex; flex-wrap: wrap; padding: .45rem .65rem; border-right: 0; border-bottom: 1px solid var(--rule); gap: .17rem; }
   nav a { padding: .4rem .46rem; font-size: .85rem; border-left: 0; border-bottom: 2px solid transparent; }
