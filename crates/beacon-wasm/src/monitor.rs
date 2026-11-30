@@ -2,6 +2,7 @@ use anyhow::{Context, Result, ensure};
 use beacon_core::{
     monitoring::{
         Feed, Health, MonitorHistory, ProviderBatch, Refresh, RefreshTicket, Threshold, Window,
+        public_request,
     },
     parse_cutoff,
 };
@@ -198,6 +199,8 @@ fn direct(feed: Feed) -> bool {
             | Feed::NyFedEffr
             | Feed::NyFedObfr
             | Feed::BlsCpi
+            | Feed::FdicChaseDeposits
+            | Feed::WorldBankUsBankCredit
     )
 }
 
@@ -249,6 +252,9 @@ fn provider_request(feed: Feed, window: Window) -> Option<Value> {
             "accept": "application/json",
             "snapshot": true,
         }),
+        Feed::FdicChaseDeposits | Feed::WorldBankUsBankCredit => {
+            json!(public_request(feed, window)?)
+        }
         Feed::FredRrp => return None,
     })
 }

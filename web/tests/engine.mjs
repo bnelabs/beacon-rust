@@ -66,7 +66,14 @@ test("the calculation reports and model inventory use the shared Rust routines",
 test("monitoring certifies exact provider bytes and stores a scheduled alert", () => {
   const call = (operation, args = {}) => run({ action: "monitor", operation, ...args });
   const id = "nyfed-sofr";
-  assert.equal(call("list").filter((feed) => feed.direct).length, 8);
+  assert.equal(call("list").filter((feed) => feed.direct).length, 10);
+  const fdic = call("prepare", { id: "fdic-chase-deposits", scheduled: false });
+  assert.equal(fdic.request.url, "https://api.fdic.gov/banks/financials");
+  assert.equal(fdic.request.parameters.fields, "CERT,REPDTE,DEPDOM");
+  assert.match(fdic.request.parameters.filters, /^CERT:628 AND REPDTE:\[\d{8} TO \d{8}\]$/);
+  const credit = call("prepare", { id: "world-bank-us-bank-credit", scheduled: false });
+  assert.ok(credit.request.url.endsWith("/USA/indicator/FD.AST.PRVT.GD.ZS"));
+  assert.equal(credit.request.parameters.source, "2");
   const cpi = call("prepare", { id: "bls-cpi", scheduled: false });
   assert.ok(cpi.request.url.endsWith("CUUR0000SA0"));
   assert.equal(Number(cpi.window.through.slice(0, 4)) - Number(cpi.window.from.slice(0, 4)), 2);
