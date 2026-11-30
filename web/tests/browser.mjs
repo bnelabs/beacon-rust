@@ -214,14 +214,14 @@ test("Hugging Face catalogue and scoped assistant tools call the WebAssembly eng
     });
     const page = await context.newPage();
     await page.goto(url + "#connections");
-    await page.getByLabel("Provider", { exact: true }).selectOption("hf");
+    await page.locator("#assistant-provider").selectOption("hf");
     await page.getByLabel("API key or token").fill(key);
     await page.getByRole("button", { name: "List models" }).click();
     await page.getByText("1 model available.", { exact: false }).waitFor();
     assert.equal(folders.length, 1);
     assert.equal(folders[0].authorization, undefined);
     await page.getByLabel("Model name").fill("fixture/available");
-    await page.getByLabel("Serving provider").selectOption("test-provider");
+    await page.locator("#assistant-route").selectOption("test-provider");
     await page.getByRole("button", { name: "Use the March 2023 comparison" }).click();
     await page.getByRole("button", { name: "Run task" }).click();
     await page.getByRole("heading", { name: "Assistant result" }).waitFor();
