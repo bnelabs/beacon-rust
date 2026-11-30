@@ -4,6 +4,8 @@
 
 An Apple Silicon app for checking financial data, seeing what was known on a chosen date, and testing how losses move between institutions. Core calculations run on your Mac. Reports carry the inputs and settings needed to reproduce the result.
 
+[Download for Apple Silicon](https://github.com/bnelabs/beacon-rust/releases/latest/download/BEACON-macos-arm64.zip) · [Open the browser preview](https://bnelabs.github.io/beacon-rust/)
+
 > **Work in progress.** Expect some bugs and incomplete workflows while BEACON 6.2.4 is migrated. The current 0.3.0 bundle is a development build. [Changelog](CHANGELOG.md) · [Migration progress](docs/milestone-reviews.md)
 
 ![BEACON clearing the fictional three-bank dataset on Apple Silicon, with USD 14 unpaid and zero remaining calculation error](assets/screenshots/clearing.jpg)
@@ -27,8 +29,8 @@ An Apple Silicon app for checking financial data, seeing what was known on a cho
 
 ## Get started
 
-1. Download the `BEACON-macos-arm64` artifact from a successful Apple Silicon run and extract the outer archive. In its folder, run `shasum -a 256 -c SHA256SUMS.txt`. Then extract `BEACON-macos-arm64.zip`. [Apple Silicon builds](https://github.com/bnelabs/beacon-rust/actions/workflows/macos.yml)
-2. Open `BEACON.app` on Apple Silicon with macOS 15 or later. The development bundle uses an ad hoc signature. Developer ID signing and notarization are pending.
+1. Download the app for a Mac with an Apple chip (M series) and macOS 15 or later. [Download the app](https://github.com/bnelabs/beacon-rust/releases/latest/download/BEACON-macos-arm64.zip) · [All release assets](https://github.com/bnelabs/beacon-rust/releases/latest)
+2. Unzip the download and open **BEACON.app**. To verify the zip, save `SHA256SUMS.txt` in the same folder and run `shasum -a 256 -c SHA256SUMS.txt`. Apple notarization is pending. macOS may ask you to review the app in Privacy & Security. [Apple's guidance](https://support.apple.com/en-us/102445)
 3. In **Guide**, select **Open three-bank example** and **Run clearing**. The fictional banks leave USD 14 unpaid. Select **After revision** and run again to see the amount fall to USD 4.
 4. Open **Verification details** to inspect the cutoff, records and checksum. Select **Save report** to export a PDF, spreadsheet, JSON and CSV. The JSON can replay the calculation offline. [First-run walkthrough](docs/reviews/first-run.md)
 
