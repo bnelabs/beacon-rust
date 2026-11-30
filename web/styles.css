@@ -147,6 +147,7 @@ pre { overflow: auto; max-height: 28rem; }
 #training-custom legend { padding: 0 .24rem; font-weight: 620; }
 #training-custom p { margin: 0 0 .66rem; }
 #training-source-proof, #training-proof { overflow-wrap: anywhere; }
+#training-errors :is(th, td) { white-space: normal; }
 .workspace-label { margin: .8rem 0; }
 .job-row { padding: .85rem 0; border-bottom: 1px solid var(--rule); }
 .job-row h3 { margin: 0; font-size: 1rem; }
@@ -157,6 +158,11 @@ canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(-
   .shell { grid-template-columns: 10.7rem minmax(0, 1fr); }
   .columns { grid-template-columns: minmax(0, 1fr); }
   aside { border-inline-start: 0; border-block-start: 1px solid var(--rule); padding: 1rem 0 0; }
+}
+
+@media (max-width: 580px) {
+  #training-errors table { table-layout: fixed; }
+  #training-errors :is(th, td):last-child { width: 42%; }
 }
 @media (max-width: 620px) {
   input, select, textarea { font-size: 16px; }

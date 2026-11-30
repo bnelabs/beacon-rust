@@ -130,6 +130,9 @@ test("a mobile browser can train from a user CSV", { timeout: 45_000 }, async ()
     await page.getByRole("button", { name: "Train and check", exact: true }).click();
     await page.locator("#training-summary").filter({ hasText: "User-owned monthly index" }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const [tableWidth, visibleWidth] = await page.locator("#training-errors .table-wrap")
+      .evaluate((wrap) => [wrap.scrollWidth, wrap.clientWidth]);
+    assert.ok(tableWidth <= visibleWidth, "The summary scores must fit inside the phone viewport.");
     await page.screenshot({ path: "dist/browser-review/training-mobile.png", fullPage: true });
   } finally {
     await browser.close();

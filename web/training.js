@@ -81,15 +81,15 @@ export function monthlyTraining({ run, perform, download, currentWorkspace }) {
   function showFit(report) {
     output = report;
     const unit = units[report.input.series.unit] ?? report.input.series.unit;
-    const errorUnit = report.input.series.unit === "percent" ? "percentage points" : unit;
+    const errorUnit = { percent: "percentage points", index_1982_84: "index points" }[report.input.series.unit] ?? unit;
     const errors = report.mean_absolute_errors;
     get("summary").textContent = title(report.input.series) + " · Trained on "
-      + report.training_pairs + " adjacent month pairs through " + month(report.train_through) + ". Checked "
+      + report.training_pairs + " pairs of consecutive months through " + month(report.train_through) + ". Checked "
       + report.checked.length + " of " + report.holdout_months + " later months through " + month(report.holdout_through) + ".";
     get("errors").replaceChildren(table("Average error on the same months", ["Method", "Average error (" + errorUnit + ")"], [
       ["Fitted model (AR(1))", number.format(errors.previous_value_fit)],
-      ["Use last month’s value", number.format(errors.last_value)],
-      ["Use the value from a year earlier", number.format(errors.year_earlier)],
+      ["Last month’s value", number.format(errors.last_value)],
+      ["Same month last year", number.format(errors.year_earlier)],
     ]));
     const { previous_mean, next_mean, slope } = report.fit;
     get("proof").replaceChildren(
@@ -164,7 +164,7 @@ export function monthlyTraining({ run, perform, download, currentWorkspace }) {
       savedFits = fits;
       showSaved();
       if (input === selected) showFit(report);
-      return "Fit saved. Open its results to compare the average errors.";
+      return "Fit saved in this workspace.";
     }, event.submitter);
   });
 
