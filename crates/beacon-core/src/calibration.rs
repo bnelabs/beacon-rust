@@ -260,7 +260,7 @@ fn fit_robust(data: &[(f64, f64, f64)], allowance: f64, ceiling: f64) -> Result<
     if gradient(ceiling)? < 0.0 {
         return Ok(ceiling);
     }
-    let (mut lower, mut upper) = (0.0, ceiling);
+    let (mut lower, mut upper) = (0.0_f64, ceiling);
     for _ in 0..128 {
         let middle = lower.midpoint(upper);
         if middle == lower || middle == upper {
