@@ -34,7 +34,7 @@ struct ImfMetadata {
     unit: String,
     dataset: String,
     #[serde(rename = "projection-year")]
-    projection_year: i32,
+    last_reference_year: i32,
 }
 
 #[derive(Deserialize)]
@@ -96,7 +96,7 @@ pub(super) fn parse_household_debt(window: Window, body: &[u8]) -> Result<Vec<Ra
         || meta.unit != "Percent of GDP"
         || !meta.source.starts_with("Global Debt Database (")
         || !meta.source.ends_with(')')
-        || !(1950..=2100).contains(&meta.projection_year)
+        || !(1950..=2100).contains(&meta.last_reference_year)
     {
         return Err(invalid(
             "The IMF returned a different debt indicator, unit or projection boundary.",
@@ -110,8 +110,8 @@ pub(super) fn parse_household_debt(window: Window, body: &[u8]) -> Result<Vec<Ra
             .filter(|year| key.len() == 4 && (1950..=2100).contains(year))
             .ok_or_else(|| invalid("The IMF returned an invalid household-debt year."))?;
         let period = NaiveDate::from_ymd_opt(year, 12, 31).expect("validated year");
-        // DataMapper sends the complete series. Keep the requested historical years.
-        if !(window.from..=window.through).contains(&period) || year >= meta.projection_year {
+        // The GDD chart includes the boundary year as its latest historical period.
+        if !(window.from..=window.through).contains(&period) || year > meta.last_reference_year {
             continue;
         }
         if value.is_some_and(|ratio| !ratio.is_finite() || ratio < 0.0) {
