@@ -287,7 +287,7 @@ impl Desktop {
 
     fn workspace(&mut self, ui: &mut egui::Ui) {
         let Some(inspection) = &self.inspected else {
-            ui.heading("Liquidity and clearing");
+            ui.heading("Choose a dataset");
             ui.label(if self.selected.is_some() {
                 "Inspect a vintage to see the records available at its cutoff."
             } else {
@@ -302,7 +302,7 @@ impl Desktop {
                 .strong(),
         );
         ui.heading(&input.manifest.title);
-        ui.label(RichText::new(format!("As of {} UTC", utc(input.as_of))).color(MUTED));
+        ui.label(RichText::new(format!("As of {}", utc(input.as_of))).color(MUTED));
         ui.add_space(12.0);
         ui.separator();
         ui.add_space(8.0);
@@ -310,25 +310,30 @@ impl Desktop {
         if input.observations.is_empty() {
             ui.label("No observations available at this cutoff.");
         } else {
-            egui::ScrollArea::horizontal()
+            egui::ScrollArea::both()
                 .id_salt("obs-scroll")
-                .show(ui, |ui| {
+                .max_height(235.0)
+                .show_rows(ui, 19.0, input.observations.len() + 1, |ui, range| {
                     egui::Grid::new("observations")
                         .striped(true)
-                        .spacing([17.0, 8.0])
+                        .spacing([17.0, ui.spacing().item_spacing.y])
                         .show(ui, |ui| {
-                            table_head(
-                                ui,
-                                &[
-                                    "Provider / series",
-                                    "Period",
-                                    "Rev.",
-                                    "Value",
-                                    "Published (UTC)",
-                                    "First seen (UTC)",
-                                ],
-                            );
-                            for obs in &input.observations {
+                            for index in range {
+                                if index == 0 {
+                                    table_head(
+                                        ui,
+                                        &[
+                                            "Provider / series",
+                                            "Period",
+                                            "Rev.",
+                                            "Value",
+                                            "Published (UTC)",
+                                            "First seen (UTC)",
+                                        ],
+                                    );
+                                    continue;
+                                }
+                                let obs = &input.observations[index - 1];
                                 let row = &obs.data;
                                 ui.label(format!("{} / {}", row.provider, row.series_key));
                                 ui.monospace(row.period.to_string());
@@ -349,7 +354,7 @@ impl Desktop {
         egui::CollapsingHeader::new("Certification details").show(ui, |ui| {
             ui.label(format!("Policy {}", inspection.certificate.policy_version));
             if let Some(time) = inspection.certificate.certified_at {
-                ui.label(format!("Records last certified at {} UTC", utc(time)));
+                ui.label(format!("Records last certified at {}", utc(time)));
             }
             ui.label("Input SHA-256");
             ui.monospace(&inspection.certificate.input_digest);
@@ -381,12 +386,50 @@ impl Desktop {
         ));
         ui.label(
             RichText::new(format!(
-                "Published {} · first seen {} (UTC)",
+                "Published {} · first seen {}",
                 published(edition.data.published_at),
                 utc(edition.receipt.first_seen_at),
             ))
             .color(MUTED),
         );
+        egui::CollapsingHeader::new("Network inputs").show(ui, |ui| {
+            let endowments = &edition.data.endowments;
+            let liabilities = &edition.data.liabilities;
+            ui.label(format!("{} · {}", network.source, network.terms));
+            egui::ScrollArea::both()
+                .id_salt("network-inputs")
+                .max_height(210.0)
+                .show_rows(
+                    ui,
+                    19.0,
+                    endowments.len() + liabilities.len() + 2,
+                    |ui, range| {
+                        egui::Grid::new("network-records")
+                            .striped(true)
+                            .show(ui, |ui| {
+                                for index in range {
+                                    if index == 0 {
+                                        table_head(ui, &["Institution", "", "Endowment"]);
+                                    } else if index <= endowments.len() {
+                                        let row = &endowments[index - 1];
+                                        ui.label(&row.institution);
+                                        ui.label("");
+                                        ui.monospace(row.amount.to_string());
+                                        ui.end_row();
+                                    } else if index == endowments.len() + 1 {
+                                        table_head(ui, &["Debtor", "Creditor", "Liability"]);
+                                    } else {
+                                        let row = &liabilities[index - endowments.len() - 2];
+                                        ui.label(&row.debtor);
+                                        ui.label(&row.creditor);
+                                        ui.monospace(row.amount.to_string());
+                                        ui.end_row();
+                                    }
+                                }
+                            });
+                    },
+                );
+        });
         let ids = &network.institutions;
         let mut changed = ui
             .checkbox(
@@ -487,7 +530,7 @@ impl eframe::App for Desktop {
                     .fill(INK)
                     .inner_margin(egui::Margin::symmetric(20, 12)),
             )
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new("BEACON")
@@ -510,7 +553,7 @@ impl eframe::App for Desktop {
                         .fill(SIDEBAR)
                         .inner_margin(egui::Margin::symmetric(20, 9)),
                 )
-                .show_inside(ui, |ui| {
+                .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         if self.job.is_some() {
                             ui.spinner();
@@ -528,7 +571,7 @@ impl eframe::App for Desktop {
                     .fill(SIDEBAR)
                     .inner_margin(egui::Margin::same(18)),
             )
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 ui.add_enabled_ui(active, |ui| self.sidebar(ui));
             });
         egui::CentralPanel::default()
@@ -537,7 +580,7 @@ impl eframe::App for Desktop {
                     .fill(PAPER)
                     .inner_margin(egui::Margin::same(24)),
             )
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
@@ -617,8 +660,8 @@ fn table_head(ui: &mut egui::Ui, entries: &[&str]) {
 }
 
 fn style(ctx: &egui::Context) {
-    ctx.set_visuals(egui::Visuals::light());
-    ctx.style_mut(|style| {
+    ctx.set_theme(egui::Theme::Light);
+    ctx.global_style_mut(|style| {
         style
             .text_styles
             .insert(TextStyle::Body, FontId::proportional(14.0));

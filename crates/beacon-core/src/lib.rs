@@ -15,6 +15,7 @@ pub use vintage::{
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use std::fmt::Write;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -31,7 +32,11 @@ fn invalid(message: impl Into<String>) -> Error {
 }
 
 fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        write!(hex, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    hex
 }
 
 fn digest(value: &impl Serialize) -> Result<String> {

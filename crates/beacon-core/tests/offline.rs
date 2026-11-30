@@ -79,6 +79,28 @@ fn late_revision_only_appears_after_local_receipt() {
 }
 
 #[test]
+fn repeat_import_preserves_receipts_and_certificate() {
+    let first_seen = parse_cutoff("2025-01-08T10:00:00Z").unwrap();
+    let certified = parse_cutoff("2025-01-08T10:00:01Z").unwrap();
+    let repeated = parse_cutoff("2025-01-09T10:00:00Z").unwrap();
+    let data = batch(MANIFEST, OBSERVATIONS, EXPOSURES).unwrap();
+    let (dataset, summary) = Dataset::import(None, data, first_seen, certified).unwrap();
+    assert_eq!(summary.inserted_observations, 3);
+    assert_eq!(summary.inserted_network_editions, 2);
+    let original = dataset.as_of(repeated);
+    let data = batch(MANIFEST, OBSERVATIONS, EXPOSURES).unwrap();
+    let (dataset, summary) = Dataset::import(Some(dataset), data, repeated, repeated).unwrap();
+    assert!(!summary.inserted());
+    assert_eq!(summary.already_present, 5);
+    let current = dataset.as_of(repeated);
+    assert_eq!(current, original);
+    assert_eq!(current.certify().unwrap(), original.certify().unwrap());
+    let receipt = current.network.unwrap().receipt;
+    assert_eq!(receipt.first_seen_at, first_seen);
+    assert_eq!(receipt.certified_at, certified);
+}
+
+#[test]
 fn future_publication_is_gated_and_unknown_time_remains_unknown() {
     let observations = concat!(
         "provider,series_key,period,revision,published_at,unit,value\n",
