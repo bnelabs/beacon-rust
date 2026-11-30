@@ -6,7 +6,7 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ### Browser preview
 
-- Collect US consumer prices and unemployment directly from the Bureau of Labor Statistics. Fit a monthly forecast from either series or from a local or HTTPS CSV, check later months, and save the model with its data and verification.
+- Collect US and euro-area funding history, train a multivariate detector in WebAssembly, and inspect its signals on a daily map. Export an offline replay with source checksums and comparisons around documented stress dates.
 - Show the number of solver steps after calculating the banking study.
 
 ## [0.4.0] - 2026-11-30

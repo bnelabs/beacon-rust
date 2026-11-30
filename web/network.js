@@ -7,7 +7,7 @@ const studyCoords = [
 ].map(([institution, country, latitude, longitude]) => ({ institution, country, latitude, longitude }));
 
 let outlineRequest;
-function landOutlines() {
+export function landOutlines() {
   if (!outlineRequest) {
     outlineRequest = fetch(new URL("./assets/natural-earth-land-lines.json", import.meta.url))
       .then((response) => {

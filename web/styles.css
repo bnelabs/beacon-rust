@@ -180,3 +180,41 @@ canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(-
   .column-unit { display: none; }
   .mobile-units { display: table-caption; text-align: right; font-size: .81rem; color: var(--muted); margin-bottom: .3rem; }
 }
+
+.liquidity-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin-top: 1.45rem; }
+.liquidity-controls, .liquidity-results { min-width: 0; }
+.liquidity-controls { border: 1px solid var(--rule); padding: clamp(.9rem, 2vw, 1.5rem); }
+.liquidity-controls fieldset { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; border: 0; padding: 0; margin: 0; }
+.liquidity-controls fieldset label { display: flex; align-items: center; gap: .46rem; margin: .4rem 0 .7rem; }
+.liquidity-controls input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: #175754; }
+.liquidity-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 12rem)); gap: .65rem; }
+.liquidity-dates input, #liquidity-day { max-width: 100%; min-width: 0; }
+.liquidity-controls progress { accent-color: #175754; width: min(100%, 16rem); margin-top: 1rem; height: .55rem; }
+.liquidity-market-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-top: .8rem; }
+.liquidity-market { min-width: 0; padding: .9rem; border: 1px solid var(--rule); }
+.liquidity-market header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .2rem .7rem; }
+.liquidity-market header strong { color: #175754; font-size: .82rem; }
+.liquidity-market header strong.is-stress { color: #963523; }
+.liquidity-market h3, .liquidity-episode h3 { margin: 0; }
+.liquidity-market details { margin-bottom: 0; }
+.liquidity-signals { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .42rem .8rem; font-size: .9rem; }
+.liquidity-signals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.liquidity-legend { display: flex; gap: .52rem 1.2rem; flex-wrap: wrap; padding: .3rem 0; font-size: .85rem; }
+.liquidity-legend span { display: flex; align-items: center; gap: .45rem; }
+.liquidity-legend i { border-radius: 50%; width: .58rem; height: .58rem; background: #175754; }
+.liquidity-legend .stress { background: #963523; }
+.liquidity-legend .missing { background: transparent; border: 1px solid #536464; }
+.liquidity-episodes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1rem; }
+.liquidity-episode { min-width: 0; display: grid; align-content: space-between; justify-items: start; gap: .55rem; border-top: 1px solid var(--rule); padding: .7rem 0; }
+.liquidity-episode button { text-align: left; }
+.liquidity-episode p { margin: .24rem 0; }
+.liquidity-episode a { font-size: .83rem; }
+.liquidity-hash { overflow-wrap: anywhere; }
+#liquidity-proof .table-wrap { margin: 1rem 0; max-height: 20rem; }
+@media (min-width: 1250px) {
+  .liquidity-layout { grid-template-columns: minmax(14rem, .72fr) minmax(0, 2fr); align-items: start; }
+  .liquidity-dates { grid-template-columns: 1fr; }
+}
+@media (max-width: 610px) {
+  .liquidity-market-cards, .liquidity-episodes { grid-template-columns: minmax(0, 1fr); }
+}

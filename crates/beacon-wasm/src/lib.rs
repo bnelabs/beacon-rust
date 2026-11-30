@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use beacon_core::forecast::training;
 use beacon_core::{
     Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, calibration, estimation,
-    fire_sale, forecast, funding, layered, parse_cutoff, regulatory, study,
+    fire_sale, forecast, funding, layered, liquidity, parse_cutoff, regulatory, study,
 };
 use chrono::{Datelike, Utc};
 use serde::Deserialize;
@@ -67,6 +67,15 @@ enum Request {
     },
     ReplayForecast {
         report: Box<forecast::Report>,
+    },
+    LiquidityPlan {
+        selection: liquidity::Selection,
+    },
+    FitLiquidity {
+        input: Box<liquidity::Input>,
+    },
+    ReplayLiquidity {
+        report: Box<liquidity::Report>,
     },
     TrainingSources,
     TrainMonthly {
@@ -235,6 +244,15 @@ pub fn collect_training(choice: &str, body: &[u8]) -> std::result::Result<String
     execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }
 
+#[wasm_bindgen]
+pub fn collect_liquidity(part: &str, raw: &[u8]) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let batch = liquidity::Batch::collect(serde_json::from_str(part)?, raw, Utc::now())?;
+        Ok(serde_json::to_string(&batch)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
 fn run(request: Request) -> Result<Value> {
     Ok(match request {
         Request::StudyDataset => serde_json::to_value(study::dataset()?)?,
@@ -294,6 +312,9 @@ fn run(request: Request) -> Result<Value> {
             serde_json::to_value(forecast::Report::new(*input)?)?
         }
         Request::ReplayForecast { report } => serde_json::to_value(report.replay()?)?,
+        Request::LiquidityPlan { selection } => serde_json::to_value(liquidity::plan(&selection)?)?,
+        Request::FitLiquidity { input } => serde_json::to_value(liquidity::Report::fit(*input)?)?,
+        Request::ReplayLiquidity { report } => serde_json::to_value(report.replay()?)?,
         Request::TrainingSources => {
             let year = Utc::now().year();
             serde_json::to_value(training::BlsSeries::ALL.map(|source| source.source(year)))?

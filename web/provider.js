@@ -1,5 +1,8 @@
-export async function providerBytes(url, { accept, limit = 512 * 1024 } = {}) {
+export async function providerBytes(url, { accept, limit = 512 * 1024, signal } = {}) {
   const controller = new AbortController();
+  signal?.throwIfAborted();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
   const timeout = setTimeout(() => controller.abort(), 12_000);
   try {
     const response = await fetch(url, {
@@ -18,6 +21,7 @@ export async function providerBytes(url, { accept, limit = 512 * 1024 } = {}) {
     throw error;
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener("abort", abort);
   }
 }
 

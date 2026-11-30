@@ -3,7 +3,7 @@ const appFiles = [
   "./", "./index.html", "./app.webmanifest", "./styles.css", "./app.js", "./engine.js", "./workspace.js",
   "./monitor.js", "./client.js", "./jobs.js", "./legacy.js", "./network.js", "./assistant.js", "./scenario-results.js", "./provider.js", "./releases.js", "./table.js", "./records.js", "./calculation-tools.js", "./forecast.js", "./mcp-client.js", "./mcp-panel.js", "./sources.js",
   "./companion.js",
-  "./training.js",
+  "./liquidity.js",
   "./pkg/beacon_wasm.js", "./pkg/beacon_wasm_bg.wasm", "./assets/beacon-mark.png",
   "./assets/natural-earth-land-lines.json", "./assets/beacon-icon-192.png", "./assets/beacon-icon-512.png",
 ];

@@ -38,17 +38,17 @@ const ORIGINAL_BASELINE: &str = "BEACON 6.2.4";
 pub(crate) const CARDS: &[Card] = &[
     #[cfg(target_arch = "wasm32")]
     Card {
-        id: "monthly-previous-value",
-        name: "Monthly forecast from the previous value",
+        id: "funding-neighbors",
+        name: "Liquidity stress across funding markets",
         availability: Availability::FitLocally,
-        version: beacon_core::forecast::training::RECIPE,
-        purpose: "Estimate the next monthly value from the previous month's value.",
-        method: "Fits a linear relationship (AR(1)) using adjacent months in the training period.",
-        training_data: "A named monthly series from the U.S. Bureau of Labor Statistics or your own CSV. The fit starts with 60 calendar months.",
-        evaluation: "Compare average error on the same later months with the previous month and the same month a year earlier.",
-        limitations: "The check uses the values in the collected snapshot. Use the forecast archive study to compare the data available on each historical date.",
-        compute: "Runs in the browser on the CPU using WebAssembly. Saved fits replay offline.",
-        reference: "https://bnelabs.github.io/beacon-rust/#training",
+        version: beacon_core::liquidity::RECIPE,
+        purpose: "Recognize unusual combinations in daily overnight borrowing rates and trading activity.",
+        method: "Compares with eight nearby historical sessions after learning typical levels and variation from earlier data (nearest neighbors).",
+        training_data: "New York Fed repo and bank funding data, and ECB overnight funding and deposit rates. Uses 252 earlier sessions to train and 60 separate earlier sessions to set the alert level.",
+        evaluation: "Report later scores and compare alerts around documented episodes and in a comparison window. The report includes a rule using one interest rate spread.",
+        limitations: "Covers two wholesale markets. Historical values can include revisions. Scores describe funding conditions and do not estimate a particular institution’s chance of default.",
+        compute: "CPU in a browser worker using WebAssembly. Replays offline from a saved report.",
+        reference: "https://bnelabs.github.io/beacon-rust/#liquidity",
     },
     Card {
         id: "price-impact",

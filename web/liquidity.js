@@ -1,0 +1,336 @@
+import { landOutlines } from "./network.js";
+import { providerBytes } from "./provider.js";
+import { table } from "./table.js";
+import { readWorkspace, updateWorkspace } from "./workspace.js";
+
+const get = (name) => document.getElementById("liquidity-" + name);
+const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const names = { us: "United States", euro_area: "Euro area" };
+const anchors = { us: [-99, 40], euro_area: [11, 49] };
+const sources = {
+  us_secured: "New York Fed · Secured",
+  us_unsecured: "New York Fed · Unsecured",
+  euro_funding: "ECB · Euro short-term rate",
+  euro_policy: "ECB · Deposit facility",
+};
+const reasons = {
+  missing: "Required observations missing",
+  contingency: "ECB contingency calculation",
+  unordered_rates: "Rate percentiles out of order",
+};
+
+function item(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function showMap(canvas, outlines, markets) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width || !height) return;
+  const pixelRatio = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.round(width * pixelRatio);
+  canvas.height = Math.round(height * pixelRatio);
+  const drawing = canvas.getContext("2d");
+  if (!drawing) return;
+  const project = (lon, lat) => [(lon + 180) / 360 * width, (82 - lat) / 145 * height];
+  drawing.scale(pixelRatio, pixelRatio);
+  drawing.fillStyle = "#e8eeeb";
+  drawing.fillRect(0, 0, width, height);
+  drawing.strokeStyle = "#a3b6b0";
+  drawing.lineWidth = .65;
+  for (const outline of outlines) {
+    drawing.beginPath();
+    for (let index = 0; index < outline.length; index++) {
+      const point = project(...outline[index]);
+      if (index === 0) drawing.moveTo(...point);
+      else drawing.lineTo(...point);
+    }
+    drawing.stroke();
+  }
+  for (const { market, session } of markets) {
+    const [x, y] = project(...anchors[market]);
+    const color = !session ? "#536464" : session.alert ? "#963523" : "#175754";
+    if (session?.alert) {
+      drawing.fillStyle = "#96352325";
+      drawing.beginPath();
+      drawing.arc(x, y, 14, 0, 2 * Math.PI);
+      drawing.fill();
+    }
+    drawing.lineWidth = 2;
+    drawing.fillStyle = session ? color : "#e8eeeb";
+    drawing.strokeStyle = color;
+    drawing.beginPath();
+    drawing.arc(x, y, 5.5, 0, 2 * Math.PI);
+    drawing.fill();
+    drawing.stroke();
+    drawing.fillStyle = "#182733";
+    drawing.font = "600 12px system-ui";
+    drawing.textAlign = "center";
+    drawing.fillText(names[market], x, y + 28);
+  }
+}
+
+function marketCard({ market, session, exclusion, result }, day) {
+  const card = item("article", undefined, "liquidity-market");
+  const header = item("header");
+  const label = !session ? "No score" : session.alert ? "Unusual" : "Within range";
+  header.append(item("h3", names[market]), item("strong", label, session?.alert ? "is-stress" : ""));
+  card.append(header);
+  if (!session) {
+    const hasHistory = result.sessions[0] && day >= result.sessions[0].day;
+    card.append(item("p", exclusion ? reasons[exclusion.reason] + "."
+      : hasHistory ? "No complete trading session was collected for this date."
+        : "Earlier complete sessions are needed before this market can be scored.", "quiet"));
+    return card;
+  }
+  if (session.quarter_end) card.append(item("p", "Near quarter-end. Reporting dates can affect funding activity.", "quiet"));
+  const highlights = result.features.map((feature, index) => ({
+    feature, value: session.values[index], deviation: session.deviations[index],
+  })).sort((left, right) => Math.abs(right.deviation) - Math.abs(left.deviation));
+  const facts = item("dl", undefined, "liquidity-signals");
+  for (const { feature, value } of highlights.slice(0, 3)) {
+    facts.append(item("dt", feature.label), item("dd", number.format(value) + " " + feature.unit));
+  }
+  card.append(facts);
+  const details = item("details");
+  details.append(item("summary", "All signals and alert level"), item("p",
+    "Score " + number.format(session.score) + " · Alert above " + number.format(result.fits[session.fit].threshold)
+    + ". A higher score means conditions were less similar to previous sessions in this market.", "quiet"));
+  details.append(table("Funding signals", ["Signal", "Value", "Distance from earlier typical level"], highlights.map(
+    ({ feature, value, deviation }) => [feature.label, number.format(value) + " " + feature.unit, number.format(deviation)],
+  )));
+  card.append(details);
+  return card;
+}
+
+export function liquidityWorkbench({ run, download, currentWorkspace }) {
+  const form = get("form");
+  const submit = form.querySelector("button.primary");
+  const indicator = get("progress");
+  const output = get("result");
+  const readout = get("status");
+  const calendar = get("day");
+  const canvas = get("map");
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  get("from").max = yesterday;
+  const through = get("through");
+  through.max = yesterday;
+  through.min = get("from").min;
+  through.value = yesterday;
+  let report;
+  let dates = [];
+  let rows = [];
+  let outlines;
+  let running;
+  let resume;
+  let revision = 0;
+
+  function status(message, error = false) {
+    readout.classList.toggle("error", error);
+    readout.textContent = message;
+  }
+
+  function draw() {
+    if (outlines) showMap(canvas, outlines, rows);
+  }
+
+  function setDay(value) {
+    calendar.value = value;
+    if (!report) return;
+    const firstAfter = dates.findIndex((date) => date > value);
+    get("previous").disabled = !dates.some((date) => date < value);
+    get("next").disabled = firstAfter === -1;
+    get("calendar").textContent = value ? "Trading date " + value + ". Map locations represent whole markets."
+      : "Choose a trading date.";
+    rows = report.markets.map((result) => ({
+      market: result.market, result, session: result.sessions.find(({ day }) => day === value),
+      exclusion: result.excluded.find(({ day }) => day === value),
+    }));
+    get("day-results").replaceChildren(...rows.map((row) => marketCard(row, value)));
+    draw();
+  }
+
+  function render(next) {
+    report = next;
+    output.hidden = false;
+    get("digest").textContent = next.markets.map(({ market, sessions }) =>
+      names[market] + " · " + number.format(sessions.length) + " sessions scored").join("  /  ");
+    dates = [...new Set(next.markets.flatMap(({ sessions, excluded }) => [...sessions, ...excluded].map(({ day }) => day)))].sort();
+    calendar.min = next.input.selection.from;
+    calendar.max = next.input.selection.through;
+    setDay(next.markets.flatMap(({ sessions }) => sessions.map(({ day }) => day)).sort().at(-1) ?? dates.at(-1) ?? calendar.max);
+    const current = next;
+    void landOutlines().then((result) => {
+      if (report !== current) return;
+      outlines = result;
+      draw();
+    }).catch(() => { if (report === current) get("calendar").textContent += " Map outlines could not load."; });
+    get("episodes").replaceChildren(...next.episodes.map((episode) => {
+      const entry = item("article", undefined, "liquidity-episode");
+      const header = item("div");
+      header.append(item("h3", episode.name), item("p", names[episode.market] + " · " + episode.from + " to " + episode.through, "quiet"));
+      const outcome = episode.sessions ? episode.alerts + " of " + episode.sessions + " sessions flagged" : "No sessions scored";
+      const button = item("button", outcome);
+      button.type = "button";
+      button.disabled = !episode.sessions;
+      button.addEventListener("click", () => {
+        const results = next.markets.find(({ market }) => market === episode.market);
+        setDay(episode.first_alert ?? results.sessions.find(({ day }) => day >= episode.from && day <= episode.through).day);
+        calendar.focus();
+      });
+      entry.append(header, button);
+      if (episode.source) {
+        const reference = item("a", "Published review");
+        reference.href = episode.source;
+        header.append(reference);
+      }
+      return entry;
+    }));
+
+    const proof = get("proof");
+    const quality = next.markets.map((market) => [
+      names[market.market], number.format(market.source_fields), number.format(market.withheld_fields),
+      number.format(market.observations_before_first_score), number.format(market.excluded.length),
+    ]);
+    const fitRows = next.markets.flatMap((market) => market.fits.map((fit) => [
+      names[market.market], fit.training_from + " to " + fit.training_through,
+      fit.calibration_from + " to " + fit.calibration_through,
+      fit.first_score + " to " + fit.last_score, number.format(fit.threshold),
+    ]));
+    const missing = next.markets.flatMap((market) => market.excluded.map(({ day, reason, missing }) =>
+      [names[market.market], day, reasons[reason], missing.map((signal) => signal.replaceAll("_", " ")).join(", ") || "—"]));
+    const checks = next.episodes.map((episode) =>
+      [episode.name, names[episode.market], episode.sessions, episode.alerts, episode.spread_only_alerts]);
+    const receipts = next.input.batches.map(({ part, raw_sha256, observations, retrieved_at }) =>
+      [sources[part.source], part.from + " to " + part.through, observations.length, retrieved_at, raw_sha256]);
+    const checksums = item("p", "Model " + next.recipe + " · Input SHA-256 " + next.input_sha256, "quiet liquidity-hash");
+    proof.replaceChildren(checksums,
+      table("Data coverage", ["Market", "Source fields", "Unavailable fields", "Complete sessions before scoring", "Excluded dates"], quality),
+      table("Historical checks against a one-spread rule", ["Window", "Market", "Sessions", "Model alerts", "Rule alerts"], checks),
+      table("Earlier fitting periods", ["Market", "Training", "Setting alert level", "Later sessions", "Alert above"], fitRows),
+      table("Unscored dates with partial or special data", ["Market", "Date", "Reason", "Missing fields"], missing),
+      table("Provider receipts", ["Source", "Period", "Fields", "Collected at (UTC)", "Response SHA-256"], receipts));
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (running) return;
+    const workspace = currentWorkspace();
+    const selection = {
+      from: get("from").value, through: through.value, markets: new FormData(form).getAll("market"),
+    };
+    const key = JSON.stringify([workspace, selection]);
+    if (resume?.key !== key) resume = { key, collected: [] };
+    const collected = resume.collected;
+    const operation = new AbortController();
+    running = operation;
+    revision++;
+    submit.disabled = true;
+    submit.textContent = "Working…";
+    get("stop").hidden = false;
+    indicator.hidden = false;
+    indicator.removeAttribute("value");
+    status("Preparing funding sources…");
+    try {
+      if (selection.through >= today) throw new Error("Choose a date through yesterday so providers have time to publish.");
+      const requests = await run({ action: "liquidity_plan", selection });
+      indicator.max = requests.length;
+      indicator.value = collected.length;
+      for (const request of requests.slice(collected.length)) {
+        operation.signal.throwIfAborted();
+        status("Checked " + collected.length + " of " + requests.length + " batches. Collecting "
+          + request.label + " (" + request.part.from.slice(0, 4) + ").");
+        try {
+          const payload = await providerBytes(request.url, { accept: request.accept, limit: request.max_bytes, signal: operation.signal });
+          operation.signal.throwIfAborted();
+          collected.push(await run({ action: "collect_liquidity", part: request.part, payload }, [payload.buffer]));
+        } catch (error) {
+          operation.signal.throwIfAborted();
+          throw new Error(request.label + " · " + request.part.from + " to " + request.part.through + ". " + error.message);
+        }
+        indicator.value = collected.length;
+      }
+      operation.signal.throwIfAborted();
+      get("stop").hidden = true;
+      status("Training on earlier sessions and checking later dates…");
+      const result = await run({ action: "fit_liquidity", input: { selection, batches: collected } });
+      operation.signal.throwIfAborted();
+      if (currentWorkspace() !== workspace) return;
+      render(result);
+      resume = undefined;
+      const noScores = result.markets.every(({ sessions }) => !sessions.length);
+      const message = noScores ? "Collect a longer range to score later dates." : "Collection and training complete.";
+      try {
+        await updateWorkspace(workspace, (_state, record) => { record.liquidity_report = result; });
+        if (currentWorkspace() === workspace) status(message + " Saved in this browser workspace.");
+      } catch (error) {
+        if (currentWorkspace() === workspace) status(message + " " + error.message + " Export the result to keep a copy.", true);
+      }
+    } catch (error) {
+      if (currentWorkspace() === workspace) {
+        status(operation.signal.aborted ? "Collection stopped. Choose Collect and train to resume."
+          : error.message + (collected.length ? " Choose Collect and train to resume." : ""), !operation.signal.aborted);
+      }
+    } finally {
+      if (running === operation) {
+        running = undefined;
+        submit.disabled = false;
+        submit.textContent = "Collect and train";
+        indicator.hidden = true;
+        get("stop").hidden = true;
+      }
+    }
+  });
+
+  get("stop").addEventListener("click", () => running?.abort());
+  calendar.addEventListener("change", () => setDay(calendar.value));
+  get("next").addEventListener("click", () => setDay(dates.find((date) => date > calendar.value)));
+  get("previous").addEventListener("click", () => setDay(dates.findLast((date) => date < calendar.value)));
+  get("save").addEventListener("click", () => {
+    if (report) download("beacon-liquidity-stress.json", JSON.stringify(report), "application/json");
+  });
+  if (typeof ResizeObserver === "function") new ResizeObserver(draw).observe(canvas);
+
+  async function open() {
+    const workspace = currentWorkspace();
+    const opening = ++revision;
+    if (running || report) return;
+    try {
+      const { liquidity_report } = await readWorkspace(workspace);
+      if (liquidity_report && currentWorkspace() === workspace && opening === revision) {
+        const checked = await run({ action: "replay_liquidity", report: liquidity_report });
+        if (currentWorkspace() === workspace && opening === revision) render(checked);
+      }
+    } catch (error) {
+      if (opening === revision && currentWorkspace() === workspace) status(error.message, true);
+    }
+  }
+
+  return {
+    open,
+    clear() {
+      revision++;
+      running?.abort();
+      resume = undefined;
+      report = undefined;
+      dates = [];
+      rows = [];
+      output.hidden = true;
+      status("");
+      if (["#training", "#liquidity"].includes(location.hash)) {
+        if (running) {
+          running = undefined;
+          submit.disabled = false;
+          submit.textContent = "Collect and train";
+          indicator.hidden = true;
+          get("stop").hidden = true;
+        }
+        void open();
+      }
+    },
+  };
+}

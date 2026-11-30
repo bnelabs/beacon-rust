@@ -9,6 +9,10 @@ on:
         description: Check the frozen Philadelphia Fed workbook
         type: boolean
         default: false
+      review_liquidity:
+        description: Run the historical funding review against both official providers
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       refresh_public_feeds:
@@ -65,6 +69,9 @@ jobs:
           wasm-bindgen --target web --out-dir dist/site/pkg --out-name beacon_wasm target/wasm32-unknown-unknown/release/beacon_wasm.wasm
       - name: Check the built WebAssembly
         run: node --test web/tests/engine.mjs
+      - name: Check the liquidity detector on official market history
+        if: inputs.review_liquidity
+        run: node web/tests/liquidity-review.mjs
       - name: Run the frozen Philadelphia Fed comparison
         if: inputs.review_forecast
         run: |
@@ -90,6 +97,11 @@ jobs:
           name: browser-review
           path: dist/browser-review/*.png
           if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: inputs.review_liquidity
+        with:
+          name: liquidity-review
+          path: dist/liquidity-review/evidence.json
 
   deploy:
     if: github.ref == 'refs/heads/codex/browser-wasm' || inputs.refresh_public_feeds

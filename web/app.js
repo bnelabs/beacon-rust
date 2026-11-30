@@ -10,7 +10,7 @@ import { releaseHistory } from "./releases.js";
 import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
 import { forecastChecks } from "./forecast.js";
-import { monthlyTraining } from "./training.js";
+import { liquidityWorkbench } from "./liquidity.js";
 import { remoteTools } from "./mcp-panel.js";
 import { companionPanel } from "./companion.js";
 import { sourceCatalogue } from "./sources.js";
@@ -32,12 +32,13 @@ const dataMap = networkPanel(get("data-map"), run);
 const studyMap = networkPanel(get("study-map"), run, true);
 const estimatedMap = networkPanel(get("scenario-map"), run);
 forecastChecks({ run, perform, download });
-const training = monthlyTraining({ run, perform, download, currentWorkspace: () => workspaceId });
+const liquidity = liquidityWorkbench({ run, perform, download, currentWorkspace: () => workspaceId });
 remoteTools({ perform, download, saveDataset: (files) => saveDataset(workspaceId, files) });
 companionPanel({ perform, download });
 const assistant = assistantConnections({ run, currentWorkspace: () => workspaceId, perform, showStudy });
 function navigate() {
-  const id = location.hash.slice(1);
+  const hash = location.hash.slice(1);
+  const id = hash === "training" ? "liquidity" : hash;
   const page = pages.find((item) => item.id === id) ?? get("data");
   for (const item of pages) item.hidden = item !== page;
   for (const link of document.querySelectorAll("nav a")) {
@@ -53,7 +54,7 @@ function navigate() {
   }
   if (page.id === "releases") void releases.open();
   if (page.id === "jobs") void queue.open();
-  if (page.id === "training") void training.open();
+  if (page.id === "liquidity") void liquidity.open();
   if (page.id === "workspace") void archives.open();
 }
 function openFeed(id) {
@@ -258,7 +259,7 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   clearDataView();
   monitor.clear();
   releases.clear();
-  training.clear();
+  liquidity.clear();
   void archives.open();
   assistant.clear();
   try { await loadWorkspace(); } catch (error) { status("workspace-status", error.message, true); }
@@ -526,7 +527,7 @@ get("restore-form").addEventListener("submit", (event) => {
     clearDataView();
     monitor.clear();
     releases.clear();
-    training.clear();
+    liquidity.clear();
     void archives.open();
     assistant.clear();
     await loadWorkspace();
@@ -541,7 +542,8 @@ get("replay-form").addEventListener("submit", (event) => {
     const kind = get("replay-method").value;
     const request = kind === "clear" ? { action: "replay", result: report }
       : kind === "forecast" ? { action: "replay_forecast", report }
-      : kind === "monthly_fit" ? { action: "replay_monthly_fit", report }
+      : kind === "liquidity" ? { action: "replay_liquidity", report }
+        : kind === "monthly_fit" ? { action: "replay_monthly_fit", report }
         : { action: "replay_scenario", kind, report };
     await run(request);
     return "Verified. The calculation reproduced the saved result.";
