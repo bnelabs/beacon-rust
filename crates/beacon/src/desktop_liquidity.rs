@@ -1,8 +1,12 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use beacon_core::liquidity::{ExclusionReason, Market, MarketResult, Report, Selection, Session};
-use chrono::NaiveDate;
+use beacon_core::liquidity::{
+    ExclusionReason, Explanation, Market, MarketResult, Report, Selection, Session,
+};
+use beacon_core::parse_cutoff;
+use beacon_core::primary_credit::{ARCHIVE_URL, Archive, Clock};
+use chrono::{NaiveDate, TimeDelta, Utc};
 use eframe::egui::{self, RichText};
 
 use crate::desktop::{ACCENT, ALERT, MUTED, primary_button};
@@ -17,6 +21,11 @@ pub(crate) struct Panel {
     euro_area: bool,
     day: String,
     report: Option<Arc<Report>>,
+    explanation: Option<Explanation>,
+    credit: Arc<Archive>,
+    credit_cutoff: String,
+    credit_local: bool,
+    credit_dates: String,
     pub(crate) progress: Progress,
 }
 
@@ -24,6 +33,12 @@ pub(crate) enum Action {
     Collect(Selection),
     Open(PathBuf),
     Export(Arc<Report>, PathBuf),
+    Explain(Arc<Report>, Market, NaiveDate),
+    SampleCredit(Arc<Archive>),
+    CollectCredit(Arc<Archive>, Vec<NaiveDate>),
+    ImportCredit(Arc<Archive>, Vec<PathBuf>),
+    OpenCredit(PathBuf),
+    ExportCredit(Arc<Archive>, PathBuf),
 }
 
 impl Default for Panel {
@@ -35,6 +50,11 @@ impl Default for Panel {
             euro_area: true,
             day: String::new(),
             report: None,
+            explanation: None,
+            credit: Arc::default(),
+            credit_cutoff: Utc::now().date_naive().to_string(),
+            credit_local: false,
+            credit_dates: String::new(),
             progress: Arc::default(),
         }
     }
@@ -72,6 +92,16 @@ impl Panel {
             .unwrap_or(report.input.selection.through)
             .to_string();
         self.report = Some(report);
+        self.explanation = None;
+    }
+
+    pub(crate) fn show_explanation(&mut self, explanation: Explanation) {
+        self.explanation = Some(explanation);
+    }
+
+    pub(crate) fn show_credit(&mut self, archive: Arc<Archive>) {
+        self.credit_cutoff = Utc::now().date_naive().to_string();
+        self.credit = archive;
     }
 
     pub(crate) fn sidebar(&mut self, ui: &mut egui::Ui) -> Option<Action> {
@@ -84,9 +114,11 @@ impl Panel {
         ui.label("Collect through");
         ui.add(egui::TextEdit::singleline(&mut self.through).hint_text("YYYY-MM-DD"));
         ui.label(
-            RichText::new("Allow about 16 months of earlier data to score a day.")
-                .small()
-                .color(MUTED),
+            RichText::new(
+                "Allow about 16 months of earlier data to learn typical funding activity.",
+            )
+            .small()
+            .color(MUTED),
         );
         ui.add_space(5.0);
         let selection = self.selection();
@@ -138,6 +170,14 @@ impl Panel {
     pub(crate) fn workspace(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         ui.heading("Liquidity stress");
         ui.label("Find unusual borrowing costs and trading activity in wholesale funding markets.");
+        ui.label(RichText::new("The detector compares combinations of rates, trading volumes and other funding data with similar earlier sessions.").small().color(MUTED));
+        if let Some(action) = ui
+            .collapsing("Fed borrowing archive", |ui| self.credit_panel(ui))
+            .body_returned
+            .flatten()
+        {
+            return Some(action);
+        }
         let Some(report) = &self.report else {
             ui.add_space(12.0);
             ui.label("Choose markets and a date range. BEACON collects official data from the New York Fed and the European Central Bank, then fits the model on this Mac.");
@@ -188,7 +228,21 @@ impl Panel {
                     .color(MUTED),
             );
             for market in &report.markets {
-                ui.group(|ui| market_result(ui, market, date));
+                let explain = ui.group(|ui| {
+                    market_result(ui, market, date);
+                    if let Some(detail) = self.explanation.as_ref().filter(|detail| detail.market == market.market && detail.day == date) {
+                        ui.label(format!("Matched {} funding signals against earlier trading sessions. An exact match has distance 0.", detail.signal_count));
+                        for neighbor in &detail.neighbors {
+                            ui.label(format!("{} · distance {:.4}", neighbor.day, neighbor.distance));
+                        }
+                        false
+                    } else {
+                        day(market, date).is_some() && ui.button("Show closest earlier sessions").clicked()
+                    }
+                }).inner;
+                if explain {
+                    return Some(Action::Explain(Arc::clone(report), market.market, date));
+                }
             }
         } else {
             ui.colored_label(MUTED, "Enter a trading date in YYYY-MM-DD format.");
@@ -246,6 +300,148 @@ impl Panel {
             }
             ui.label("The exported report includes every fitting window, source receipt and the interest-rate spread comparison.");
         });
+        None
+    }
+
+    fn credit_panel(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        ui.label("See how much banks borrowed through the Fed’s primary credit program and when the Wednesday balance was released.");
+        ui.hyperlink_to("Browse Federal Reserve releases", ARCHIVE_URL);
+        let mut action = None;
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Add March 2023 releases").clicked() {
+                action = Some(Action::SampleCredit(Arc::clone(&self.credit)));
+            }
+            if ui.button("Import dated HTML…").clicked()
+                && let Some(files) = rfd::FileDialog::new()
+                    .add_filter("Fed release HTML", &["html", "htm"])
+                    .pick_files()
+            {
+                action = Some(Action::ImportCredit(Arc::clone(&self.credit), files));
+            }
+            if ui.button("Open archive…").clicked()
+                && let Some(file) = rfd::FileDialog::new()
+                    .add_filter("Fed archive (JSON)", &["json"])
+                    .pick_file()
+            {
+                action = Some(Action::OpenCredit(file));
+            }
+            if ui
+                .add_enabled(
+                    !self.credit.releases.is_empty(),
+                    egui::Button::new("Save archive…"),
+                )
+                .clicked()
+                && let Some(file) = rfd::FileDialog::new()
+                    .add_filter("Fed archive (JSON)", &["json"])
+                    .set_file_name("BEACON-Fed-borrowing.json")
+                    .save_file()
+            {
+                action = Some(Action::ExportCredit(Arc::clone(&self.credit), file));
+            }
+        });
+        ui.collapsing("Collect more release dates", |ui| {
+            ui.label("Enter published dates from the Fed’s release calendar, separated by commas.");
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.credit_dates)
+                        .hint_text("2023-03-09, 2023-03-16"),
+                );
+                let dates = self
+                    .credit_dates
+                    .split(',')
+                    .map(|date| date.trim().parse::<NaiveDate>())
+                    .collect::<Result<Vec<_>, _>>();
+                if ui
+                    .add_enabled(dates.is_ok(), egui::Button::new("Collect from the Fed"))
+                    .clicked()
+                    && let Ok(dates) = dates
+                {
+                    action = Some(Action::CollectCredit(Arc::clone(&self.credit), dates));
+                }
+            });
+        });
+        if self.credit.releases.is_empty() || action.is_some() {
+            return action;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label("As of (UTC)");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.credit_cutoff)
+                    .hint_text("YYYY-MM-DD or UTC timestamp")
+                    .desired_width(190.0),
+            );
+            ui.checkbox(&mut self.credit_local, "Use archive receipt times");
+        });
+        if let Some(instant) = self
+            .credit
+            .releases
+            .iter()
+            .find(|release| release.released_on.to_string() == "2023-03-16")
+            .and_then(|release| release.published_at)
+        {
+            ui.horizontal_wrapped(|ui| {
+                for (label, cutoff) in [
+                    (
+                        "Just before the March 16 release",
+                        instant - TimeDelta::seconds(1),
+                    ),
+                    ("At the March 16 release", instant),
+                ] {
+                    if ui.button(label).clicked() {
+                        self.credit_local = false;
+                        self.credit_cutoff =
+                            cutoff.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+                    }
+                }
+            });
+        }
+        let clock = if self.credit_local {
+            Clock::Local
+        } else {
+            Clock::Public
+        };
+        match parse_cutoff(&self.credit_cutoff).and_then(|cutoff| self.credit.as_of(cutoff, clock))
+        {
+            Ok(view) if !view.releases.is_empty() => {
+                let latest = &view.releases[0];
+                let release = latest.release;
+                ui.strong(format!(
+                    "USD {} million on Wednesday, {}",
+                    release.usd_millions, release.observed_on
+                ));
+                if let Some(change) = view.weekly_change_usd_millions {
+                    ui.label(format!(
+                        "Change from the prior Wednesday · {change:+} million US dollars"
+                    ));
+                }
+                if let Some(published) = release.published_at {
+                    ui.label(format!("Published {}", published));
+                } else {
+                    ui.label(format!("Release dated {}. Counted as public by {} because no release time was printed.", release.released_on, latest.public_by));
+                }
+                ui.hyperlink_to("View the original release", &latest.source_url);
+                ui.collapsing(
+                    format!("{} visible releases and checksums", view.releases.len()),
+                    |ui| {
+                        for row in view.releases.iter().take(12) {
+                            ui.label(format!(
+                                "{} · USD {} million · Received {}",
+                                row.release.observed_on,
+                                row.release.usd_millions,
+                                row.release.retrieved_at
+                            ));
+                        }
+                        ui.label(format!("Archive SHA-256 {}", view.input_sha256));
+                    },
+                );
+            }
+            Ok(_) => {
+                ui.label("No releases in this archive were available by that time.");
+            }
+            Err(error) => {
+                ui.colored_label(ALERT, error.to_string());
+            }
+        }
         None
     }
 }

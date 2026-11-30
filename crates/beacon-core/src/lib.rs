@@ -13,6 +13,7 @@ pub mod locations;
 mod model;
 pub mod monitoring;
 pub mod news;
+pub mod primary_credit;
 pub mod queue;
 pub mod regulatory;
 mod regulatory_factors;

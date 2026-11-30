@@ -4,6 +4,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-01
+
+### Added
+
+- Rebuild individual liquidity scores from the source data and show the earlier trading sessions that most closely match their combination of funding signals.
+- Read archived Fed primary credit releases alongside liquidity research. Check when the balance was public, compare consecutive weekly balances and share an offline archive between Mac and browser.
+
 ## [0.9.0] - 2026-11-30
 
 ### Added

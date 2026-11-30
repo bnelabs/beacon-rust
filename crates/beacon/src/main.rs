@@ -2,6 +2,7 @@ mod assistant;
 mod backup;
 mod browser_companion;
 mod export;
+mod fed_borrowing;
 mod filings;
 mod harness;
 mod jobs;
@@ -125,6 +126,11 @@ enum Command {
         #[command(subcommand)]
         command: LiquidityCommand,
     },
+    /// Collect archived Fed borrowing releases or see what was known at a cutoff.
+    FedBorrowing {
+        #[command(subcommand)]
+        command: FedBorrowingCommand,
+    },
     /// Refresh official releases or read the locally saved headlines.
     News {
         #[command(subcommand)]
@@ -234,12 +240,66 @@ enum LiquidityCommand {
     },
     /// Verify a browser or native report offline.
     Replay { result: PathBuf },
+    /// Rebuild a score and list its closest earlier sessions.
+    Explain {
+        result: PathBuf,
+        #[arg(long, value_enum)]
+        market: LiquidityMarket,
+        #[arg(long)]
+        day: NaiveDate,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
 enum LiquidityMarket {
     Us,
     EuroArea,
+}
+
+impl From<LiquidityMarket> for beacon_core::liquidity::Market {
+    fn from(value: LiquidityMarket) -> Self {
+        match value {
+            LiquidityMarket::Us => Self::Us,
+            LiquidityMarket::EuroArea => Self::EuroArea,
+        }
+    }
+}
+
+#[derive(Subcommand)]
+enum FedBorrowingCommand {
+    /// Open the bundled releases from March 2023 offline.
+    Sample {
+        #[arg(long, value_name = "NEW_FILE")]
+        output: PathBuf,
+    },
+    /// Download official H.4.1 pages for up to twelve release dates.
+    Collect {
+        #[arg(long, required = true, value_name = "YYYY-MM-DD")]
+        release: Vec<NaiveDate>,
+        /// Append to an existing archive.
+        #[arg(long)]
+        archive: Option<PathBuf>,
+        #[arg(long, value_name = "NEW_FILE")]
+        output: PathBuf,
+    },
+    /// Add dated Fed HTML files to an archive without using the network.
+    Import {
+        #[arg(required = true, value_name = "HTML_FILE")]
+        html: Vec<PathBuf>,
+        #[arg(long)]
+        archive: Option<PathBuf>,
+        #[arg(long, value_name = "NEW_FILE")]
+        output: PathBuf,
+    },
+    /// Verify the archive and list releases visible by the cutoff.
+    Inspect {
+        archive: PathBuf,
+        #[arg(long)]
+        cutoff: String,
+        /// Use the archive's receipt times instead of historical publication times.
+        #[arg(long)]
+        local_receipt: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -593,6 +653,7 @@ fn main() -> Result<()> {
     let args = Cli::parse();
     match args.command {
         Some(Command::Liquidity { command }) => liquidity_command(command),
+        Some(Command::FedBorrowing { command }) => fed_borrowing_command(command),
         Some(Command::Scenario { command }) => match command {
             ScenarioCommand::Layered {
                 input,
@@ -1130,13 +1191,7 @@ fn liquidity_command(command: LiquidityCommand) -> Result<()> {
             let markets = if market.is_empty() {
                 vec![Market::Us, Market::EuroArea]
             } else {
-                market
-                    .into_iter()
-                    .map(|market| match market {
-                        LiquidityMarket::Us => Market::Us,
-                        LiquidityMarket::EuroArea => Market::EuroArea,
-                    })
-                    .collect()
+                market.into_iter().map(Market::from).collect()
             };
             let selection = Selection {
                 from,
@@ -1156,5 +1211,63 @@ fn liquidity_command(command: LiquidityCommand) -> Result<()> {
             }
         }
         LiquidityCommand::Replay { result } => print_json(&liquidity::replay(&result)?),
+        LiquidityCommand::Explain {
+            result,
+            market,
+            day,
+        } => {
+            let report = liquidity::replay(&result)?;
+            print_json(&beacon_core::liquidity::explain(
+                &report.input,
+                market.into(),
+                day,
+            )?)
+        }
     }
+}
+
+fn fed_borrowing_command(command: FedBorrowingCommand) -> Result<()> {
+    use beacon_core::primary_credit::Clock;
+
+    let history = |path: Option<PathBuf>| -> Result<_> {
+        Ok(path
+            .as_deref()
+            .map(fed_borrowing::open)
+            .transpose()?
+            .unwrap_or_default())
+    };
+    let (archive, output) = match command {
+        FedBorrowingCommand::Sample { output } => {
+            (fed_borrowing::sample(Default::default())?, output)
+        }
+        FedBorrowingCommand::Collect {
+            release,
+            archive,
+            output,
+        } => (fed_borrowing::collect(history(archive)?, &release)?, output),
+        FedBorrowingCommand::Import {
+            html,
+            archive,
+            output,
+        } => (fed_borrowing::import(history(archive)?, &html)?, output),
+        FedBorrowingCommand::Inspect {
+            archive,
+            cutoff,
+            local_receipt,
+        } => {
+            let clock = if local_receipt {
+                Clock::Local
+            } else {
+                Clock::Public
+            };
+            return print_json(
+                &fed_borrowing::open(&archive)?.as_of(parse_cutoff(&cutoff)?, clock)?,
+            );
+        }
+    };
+    export::write_json(&archive, &output)?;
+    print_json(&serde_json::json!({
+        "releases": archive.releases.len(),
+        "input_sha256": archive.input_sha256
+    }))
 }

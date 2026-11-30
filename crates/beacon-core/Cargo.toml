@@ -9,10 +9,12 @@ publish.workspace = true
 base64 = "0.23"
 bytes = "1.12"
 chrono.workspace = true
+chrono-tz = "0.10"
 csv.workspace = true
 parquet = { version = "=59.3.3", default-features = false, features = ["snap"] }
 rand = { version = "=0.10.4", default-features = false, features = ["chacha"] }
 rand_distr = { version = "=0.6.0", default-features = false }
+scraper = { version = "0.24", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"

@@ -59,7 +59,7 @@ Check financial data, see what was known on a chosen date, and test how losses m
 | --- | --- |
 | **Clearing** | See what institutions owe, what they can pay, and who falls short. Inspect the exact data visible by your chosen date. |
 | **Monitoring** | Refresh official rates, credit measures and US consumer prices. Set a refresh schedule while the workspace is open. Review cached values, threshold alerts, Federal Reserve releases and imported SEC filings offline. |
-| **Liquidity stress** | Compare unusual overnight funding activity across the US and euro area. Inspect the rates and trading activity behind each alert. |
+| **Liquidity stress** | Check unusual overnight funding activity across the US and euro area. See the earlier trading sessions behind a score, and inspect when Fed borrowing figures were public. |
 | **Scenarios** | Compare payment priority, forced sales, funding stress, regulatory measures and scenarios with estimated links. Replay results with the original inputs and settings. |
 | **Models** | Fit how sales affect a price, compare errors on later sales, verify a saved fit and read model cards. |
 | **Jobs and Workspace** | Save and replay clearing jobs, bring in supported BEACON 6.2.4 exports, and verify or restore a portable workspace backup. |
@@ -80,6 +80,8 @@ Open **Monitoring → Company filings** on the Mac or **Data sources → SEC com
 ## Understand a model result
 
 Open **Liquidity stress**, choose one or both markets, and select **Collect and train**. The model learns typical combinations of borrowing rates, trade volumes and other funding signals from earlier sessions. The map and historical checks show the alert, the observations that changed most, and cases where there was no score. Export the JSON to open the same result offline on the Mac or in the browser. [Method and scope](docs/reviews/liquidity-stress.md)
+
+Choose **Show closest earlier sessions** on a market card to inspect a score. Open **Fed borrowing archive** and add the March 2023 releases to compare the balance just before and at the moment the Fed published it. Import more dated Fed HTML files or export a separate archive JSON for offline work. [Fed borrowing releases](https://www.federalreserve.gov/releases/h41/)
 
 Open **Models → Price change from selling → Open price fitting** and fit the sample. The result shows the number of sales used to fit, the number checked later, and the average price error for three methods. Expand **Training and verification details** for the fitted errors, excluded receipts, cutoffs, settings and checksum. The original forecasting cards are available for reference. A new indicator forecast still needs to beat simple comparisons on separate later data. [Training and backtest review](docs/reviews/training-and-connectivity.md) · [Forecast evidence](docs/reviews/forecast-evidence.md)
 

@@ -203,6 +203,8 @@ enum Update {
     AssistantResult(Box<crate::assistant::Report>),
     SavedModel(Box<beacon_core::calibration::Report>),
     LiquidityReport(Arc<beacon_core::liquidity::Report>),
+    LiquidityExplanation(beacon_core::liquidity::Explanation),
+    CreditArchive(Arc<beacon_core::primary_credit::Archive>),
 }
 
 struct QueueWorker {
@@ -924,6 +926,51 @@ impl Desktop {
             desktop_liquidity::Action::Export(report, path) => {
                 self.work(ctx, "Saving the funding report…", move || {
                     crate::export::write_json(&*report, &path)?;
+                    Ok(Update::Exported(path))
+                })
+            }
+            desktop_liquidity::Action::Explain(report, market, date) => self.work(
+                ctx,
+                "Finding the closest earlier funding sessions…",
+                move || {
+                    Ok(Update::LiquidityExplanation(
+                        beacon_core::liquidity::explain(&report.input, market, date)?,
+                    ))
+                },
+            ),
+            desktop_liquidity::Action::SampleCredit(archive) => self.work(
+                ctx,
+                "Checking the archived March 2023 releases…",
+                move || {
+                    Ok(Update::CreditArchive(Arc::new(
+                        crate::fed_borrowing::sample((*archive).clone())?,
+                    )))
+                },
+            ),
+            desktop_liquidity::Action::CollectCredit(archive, dates) => self.work(
+                ctx,
+                "Collecting the dated Federal Reserve releases…",
+                move || {
+                    let archive = crate::fed_borrowing::collect((*archive).clone(), &dates)?;
+                    Ok(Update::CreditArchive(Arc::new(archive)))
+                },
+            ),
+            desktop_liquidity::Action::ImportCredit(archive, files) => {
+                self.work(ctx, "Checking the selected Fed releases…", move || {
+                    let archive = crate::fed_borrowing::import((*archive).clone(), &files)?;
+                    Ok(Update::CreditArchive(Arc::new(archive)))
+                })
+            }
+            desktop_liquidity::Action::OpenCredit(path) => {
+                self.work(ctx, "Verifying the saved Fed archive…", move || {
+                    Ok(Update::CreditArchive(Arc::new(crate::fed_borrowing::open(
+                        &path,
+                    )?)))
+                })
+            }
+            desktop_liquidity::Action::ExportCredit(archive, path) => {
+                self.work(ctx, "Saving the Fed borrowing archive…", move || {
+                    crate::export::write_json(&*archive, &path)?;
                     Ok(Update::Exported(path))
                 })
             }
@@ -1749,6 +1796,16 @@ impl eframe::App for Desktop {
             Ok(Update::LiquidityReport(report)) => {
                 self.liquidity.show_report(report);
                 self.status = Some((false, "Funding report checked.".to_owned()));
+            }
+            Ok(Update::LiquidityExplanation(explanation)) => {
+                self.liquidity.show_explanation(explanation);
+            }
+            Ok(Update::CreditArchive(archive)) => {
+                self.status = Some((
+                    false,
+                    format!("Checked {} Fed releases.", archive.releases.len()),
+                ));
+                self.liquidity.show_credit(archive);
             }
             Ok(Update::SavedModel(report)) => {
                 self.models.saved_fit = Some(report);

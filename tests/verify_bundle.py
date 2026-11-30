@@ -178,6 +178,24 @@ def verify_filings(command, root):
     print("SEC filing dates, local receipts and older cutoffs survived portable backup and restore.")
 
 
+def verify_fed_borrowing(command, root):
+    archive = root / "march-fed-borrowing.json"
+    summary = command("fed-borrowing", "sample", "--output", archive)
+    assert summary["releases"] == 3
+    before = command("fed-borrowing", "inspect", archive, "--cutoff", "2023-03-16T20:29:59Z")
+    after = command("fed-borrowing", "inspect", archive, "--cutoff", "2023-03-16T20:30:00Z")
+    assert before["input_sha256"] == after["input_sha256"] == summary["input_sha256"]
+    assert before["releases"][0]["usd_millions"] == 4581
+    assert after["releases"][0]["usd_millions"] == 152853
+    assert after["weekly_change_usd_millions"] == 148272
+    receipt = command(
+        "fed-borrowing", "inspect", archive,
+        "--cutoff", "2023-03-16T20:30:00Z", "--local-receipt",
+    )
+    assert receipt["releases"] == []
+    print("Fed borrowing archive verified against the published release instant and receipt clock.")
+
+
 def verify_public_study(command, kernel, root):
     files = root / "public-study-files"
     assert set(command("starter-files", "--study", "--output", files)["files"]) == {
@@ -991,6 +1009,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         verify_legacy_exports(command, root, fixture.parent, parquet_manifest)
         verify_public_study(command, kernel, root)
         verify_filings(command, root)
+        verify_fed_borrowing(command, root)
         verify_local_tools(binary, root, version)
         verify_local_tools(binary, root, version, modern=True)
         monitoring_scope = root / "mcp-monitoring.redb"
