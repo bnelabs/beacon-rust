@@ -9,9 +9,10 @@ The [migration plan](rust-migration-plan.md) defines the acceptance criteria. Th
 | 3. Scenario depth | Core workflows accepted 30 November 2026 | Layered clearing, fire-sale, funding, ratios, network estimation, orientation, convergence and replay |
 | 4. Migration and release | In progress | Legacy import comparisons, backup and restore, artifact integrity and a clean release launch |
 | Forecast evidence | Archived results reviewed | [Comparison rules](reviews/forecast-evidence.md) recorded. Checks on a separate set of later releases remain open. |
-| Assistant connections and model fitting | Sample path verified | Both local connection protocols, provider integration against a test endpoint, and a sample fit checked against later prices. Real provider accounts remain untested. |
+| Assistant connections and model fitting | Sample path verified | Both local connection protocols, Hugging Face public catalogue and four client setup formats. The [connection review](model-tools.md#connection-reviews) records the scope of each client check. |
+| Model inventory and Apple Silicon compute | Local fit verified | Model cards record the current price fit and original forecast models. The [compute review](reviews/apple-silicon-compute.md) records CPU measurements and what would qualify a faster training or prediction path. |
 | First-run desktop workflows | Sample and import checked on M1 | The Guide, report save, exact replay and next actions across the app are covered by the [first-run review](reviews/first-run.md). |
-| Official news and releases | First feed checked on M1 | Live Federal Reserve feed, receipt cutoff, repeat refresh and offline restore. [Source and forecast review](reviews/news-and-releases.md) |
+| Official releases and indicators | Live and offline flows checked on M1 | Federal Reserve headlines, Bank of England policy and overnight rates, and US consumer prices. [News review](reviews/news-and-releases.md) · [Numerical feeds](reviews/monitoring.md#uk-rates-and-us-prices) |
 
 ## Milestone 1
 

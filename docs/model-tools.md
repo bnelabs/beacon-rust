@@ -53,7 +53,16 @@ The command-line setup uses the same data choices. Provider keys stay in Keychai
 
 ## Connection reviews
 
-The hosted `715fa2d` bundle ran both supported MCP versions and passed model listing, clearing, fitting and unknown-tool rejection through a simulated provider. The M1 Air desktop fit the synthetic price history and displayed a USD 0.3929 average error on later sales, versus USD 2.9333 for a standard fit and USD 2.7500 when assuming sales had no effect. The later `dd40c25` bundle listed a model from a test provider on the same Mac, ran the sample clearing tool with workspace access disabled, and showed USD 14 unpaid. Real model-provider accounts and the two external command-line clients still need end-to-end review. [Model tool tests](https://github.com/bnelabs/beacon-rust/actions/runs/46422537649) · [Reviewed desktop bundle](https://github.com/bnelabs/beacon-rust/actions/runs/46427309982)
+The hosted `715fa2d` bundle ran both supported MCP versions and passed model listing, clearing, fitting and unknown-tool rejection through a simulated provider. The `dd40c25` bundle listed a model from a test provider on the M1 Air, ran the sample clearing tool with workspace access disabled, and showed USD 14 unpaid. [Model tool tests](https://github.com/bnelabs/beacon-rust/actions/runs/46422537649) · [Reviewed desktop bundle](https://github.com/bnelabs/beacon-rust/actions/runs/46427309982)
+
+Reviewed `c926ebf` on 30 November 2026. The hosted bundle checked all four generated setups, including a selected file path with spaces and an apostrophe. The M1 Air model card opened the local trainer and verified a saved fit. The bundled CLI replayed the fit with networking denied. The Hugging Face public catalogue returned 84 tool-capable choices in both the app and CLI with the token and model fields initially empty. Authenticated requests to a Hugging Face inference provider remain to be tested. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46434763468)
+
+| Installed client | Local review result |
+| --- | --- |
+| Codex 0.171.0 | Loaded the BEACON command and arguments from a one-process configuration override. |
+| Antigravity CLI 1.5.15 | The generated entry matched the published workspace configuration. The installed `mcp list` command did not show the entry from the isolated project. Interactive discovery remains open. |
+| Claude Code 2.1.316 | Registered the generated command in a temporary configuration and reported the BEACON stdio server connected. |
+| OpenCode 2.2.6 | The generated entry matched the published v2 format. The isolated standalone client's list returned no configured servers. Actual discovery remains open. |
 
 | Step | Review required |
 | --- | --- |
