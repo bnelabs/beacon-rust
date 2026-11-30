@@ -30,6 +30,8 @@ A candidate for ranges under changing conditions is adaptive conformal predictio
 
 The retrospective review and comparison rules are recorded. An operational forecast release still requires a separately sealed later evaluation period and the relevant forecasting or warning checks.
 
+The weekly US funding study compares two models and two benchmark rules across 363 matched weekly checks. It uses dated Fed primary credit and six market signals. The later evaluation covers January 2025 to October 2026. The comparison evaluates recognition of funding pressure already present at each check. Advancing it to a warning model requires additional independently labelled events and prospective evidence. [Weekly protocol and results](weekly-funding-protocol.md)
+
 ## First real-data benchmark
 
 The first Rust forecast review uses the Philadelphia Fed's monthly vintage of the seasonally adjusted US Consumer Price Index (PCPI). Each column records the price history available just after that month's release. The end of that month is the cutoff. The next observation is scored against its value in the following month's archive. Missing releases stay visible and every method uses the same months. The review uses the source's historical availability and records when BEACON acquired the workbook separately. [PCPI data and documentation](https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi)

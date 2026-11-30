@@ -49,6 +49,7 @@ Check financial data, see what was known on a chosen date, and test how losses m
 2. Choose a saved dataset and date. Inspect the available records, run clearing and download a replayable report.
 3. Open **Data sources** to choose an official series, use the BIS banking dataset, or save your own HTTPS source. Use **Workspaces** to save a backup or restore one on the Mac.
 4. Choose **Liquidity stress** to collect official overnight funding data, train on earlier market activity, check historical stress, and inspect dates and signals on a map. [Open liquidity stress](https://bnelabs.github.io/beacon-rust/#liquidity) · [Browser guide](https://github.com/bnelabs/beacon-rust/blob/codex/browser-wasm/web/README.md#liquidity-stress)
+5. Add the 2018–2026 Fed release history and open **Compare weekly US funding** to check four methods on the same weeks. Export a weekly report to replay the comparison offline. [Open weekly comparison](https://bnelabs.github.io/beacon-rust/#weekly-funding)
 
 ## Get started on Apple Silicon
 
@@ -86,6 +87,8 @@ Open **Monitoring → Company filings** on the Mac or **Data sources → SEC com
 Open **Liquidity stress**, choose one or both markets, and select **Collect and train**. The model learns typical combinations of borrowing rates, trade volumes and other funding signals from earlier sessions. The map and historical checks show the alert, the observations that changed most, and cases where there was no score. Export the JSON to open the same result offline on the Mac or in the browser. [Method and scope](docs/reviews/liquidity-stress.md)
 
 Choose **Show closest earlier sessions** on a market card to inspect a score. Open **Fed borrowing archive** and add the March 2023 releases to compare the balance just before and at the moment the Fed published it. Import more dated Fed HTML files or export a separate archive JSON for offline work. [Fed borrowing releases](https://www.federalreserve.gov/releases/h41/)
+
+For a longer study, use the 448-release archive and a saved US daily funding report in **Weekly US funding comparison**. The result shows four methods, their alert counts, unavailable weeks, and the dates used to fit each check. [Download the Fed archive](https://raw.githubusercontent.com/bnelabs/beacon-rust/main/fixtures/primary-credit/fed-2018-2026.json) · [Weekly comparison and results](docs/reviews/weekly-funding-protocol.md)
 
 Open **Models → Price change from selling → Open price fitting** and fit the sample. The result shows the number of sales used to fit, the number checked later, and the average price error for three methods. Expand **Training and verification details** for the fitted errors, excluded receipts, cutoffs, settings and checksum. The original forecasting cards are available for reference. A new indicator forecast still needs to beat simple comparisons on separate later data. [Training and backtest review](docs/reviews/training-and-connectivity.md) · [Forecast evidence](docs/reviews/forecast-evidence.md)
 
