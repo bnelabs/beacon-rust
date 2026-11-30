@@ -77,12 +77,19 @@ const money = (amount, study) => study ? dollars.format(amount / 1e9) : units.fo
 function payments(id, report, study) {
   const currency = study ? "billion USD" : report.inputs.manifest.network.unit;
   const table = element("table");
+  const caption = table.createCaption();
+  caption.className = "mobile-units";
+  caption.textContent = "Amounts in " + (study ? "billions of US dollars" : currency);
   const heading = table.createTHead().insertRow();
-  const columns = [study ? "System" : "Institution", ...["Owes", "Paid", "Unpaid"]
-    .map((label) => label + " (" + currency + ")")];
-  for (const label of columns) {
+  const columns = [study ? "System" : "Institution", "Owes", "Paid", "Unpaid"];
+  for (const [index, label] of columns.entries()) {
     const cell = element("th", label);
     cell.scope = "col";
+    if (index > 0) {
+      const unit = element("span", " (" + currency + ")");
+      unit.className = "column-unit";
+      cell.append(unit);
+    }
     heading.append(cell);
   }
   const result = report.result;

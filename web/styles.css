@@ -98,6 +98,7 @@ details label { margin-top: .65rem; }
 .status.error { color: var(--rust); }
 .table-wrap { overflow: auto; margin: .65rem 0; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.mobile-units { display: none; }
 th, td { padding: .42rem .67rem; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
 th:first-child, td:first-child { text-align: left; }
 thead, tfoot { background: #ebeeeb; font-weight: 700; }
@@ -119,7 +120,9 @@ pre { overflow: auto; max-height: 28rem; }
   nav a + a { margin: 0; }
   .topbar > a:last-child { font-size: .79rem; }
   .metrics { gap: .3rem; }
-  .metrics output { font-size: 1.14rem; }
+  .metrics output { font-size: 1.03rem; }
   .section-toolbar button { min-height: 2.4rem; padding: .36rem .55rem; }
   th, td { padding-inline: .5rem; }
+  .column-unit { display: none; }
+  .mobile-units { display: table-caption; text-align: right; font-size: .81rem; color: var(--muted); margin-bottom: .3rem; }
 }

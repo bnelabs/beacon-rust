@@ -46,6 +46,7 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
     await page.screenshot({ path: "dist/browser-review/study-desktop.png", fullPage: true });
     await page.setViewportSize({ width: 395, height: 855 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(await page.locator("#study-table").evaluate((region) => region.scrollWidth <= region.clientWidth), true);
     await page.screenshot({ path: "dist/browser-review/study-mobile.png", fullPage: true });
     await page.getByRole("link", { name: "Import data" }).click();
     for (const [input, file] of [["manifest", "manifest.json"], ["observations", "observations.csv"], ["exposures", "exposures.csv"]]) {
