@@ -1,0 +1,27 @@
+const cacheName = "beacon-rust-__ASSET_VERSION__";
+const appFiles = [
+  "./", "./index.html", "./styles.css", "./app.js", "./engine.js", "./workspace.js",
+  "./pkg/beacon_wasm.js", "./pkg/beacon_wasm_bg.wasm", "./assets/beacon-mark.png",
+];
+const base = self.registration.scope;
+const localAssets = new Set(appFiles.map((file) => new URL(file, base).href));
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(cacheName).then((cache) =>
+    cache.addAll(appFiles.map((file) => new Request(file, { cache: "reload" })))));
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(caches.keys().then((names) => Promise.all(names
+    .filter((name) => name.startsWith("beacon-rust-") && name !== cacheName)
+    .map((name) => caches.delete(name)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  url.hash = "";
+  if (!localAssets.has(url.href)) return;
+  event.respondWith(caches.open(cacheName).then(async (cache) =>
+    (await cache.match(url.href)) ?? fetch(event.request)));
+});

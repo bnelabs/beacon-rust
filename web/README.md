@@ -1,0 +1,20 @@
+# BEACON Rust in a browser
+
+The browser preview is maintained on `codex/browser-wasm`. GitHub Actions builds the app for GitHub Pages, runs the shared Rust tests, and checks the browser workflow at the same path used by Pages. The first visit downloads the app. Once Workspaces shows that the browser has saved it, reload and use it offline.
+
+The study, import and vintage checks, clearing, scenarios, model fits, and backup checks use `beacon-core`. A browser worker keeps calculations away from the page controls. The page loads its own files and makes no provider requests. Data selected for import stays on the device in browser storage (IndexedDB). The offline app cache contains only the published application files. A portable backup lets you move data to the Mac app and keep it if you clear site data.
+
+## Browser parity review
+
+| Capability | Browser preview | Evidence needed for parity |
+| --- | --- | --- |
+| March 2023 study, CSV import, receipt cutoffs, clearing and replay | Shared Rust calculations with browser file selection, JSON and CSV downloads. | Check exact input and result digests across browser and Mac, including later revisions and imported workspaces. |
+| Priority, forced sales, funding, regulatory ratios, estimated links, and price fitting | Same numerical routines and replay checks, with sample controls and optional JSON input and saved price fit. | Compare each result across platforms and add the full native result views and option controls. |
+| Workspace backup | Verify and open portable archives in a separate browser workspace. Save an archive from the browser. | Exercise native-to-browser and browser-to-native transfer, larger workspaces and failure recovery. |
+| Official refresh, news, and alerts | Monitoring data can travel in a portable backup. | Verify each provider's browser access (CORS), require an explicit connection for the others, and add the monitoring UI and recorded alert history. |
+| Reports, maps, legacy import and saved jobs | Clearing JSON/CSV, scenario JSON and portable backup cover the initial workflow. | Add matching PDF/spreadsheet exports, maps, the original file importers and durable browser jobs. |
+| Inference, Hugging Face and local assistants | Model inventory and an explicit calculation interface run in the worker. | Verify user-selected inference and Hugging Face on browser-safe routes. Local signed-in clients need a user-authorized connection to the native tools. A public page cannot start a desktop CLI or read macOS Keychain. |
+
+Unkernel demonstrates a browser worker with a separate storage interface. BEACON follows that separation and compiles its own Rust engine directly to WebAssembly. It uses the browser’s own storage and keeps payment calculations runnable without a network relay. [Unkernel worker design](https://github.com/pithings/unkernel/blob/3ef745b6d1bbe3c0af1f96cb0ed5591bf7ea2d56/README.md) · [Web Worker reference](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers) · [Native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)
+
+The worker interface accepts named operations with JSON inputs and produces a result or validation error. For a new operation, use the existing Rust routine and add the same success, error, and replay examples to the desktop and browser checks before claiming parity. GitHub Pages hosts only the application files.

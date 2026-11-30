@@ -1,0 +1,355 @@
+import { readWorkspace, saveWorkspace, workspaces } from "./workspace.js";
+
+const get = (id) => document.getElementById(id);
+const worker = new Worker(new URL("./engine.js", import.meta.url), { type: "module" });
+const requests = new Map();
+const reports = new Map();
+let requestId = 0;
+let engineError;
+let workspaceId = "default";
+
+worker.onmessage = ({ data: { id, result, error } }) => {
+  const pending = requests.get(id);
+  if (!pending) return;
+  requests.delete(id);
+  if (error) pending.reject(new Error(error));
+  else pending.resolve(result);
+};
+
+worker.onerror = () => {
+  engineError = new Error("BEACON could not start its calculation engine. Reload the page to try again.");
+  for (const { reject } of requests.values()) reject(engineError);
+  requests.clear();
+};
+
+function run(request) {
+  if (engineError) return Promise.reject(engineError);
+  return new Promise((resolve, reject) => {
+    const id = ++requestId;
+    requests.set(id, { resolve, reject });
+    worker.postMessage({ id, request });
+  });
+}
+
+const pages = Array.from(document.querySelectorAll("main > section"));
+function navigate() {
+  const id = location.hash.slice(1);
+  const page = pages.find((item) => item.id === id) ?? pages[0];
+  for (const item of pages) item.hidden = item !== page;
+  for (const link of document.querySelectorAll("nav a")) {
+    if (link.hash === "#" + page.id) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (page.id === "scenarios" && !get("models").children.length) void loadModels();
+}
+window.addEventListener("hashchange", navigate);
+navigate();
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function status(id, text, error = false) {
+  const node = get(id);
+  node.classList.toggle("error", error);
+  node.textContent = text;
+}
+
+async function perform(id, working, task, control) {
+  status(id, working);
+  if (control) control.disabled = true;
+  try {
+    status(id, await task() ?? "");
+  } catch (error) {
+    status(id, error.message, true);
+  } finally {
+    if (control) control.disabled = false;
+  }
+}
+
+const dollars = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const units = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+const money = (amount, study) => study ? dollars.format(amount / 1e9) : units.format(amount);
+
+function payments(id, report, study) {
+  const currency = study ? "billion USD" : report.inputs.manifest.network.unit;
+  const table = element("table");
+  const heading = table.createTHead().insertRow();
+  const columns = [study ? "System" : "Institution", ...["Owes", "Paid", "Unpaid"]
+    .map((label) => label + " (" + currency + ")")];
+  for (const label of columns) {
+    const cell = element("th", label);
+    cell.scope = "col";
+    heading.append(cell);
+  }
+  const result = report.result;
+  const body = table.createTBody();
+  const sorted = result.institutions.slice().sort((left, right) =>
+    right.shortfall - left.shortfall || left.institution.localeCompare(right.institution));
+  for (const row of sorted) {
+    const tr = body.insertRow();
+    const name = element("th", study ? regionNames.of(row.institution) : row.institution);
+    name.scope = "row";
+    tr.append(name);
+    tr.insertCell().textContent = money(row.nominal, study);
+    tr.insertCell().textContent = money(row.paid, study);
+    const unpaid = tr.insertCell();
+    unpaid.textContent = money(row.shortfall, study);
+    unpaid.classList.toggle("loss", row.defaulted);
+  }
+  const total = table.createTFoot().insertRow();
+  const label = element("th", "Total");
+  label.scope = "row";
+  total.append(label);
+  for (const amount of [result.total_nominal, result.total_paid, result.total_shortfall]) {
+    total.insertCell().textContent = money(amount, study);
+  }
+  get(id).replaceChildren(table);
+}
+
+function detailsList(parent, fields) {
+  const list = element("dl");
+  list.className = "facts";
+  for (const [label, value, mono] of fields) {
+    const row = element("div");
+    const detail = element("dd");
+    detail.append(mono ? element("code", value) : document.createTextNode(value));
+    row.append(element("dt", label), detail);
+    list.append(row);
+  }
+  parent.replaceChildren(list);
+}
+
+function showProof(id, report) {
+  const fields = [
+    ["Known by (UTC)", report.inputs.as_of],
+    ["Provider publication", report.inputs.network?.data.published_at ?? "Unknown"],
+    ["First receipt", report.inputs.network?.receipt.first_seen_at ?? "Unavailable"],
+    ["Input checksum", report.certificate.input_digest, true],
+  ];
+  if (report.result) {
+    fields.push(["Remaining error", report.result.residual_max_abs.toExponential(3) + " " + report.inputs.manifest.network.unit]);
+    fields.push(["Calculation checksum", report.scenario_digest, true]);
+  }
+  detailsList(get(id), fields);
+}
+
+for (const [id, fundingFreeze] of [["baseline", false], ["freeze", true]]) {
+  const button = get(id);
+  button.addEventListener("click", () => perform("study-status", "Calculating payments…", async () => {
+    const report = await run({ action: "study", funding_freeze: fundingFreeze });
+    reports.set("study", report);
+    const shortfall = report.result.total_shortfall;
+    const failures = report.result.institutions.filter((row) => row.defaulted).length;
+    const unpaid = get(id + "-unpaid");
+    unpaid.textContent = money(shortfall, true) + " billion USD";
+    unpaid.classList.toggle("loss", failures > 0);
+    get(id + "-note").textContent = failures > 0
+      ? "unpaid · " + failures + " of " + report.result.institutions.length + " systems fell short"
+      : "unpaid · All systems settled";
+    get("selected-study").textContent = fundingFreeze ? "France funding freeze" : "Baseline";
+    get("study-result").hidden = false;
+    payments("study-table", report, true);
+    showProof("study-proof", report);
+  }, button));
+}
+
+function download(name, content, mime) {
+  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+  const link = element("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+for (const control of document.querySelectorAll("[data-download]")) {
+  control.addEventListener("click", () => {
+    const [view, kind] = control.dataset.download.split(":");
+    const report = reports.get(view);
+    if (!report) return;
+    const name = report.inputs.manifest.dataset_id;
+    if (kind === "json") download(name + "-result.json", JSON.stringify(report, null, 2), "application/json");
+    else void perform(view === "study" ? "study-status" : "data-status", "Preparing the CSV…", async () => {
+      const { csv } = await run({ action: "csv", result: report });
+      download(name + "-payments.csv", csv, "text/csv");
+    }, control);
+  });
+}
+
+async function fileText(id, optional = false) {
+  const file = get(id).files[0];
+  if (!file && optional) return null;
+  if (!file) throw new Error("Choose the required file.");
+  if (file.size > 32 * 1024 * 1024) throw new Error("Choose a file smaller than 32 MiB for the browser preview.");
+  return file.text();
+}
+
+async function fileJson(id, optional = false) {
+  const text = await fileText(id, optional);
+  return text === null ? null : JSON.parse(text);
+}
+
+async function loadWorkspace(selectedDataset) {
+  const all = await workspaces();
+  const current = all.find(({ id }) => id === workspaceId);
+  const picker = get("workspace-picker");
+  picker.replaceChildren(...all.map(({ id, title }) => new Option(title, id, false, id === workspaceId)));
+  const dataset = get("dataset");
+  dataset.replaceChildren(new Option("Choose a dataset", ""), ...(current?.state.datasets ?? []).map(({ manifest }) =>
+    new Option(manifest.title, manifest.dataset_id, false, manifest.dataset_id === selectedDataset)));
+}
+
+get("cutoff").value = new Date().toISOString().slice(0, 10);
+void loadWorkspace().catch((error) => status("workspace-status", error.message, true));
+get("workspace-picker").addEventListener("change", async ({ target }) => {
+  workspaceId = target.value;
+  get("data-result").hidden = true;
+  reports.delete("data");
+  try { await loadWorkspace(); } catch (error) { status("workspace-status", error.message, true); }
+});
+
+get("import-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  void perform("import-status", "Checking the three files…", async () => {
+    const [manifest, observations, exposures, workspace] = await Promise.all([
+      fileText("manifest"), fileText("observations"), fileText("exposures"), readWorkspace(workspaceId),
+    ]);
+    const id = JSON.parse(manifest).dataset_id;
+    const previous = workspace.state.datasets.find((dataset) => dataset.manifest.dataset_id === id);
+    const { dataset, summary } = await run({ action: "import", manifest, observations, exposures, previous });
+    workspace.state.datasets = workspace.state.datasets.filter((item) => item.manifest.dataset_id !== id);
+    workspace.state.datasets.push(dataset);
+    await saveWorkspace(workspace);
+    await loadWorkspace(id);
+    return "Checked and saved " + summary.inserted_observations + " observations and "
+      + summary.inserted_network_editions + " network versions. " + summary.already_present + " already saved.";
+  }, event.submitter);
+});
+
+get("dataset-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const action = event.submitter?.value ?? "inspect";
+  get("data-result").hidden = true;
+  reports.delete("data");
+  void perform("data-status", "Checking the data at this cutoff…", async () => {
+    const workspace = await readWorkspace(workspaceId);
+    const dataset = workspace.state.datasets.find((item) => item.manifest.dataset_id === get("dataset").value);
+    if (!dataset) throw new Error("Choose a saved dataset first.");
+    const institution = get("override-bank").value.trim();
+    const cash = get("override-cash");
+    if (action === "clear" && Boolean(institution) !== Boolean(cash.value)) {
+      throw new Error("Enter both an institution ID and starting cash, or leave both blank.");
+    }
+    const starting_cash = institution ? { institution, amount: cash.valueAsNumber } : null;
+    const report = await run(action === "inspect"
+      ? { action, dataset, cutoff: get("cutoff").value }
+      : { action, dataset, cutoff: get("cutoff").value, starting_cash });
+    showProof("data-proof", report);
+    if (!report.result) {
+      const count = report.inputs.observations.length;
+      return count + " observations available. " + (report.inputs.network
+        ? report.inputs.network.data.liabilities.length + " exposure links are available."
+        : "No certified payment network was available by this cutoff.");
+    }
+    reports.set("data", report);
+    get("data-result").hidden = false;
+    get("data-total").textContent = money(report.result.total_shortfall, false) + " " + report.inputs.manifest.network.unit + " unpaid";
+    payments("data-table", report, false);
+    if (!report.result.converged) return "The calculation did not settle. Check the remaining error before using these payments.";
+  }, event.submitter);
+});
+
+async function loadModels() {
+  try {
+    const cards = await run({ action: "models" });
+    for (const card of cards) {
+      const details = element("details");
+      details.append(
+        element("summary", card.name),
+        element("p", card.purpose),
+        element("p", card.training_data),
+        element("p", card.evaluation),
+      );
+      const link = element("a", "Read the model reference");
+      link.href = card.reference;
+      details.append(link);
+      get("models").append(details);
+    }
+  } catch (error) {
+    get("models").replaceChildren(element("p", error.message));
+  }
+}
+
+get("method").addEventListener("change", ({ target }) => {
+  get("saved-fit-label").hidden = target.value !== "forced_sales";
+});
+get("scenario-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const kind = get("method").value;
+  get("scenario-result").hidden = true;
+  void perform("scenario-status", "Running the selected calculation…", async () => {
+    const [input, saved_fit] = await Promise.all([fileJson("scenario-input", true),
+      kind === "forced_sales" ? fileJson("saved-fit", true) : null]);
+    const report = await run({ action: "scenario", kind, input, saved_fit });
+    reports.set("scenario", report);
+    get("scenario-result").hidden = false;
+    get("scenario-details").textContent = JSON.stringify(report, null, 2);
+    if (kind === "price_fit") {
+      detailsList(get("scenario-summary"), [
+        ["Sales used for fitting", String(report.fit_events)], ["Later sales", String(report.check_events)],
+        ["Average error on later sales", units.format(report.robust_fit.check_mean_absolute_error)],
+        ["Ordinary fit", units.format(report.least_squares.check_mean_absolute_error)],
+        ["No price change", units.format(report.no_impact.check_mean_absolute_error)],
+      ]);
+    } else {
+      get("scenario-summary").replaceChildren(element("p", "The calculation is ready to inspect or replay."));
+    }
+  }, event.submitter);
+});
+get("scenario-download").addEventListener("click", () => {
+  if (reports.has("scenario")) download("beacon-scenario.json", JSON.stringify(reports.get("scenario"), null, 2), "application/json");
+});
+
+get("backup").addEventListener("click", ({ target }) => perform("workspace-status", "Verifying the local workspace…", async () => {
+  const { state } = await readWorkspace(workspaceId);
+  const archive = await run({ action: "backup", state });
+  download("workspace.beacon-backup", JSON.stringify(archive, null, 2), "application/json");
+  return "Workspace verified. The backup file is ready.";
+}, target));
+
+get("restore-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  void perform("workspace-status", "Checking the backup…", async () => {
+    const archive = await run({ action: "verify_backup", archive: await fileJson("restore-file") });
+    const id = crypto.randomUUID();
+    const title = "Restored workspace " + archive.created_at.slice(0, 10);
+    await saveWorkspace({ id, title, revision: 0, state: archive.state });
+    workspaceId = id;
+    await loadWorkspace();
+    return "Backup verified and opened as a separate workspace.";
+  }, event.submitter);
+});
+
+get("replay-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  void perform("replay-status", "Checking inputs and replaying the result…", async () => {
+    const report = await fileJson("replay-file");
+    const kind = get("replay-method").value;
+    await run(kind === "clear" ? { action: "replay", result: report } : { action: "replay_scenario", kind, report });
+    return "Verified. The calculation reproduced the saved result.";
+  }, event.submitter);
+});
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./service-worker.js").then(() => navigator.serviceWorker.ready).then(() => {
+    get("offline-status").textContent = "The browser has saved the app for offline use.";
+  }).catch(() => {
+    get("offline-status").textContent = "This browser could not save the app for offline use.";
+  });
+}

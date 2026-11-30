@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/beacon-core", "crates/beacon"]
+members = ["crates/beacon-core", "crates/beacon", "crates/beacon-wasm"]
 default-members = ["crates/beacon"]
 resolver = "3"
 

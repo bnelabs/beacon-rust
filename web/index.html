@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="BEACON Rust checks financial data and models how payment shortfalls spread.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>BEACON Rust</title>
+  <link rel="icon" href="./assets/beacon-mark.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#study"><img src="./assets/beacon-mark.png" alt=""><strong>BEACON</strong><span>Rust</span></a>
+    <a href="https://github.com/bnelabs/beacon-rust/releases/latest/download/BEACON-macos-arm64.zip">Download Mac app</a>
+  </header>
+  <div class="shell">
+    <nav aria-label="BEACON">
+      <a href="#study" aria-current="page">Study</a>
+      <a href="#data">Import data</a>
+      <a href="#scenarios">Scenarios</a>
+      <a href="#workspace">Workspaces</a>
+    </nav>
+    <main>
+      <section id="study">
+        <header class="section-head">
+          <h1>March 2023 cross-border banking study</h1>
+          <p>See how a funding freeze spreads across ten banking systems.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="comparison-title">
+            <h2 id="comparison-title">Payment comparison</h2>
+            <div class="actions">
+              <button id="baseline" type="button">Run baseline</button>
+              <button id="freeze" class="primary" type="button">Run France funding freeze</button>
+            </div>
+            <div class="metrics" aria-live="polite">
+              <div><p>Baseline</p><output id="baseline-unpaid">Run to see results</output><small id="baseline-note"></small></div>
+              <div><p>France funding freeze</p><output id="freeze-unpaid">Run to see results</output><small id="freeze-note"></small></div>
+            </div>
+            <section id="study-result" class="result" hidden>
+              <header class="section-toolbar">
+                <div><h2>Payments by banking system</h2><p id="selected-study" class="quiet"></p></div>
+                <div class="actions">
+                  <button type="button" data-download="study:json">Save JSON</button>
+                  <button type="button" data-download="study:csv">Save CSV</button>
+                </div>
+              </header>
+              <div id="study-table" class="table-wrap"></div>
+            </section>
+            <p id="study-status" class="status" role="status"></p>
+          </section>
+          <aside aria-labelledby="inputs-title">
+            <h2 id="inputs-title">Study inputs</h2>
+            <dl class="facts">
+              <div><dt>Claims</dt><dd>90</dd></div>
+              <div><dt>Source</dt><dd>Bank for International Settlements</dd></div>
+              <div><dt>Period</dt><dd>31 March 2023</dd></div>
+              <div><dt>Cash</dt><dd>Assumed</dd></div>
+            </dl>
+            <details>
+              <summary>Source and assumptions</summary>
+              <p>Each reported claim is treated as payable at once. Baseline outside cash covers any excess of payments owed over payments due in, plus 2% of gross payments owed. The freeze reduces that outside cash to zero for France.</p>
+              <p>The banking systems represent groups of banks. The result is a modeled balance left unpaid.</p>
+              <a href="https://github.com/bnelabs/beacon-rust/tree/codex/browser-wasm/examples/bis-march-2023">Read the method and source rows</a>
+            </details>
+            <details>
+              <summary>Verification details</summary>
+              <div id="study-proof"><p>Run a case to see its checksum and remaining error.</p></div>
+            </details>
+          </aside>
+        </div>
+      </section>
+
+      <section id="data" hidden>
+        <header class="section-head">
+          <h1>Import financial data</h1>
+          <p>Choose a settings file and the two CSVs that belong with it. Files are read in this browser.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="import-title">
+            <h2 id="import-title">Dataset files</h2>
+            <form id="import-form">
+              <label>Dataset settings <input id="manifest" type="file" accept=".json,application/json" required></label>
+              <label>Observations <input id="observations" type="file" accept=".csv,text/csv" required></label>
+              <label>Exposures <input id="exposures" type="file" accept=".csv,text/csv" required></label>
+              <button class="primary">Check and import</button>
+            </form>
+            <p id="import-status" class="status" role="status"></p>
+            <section class="result" aria-labelledby="dataset-title">
+              <h2 id="dataset-title">What was known by</h2>
+              <form id="dataset-form">
+                <label>Saved dataset <select id="dataset"><option value="">Choose a dataset</option></select></label>
+                <label>UTC cutoff <input id="cutoff" type="text" placeholder="YYYY-MM-DD" required></label>
+                <details>
+                  <summary>Change one institution’s starting cash</summary>
+                  <label>Institution ID <input id="override-bank" type="text"></label>
+                  <label>Starting cash <input id="override-cash" type="number" min="0" step="any"></label>
+                </details>
+                <div class="actions">
+                  <button name="task" value="inspect">Inspect data</button>
+                  <button class="primary" name="task" value="clear">Run clearing</button>
+                </div>
+              </form>
+              <p id="data-status" class="status" role="status"></p>
+              <section id="data-result" hidden>
+                <h2>Payments</h2><p id="data-total"></p>
+                <div id="data-table" class="table-wrap"></div>
+                <div class="actions">
+                  <button type="button" data-download="data:json">Save JSON</button>
+                  <button type="button" data-download="data:csv">Save CSV</button>
+                </div>
+              </section>
+            </section>
+          </section>
+          <aside aria-labelledby="data-detail-title">
+            <h2 id="data-detail-title">Dataset guide</h2>
+            <p>Use the same settings file for later revisions. BEACON checks the declared identity, dates, currency and who owes whom.</p>
+            <a href="https://github.com/bnelabs/beacon-rust/tree/codex/browser-wasm/examples/bis-march-2023">Use the study’s CSV files</a>
+            <details>
+              <summary>Verification details</summary>
+              <div id="data-proof"><p>Inspect a dataset to read its cutoff and receipt.</p></div>
+            </details>
+          </aside>
+        </div>
+      </section>
+
+      <section id="scenarios" hidden>
+        <header class="section-head">
+          <h1>Scenarios</h1>
+          <p>Compare payment priority, forced sales, funding stress, regulatory measures and estimated links.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="scenario-title">
+            <h2 id="scenario-title">Run a calculation</h2>
+            <form id="scenario-form">
+              <label>Method
+                <select id="method">
+                  <option value="priority">Payment priority</option><option value="forced_sales">Forced sales</option>
+                  <option value="funding">Funding stress</option><option value="regulatory">Regulatory ratios</option>
+                  <option value="estimated_links">Estimated links</option><option value="price_fit">Fit price impact</option>
+                </select>
+              </label>
+              <label>Input JSON <small>Optional · uses sample settings when empty</small><input type="file" id="scenario-input" accept=".json"></label>
+              <label id="saved-fit-label" hidden>Saved price fit <input type="file" id="saved-fit" accept=".json"></label>
+              <button class="primary">Run scenario</button>
+            </form>
+            <p id="scenario-status" class="status" role="status"></p>
+            <section class="result" id="scenario-result" hidden>
+              <header class="section-toolbar"><h2>Result</h2><button id="scenario-download">Save JSON</button></header>
+              <div id="scenario-summary"></div>
+              <details><summary>Full result and verification details</summary><pre id="scenario-details"></pre></details>
+            </section>
+          </section>
+          <aside aria-labelledby="models-title">
+            <h2 id="models-title">Model inventory</h2>
+            <div id="models"></div>
+            <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/scenarios.md">Read the scenario guide</a>
+          </aside>
+        </div>
+      </section>
+
+      <section id="workspace" hidden>
+        <header class="section-head">
+          <h1>Workspaces and replay</h1>
+          <p>Keep a portable copy of your data or check a result from another BEACON app.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="workspace-title">
+            <h2 id="workspace-title">Browser workspaces</h2>
+            <label class="workspace-label">Current workspace <select id="workspace-picker"></select></label>
+            <button type="button" id="backup">Save workspace backup</button>
+            <form id="restore-form">
+              <label>Backup file <input type="file" id="restore-file" accept=".beacon-backup,.json" required></label>
+              <button class="primary">Verify and open as a new workspace</button>
+            </form>
+            <p id="workspace-status" class="status" role="status"></p>
+            <section class="result" aria-labelledby="replay-title">
+              <h2 id="replay-title">Check a saved result</h2>
+              <form id="replay-form">
+                <label>Result JSON <input type="file" id="replay-file" accept=".json" required></label>
+                <label>Calculation
+                  <select id="replay-method">
+                    <option value="clear">Clearing</option><option value="priority">Payment priority</option>
+                    <option value="forced_sales">Forced sales</option><option value="funding">Funding stress</option>
+                    <option value="regulatory">Regulatory ratios</option><option value="estimated_links">Estimated links</option>
+                    <option value="price_fit">Price impact fit</option>
+                  </select>
+                </label>
+                <button>Verify and replay</button>
+              </form>
+              <p id="replay-status" class="status" role="status"></p>
+            </section>
+          </section>
+          <aside aria-labelledby="storage-title">
+            <h2 id="storage-title">Where your files are saved</h2>
+            <p>Imported data is saved for this site in this browser. A backup is a file you can save, take to the Mac app, or open in a separate workspace.</p>
+            <p id="offline-status">The app can prepare its files for offline use.</p>
+          </aside>
+        </div>
+      </section>
+      <footer>BEACON Rust · Browser preview · Work in progress.</footer>
+    </main>
+  </div>
+</body>
+</html>

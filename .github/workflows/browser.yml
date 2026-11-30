@@ -1,0 +1,80 @@
+name: Browser preview
+
+on:
+  push:
+    branches: [codex/browser-wasm]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beacon-browser-pages
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install the verified browser build tools
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy --target wasm32-unknown-unknown
+          rustup override set 1.99.1
+          version=0.2.130
+          package="wasm-bindgen-$version-x86_64-unknown-linux-musl.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$package" -o "$RUNNER_TEMP/$package"
+          printf '%s  %s\n' 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f "$RUNNER_TEMP/$package" | sha256sum -c
+          mkdir "$RUNNER_TEMP/wasm-bindgen"
+          tar -xzf "$RUNNER_TEMP/$package" --strip-components=1 -C "$RUNNER_TEMP/wasm-bindgen"
+          printf '%s\n' "$RUNNER_TEMP/wasm-bindgen" >> "$GITHUB_PATH"
+      - name: Check shared Rust and build WebAssembly
+        run: |
+          cargo fmt --all --check
+          cargo clippy --locked -p beacon-wasm --target wasm32-unknown-unknown -- -D warnings
+          cargo test --release --locked -p beacon-core
+          cargo build --release --locked -p beacon-wasm --target wasm32-unknown-unknown
+          mkdir -p dist/site/assets dist/site/pkg
+          cp web/*.html web/*.css web/*.js dist/site/
+          cp assets/beacon-mark.png dist/site/assets/
+          sed -i "s/__ASSET_VERSION__/$GITHUB_SHA/g" dist/site/service-worker.js
+          wasm-bindgen --target web --out-dir dist/site/pkg --out-name beacon_wasm target/wasm32-unknown-unknown/release/beacon_wasm.wasm
+      - name: Check the built WebAssembly
+        run: node --test web/tests/engine.mjs
+      - name: Test browser workflows online and offline
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1
+          npx --no-install playwright install --with-deps chromium
+          node --test web/tests/browser.mjs
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist/site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: browser-review
+          path: dist/browser-review/*.png
+          if-no-files-found: ignore
+
+  deploy:
+    if: github.ref == 'refs/heads/codex/browser-wasm'
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish the verified browser preview
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

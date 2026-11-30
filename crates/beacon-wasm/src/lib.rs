@@ -1,0 +1,262 @@
+use anyhow::{Context, Result};
+use beacon_core::{
+    Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, calibration, estimation,
+    fire_sale, funding, layered, parse_cutoff, regulatory, study,
+};
+use chrono::Utc;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use wasm_bindgen::prelude::*;
+
+#[path = "../../beacon/src/model_inventory.rs"]
+mod model_inventory;
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    Study {
+        cutoff: Option<String>,
+        funding_freeze: bool,
+    },
+    Import {
+        manifest: String,
+        observations: String,
+        exposures: String,
+        previous: Option<Dataset>,
+    },
+    Inspect {
+        dataset: Dataset,
+        cutoff: String,
+    },
+    Clear {
+        dataset: Dataset,
+        cutoff: String,
+        starting_cash: Option<EndowmentOverride>,
+    },
+    Replay {
+        result: Box<Run>,
+    },
+    Csv {
+        result: Box<Run>,
+    },
+    Scenario {
+        kind: Scenario,
+        input: Option<Value>,
+        saved_fit: Option<Box<calibration::Report>>,
+    },
+    ReplayScenario {
+        kind: Scenario,
+        report: Value,
+    },
+    Backup {
+        state: backup::State,
+    },
+    VerifyBackup {
+        archive: backup::Archive,
+    },
+    Models {
+        id: Option<String>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Scenario {
+    Priority,
+    ForcedSales,
+    Funding,
+    Regulatory,
+    EstimatedLinks,
+    PriceFit,
+}
+
+/// Run a named operation over explicitly supplied data. This interface does no I/O.
+#[wasm_bindgen]
+pub fn dispatch(request_json: &str) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let request = serde_json::from_str(request_json)?;
+        Ok(serde_json::to_string(&run(request)?)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
+fn run(request: Request) -> Result<Value> {
+    Ok(match request {
+        Request::Study {
+            cutoff,
+            funding_freeze,
+        } => {
+            let inputs = study::dataset()?
+                .as_of(parse_cutoff(cutoff.as_deref().unwrap_or(study::KNOWN_BY))?);
+            let assumptions = if funding_freeze {
+                study::funding_freeze()
+            } else {
+                Assumptions::default()
+            };
+            serde_json::to_value(Run::new(inputs, assumptions)?)?
+        }
+        Request::Import {
+            manifest,
+            observations,
+            exposures,
+            previous,
+        } => {
+            let batch = Batch::parse(
+                manifest.as_bytes(),
+                observations.as_bytes(),
+                exposures.as_bytes(),
+            )?;
+            let received = Utc::now();
+            let (dataset, summary) = Dataset::import(previous, batch, received, received)?;
+            json!({"dataset": dataset, "summary": summary})
+        }
+        Request::Inspect { dataset, cutoff } => {
+            let inputs = dataset.as_of(parse_cutoff(&cutoff)?);
+            json!({"certificate": inputs.certify()?, "inputs": inputs})
+        }
+        Request::Clear {
+            dataset,
+            cutoff,
+            starting_cash,
+        } => {
+            let inputs = dataset.as_of(parse_cutoff(&cutoff)?);
+            serde_json::to_value(Run::new(
+                inputs,
+                Assumptions {
+                    endowment_override: starting_cash,
+                },
+            )?)?
+        }
+        Request::Replay { result } => serde_json::to_value(result.replay()?)?,
+        Request::Csv { result } => json!({"csv": payments_csv(&result.replay()?)?}),
+        Request::Scenario {
+            kind,
+            input,
+            saved_fit,
+        } => kind.solve(input, saved_fit.map(|fit| *fit))?,
+        Request::ReplayScenario { kind, report } => kind.replay(report)?,
+        Request::Backup { state } => {
+            serde_json::to_value(backup::Archive::new(state, Utc::now())?)?
+        }
+        Request::VerifyBackup { archive } => {
+            archive.verify()?;
+            serde_json::to_value(archive)?
+        }
+        Request::Models { id } => match id {
+            Some(id) => {
+                serde_json::to_value(model_inventory::card(&id).context("Unknown BEACON model.")?)?
+            }
+            None => serde_json::to_value(model_inventory::CARDS)?,
+        },
+    })
+}
+
+impl Scenario {
+    fn solve(self, input: Option<Value>, saved_fit: Option<calibration::Report>) -> Result<Value> {
+        anyhow::ensure!(
+            saved_fit.is_none() || matches!(self, Self::ForcedSales),
+            "A saved fit applies to forced sales."
+        );
+        Ok(match self {
+            Self::Priority => serde_json::to_value(layered::LayeredRun::new(
+                chosen_input(input, layered::LayeredInput::example)?,
+                Default::default(),
+            )?)?,
+            Self::ForcedSales => {
+                let mut inputs = chosen_input(input, fire_sale::Inputs::example)?;
+                if let Some(fit) = saved_fit {
+                    fit.apply(&mut inputs)?;
+                }
+                serde_json::to_value(fire_sale::Run::new(inputs, Default::default())?)?
+            }
+            Self::Funding => serde_json::to_value(funding::Run::new(
+                chosen_input(input, funding::Inputs::example)?,
+                Default::default(),
+            )?)?,
+            Self::Regulatory => serde_json::to_value(regulatory::Run::new(
+                chosen_input(input, regulatory::Inputs::example)?,
+                Default::default(),
+            )?)?,
+            Self::EstimatedLinks => serde_json::to_value(estimation::Run::new(
+                chosen_input(input, estimation::Inputs::example)?,
+                Default::default(),
+            )?)?,
+            Self::PriceFit => serde_json::to_value(calibration::Report::new(chosen_input(
+                input,
+                calibration::Input::example,
+            )?)?)?,
+        })
+    }
+
+    fn replay(self, report: Value) -> Result<Value> {
+        Ok(match self {
+            Self::Priority => serde_json::to_value(
+                serde_json::from_value::<layered::LayeredRun>(report)?.replay()?,
+            )?,
+            Self::ForcedSales => {
+                serde_json::to_value(serde_json::from_value::<fire_sale::Run>(report)?.replay()?)?
+            }
+            Self::Funding => {
+                serde_json::to_value(serde_json::from_value::<funding::Run>(report)?.replay()?)?
+            }
+            Self::Regulatory => {
+                serde_json::to_value(serde_json::from_value::<regulatory::Run>(report)?.replay()?)?
+            }
+            Self::EstimatedLinks => {
+                serde_json::to_value(serde_json::from_value::<estimation::Run>(report)?.replay()?)?
+            }
+            Self::PriceFit => serde_json::to_value(
+                serde_json::from_value::<calibration::Report>(report)?.replay()?,
+            )?,
+        })
+    }
+}
+
+fn chosen_input<T: DeserializeOwned>(
+    input: Option<Value>,
+    sample: impl FnOnce() -> beacon_core::Result<T>,
+) -> Result<T> {
+    match input {
+        Some(input) => Ok(serde_json::from_value(input)?),
+        None => Ok(sample()?),
+    }
+}
+
+fn payments_csv(run: &Run) -> Result<String> {
+    let mut writer = csv::Writer::from_writer(Vec::new());
+    let Vintage {
+        manifest, as_of, ..
+    } = &run.inputs;
+    writer.write_record([
+        "dataset",
+        "data_kind",
+        "as_of",
+        "input_digest",
+        "scenario_digest",
+        "solver",
+        "currency",
+        "institution",
+        "outside_cash",
+        "amount_owed",
+        "amount_paid",
+        "unpaid",
+    ])?;
+    for row in &run.result.institutions {
+        writer.serialize((
+            &manifest.dataset_id,
+            manifest.data_kind,
+            as_of,
+            &run.certificate.input_digest,
+            &run.scenario_digest,
+            &run.solver.version,
+            manifest.network.unit,
+            &row.institution,
+            row.endowment,
+            row.nominal,
+            row.paid,
+            row.shortfall,
+        ))?;
+    }
+    Ok(String::from_utf8(writer.into_inner()?)?)
+}

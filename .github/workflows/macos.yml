@@ -2,7 +2,7 @@ name: Apple Silicon
 
 on:
   push:
-    branches: [main, 'codex/**']
+    branches: [main, 'codex/**', '!codex/browser-wasm']
     tags: ['v[0-9]*']
   pull_request:
   workflow_dispatch:
