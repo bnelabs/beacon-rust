@@ -3,7 +3,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use chrono::{DateTime, NaiveDate, Utc};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
 
 use crate::{Error, Result, invalid, sha256, valid_sha256};
 
@@ -196,6 +196,7 @@ struct SavedFiling {
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct CompanyHistory {
+    #[serde(deserialize_with = "decimal_keys")]
     profiles: BTreeMap<usize, Profile>,
     reports: BTreeMap<String, Vec<SavedFiling>>,
     receipts: Vec<Receipt>,
@@ -203,7 +204,29 @@ struct CompanyHistory {
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(transparent)]
-pub struct History(BTreeMap<Cik, CompanyHistory>);
+pub struct History(#[serde(deserialize_with = "decimal_keys")] BTreeMap<Cik, CompanyHistory>);
+
+// A JSON object stores its keys as text, including inside tagged commands.
+fn decimal_keys<'de, D, K, V>(deserializer: D) -> std::result::Result<BTreeMap<K, V>, D::Error>
+where
+    D: Deserializer<'de>,
+    K: FromStr + Ord + fmt::Display,
+    K::Err: fmt::Display,
+    V: Deserialize<'de>,
+{
+    BTreeMap::<String, V>::deserialize(deserializer)?
+        .into_iter()
+        .map(|(text, value)| {
+            let key: K = text.parse().map_err(de::Error::custom)?;
+            if key.to_string() != text {
+                return Err(de::Error::custom(
+                    "Invalid decimal key in saved EDGAR history.",
+                ));
+            }
+            Ok((key, value))
+        })
+        .collect()
+}
 
 #[derive(Debug, Serialize)]
 pub struct Company {

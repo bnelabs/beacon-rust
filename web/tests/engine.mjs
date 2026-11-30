@@ -2,11 +2,28 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatch, finish_monitor, finish_releases, import_archive, import_csv, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
+import { dispatch, finish_monitor, finish_releases, import_archive, import_csv, import_filings, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
 
 initSync({ module: readFileSync(new URL("../../dist/site/pkg/beacon_wasm_bg.wasm", import.meta.url)) });
 const run = (request) => JSON.parse(dispatch(JSON.stringify(request)));
 const file = (name) => readFileSync(new URL("../../examples/bis-march-2023/" + name, import.meta.url), "utf8");
+
+test("saved SEC company and receipt keys can reopen in a browser workspace and its backup", () => {
+  const bytes = readFileSync(new URL("../../fixtures/filings/jpm-filings-excerpt.json", import.meta.url));
+  const { imported, history } = JSON.parse(import_filings(JSON.stringify({
+    company: "19617", history: null, older_file: null,
+  }), bytes));
+  const request = {
+    action: "filings", history, company: "19617", cutoff: imported.receipt.first_seen_at,
+  };
+  const view = run(request);
+  assert.equal(view.filings.length, 3);
+  assert.equal(view.filings[0].filing.period_end, "2026-09-30");
+  assert.equal(run({ ...request, cutoff: "2026-11-10" }).filings.length, 0);
+  const archive = run({ action: "backup", state: { datasets: [], monitoring: [], filings: history } });
+  const copy = run({ action: "verify_backup", archive });
+  assert.deepEqual(run({ ...request, history: copy.state.filings }), view);
+});
 
 test("the real BIS case reuses the certified input and replays exactly", () => {
   const baseline = run({ action: "study", funding_freeze: false });

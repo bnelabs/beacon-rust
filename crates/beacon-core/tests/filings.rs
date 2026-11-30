@@ -1,5 +1,6 @@
 use beacon_core::filings::{Cik, History, Origin};
 use beacon_core::parse_cutoff;
+use serde::Deserialize;
 
 const JPM: &[u8] = include_bytes!("../../../fixtures/filings/jpm-filings-excerpt.json");
 const MAIN: &str = r#"{
@@ -28,6 +29,27 @@ const BLOCK: &str = r#"{
     "acceptanceDateTime":["2024-08-02T20:32:00Z","2024-08-09T16:45:00Z"]
 }"#;
 const BLOCK_NAME: &str = "CIK0000012345-submissions-001.json";
+
+#[test]
+fn json_workspaces_reopen_through_a_tagged_request() {
+    #[derive(Deserialize)]
+    #[serde(tag = "action", rename_all = "snake_case")]
+    enum Command {
+        Filings { history: History },
+    }
+
+    let now = parse_cutoff("2026-11-30T10:00:00Z").unwrap();
+    let mut history = History::default();
+    history
+        .import_recent(JPM, None, Origin::ImportedFile, now)
+        .unwrap();
+    let bytes = serde_json::to_vec(&serde_json::json!({
+        "action": "filings", "history": history
+    }))
+    .unwrap();
+    let Command::Filings { history } = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(history.as_of(None, now).filings.len(), 3);
+}
 
 #[test]
 fn official_index_excerpt_keeps_the_parent_and_periods_separate() {
