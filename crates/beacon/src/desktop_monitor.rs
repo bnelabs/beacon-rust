@@ -334,6 +334,8 @@ fn series_card(
                 Feed::BoeBankRate => "UK policy rate details",
                 Feed::BoeSonia => "UK overnight rate details",
                 Feed::BlsCpi => "Consumer price index details",
+                Feed::FdicChaseDeposits => "Domestic deposit details",
+                Feed::WorldBankUsBankCredit => "Bank credit details",
             };
             egui::CollapsingHeader::new(details_label)
                 .id_salt(view.contract.id)

@@ -2,7 +2,7 @@
 
 Open **Monitoring** and select **Refresh sources** to fetch from the configured providers. The native app opens the last verified records from its local store. It contacts a provider when you request a refresh or when a schedule is due. If a provider fails or changes its metadata, the card shows the failed check and keeps the prior verified data.
 
-A card shows its latest available value, units, period, and freshness. Each card’s details show source and terms, the full series identity, observations and revision numbers, the certificate, and a local threshold rule. Enter an exact UTC cutoff to inspect an earlier vintage. Provider checks show the latest connection attempt alongside the historical view. A rule is evaluated when the latest visible record has a value within the freshness window.
+A card shows its latest available value, units, period, and freshness. Each card’s details show source and terms, the full series identity, observations and revision numbers, the certificate, and a local threshold rule. Enter an exact UTC cutoff to inspect an earlier vintage. An observation appears after its known publication time, local receipt and certification. The latest saved connection attempt appears if it finished by the cutoff. A rule is evaluated when the latest visible record has a value within the freshness window.
 
 ## Automatic refresh and alert history
 
@@ -25,6 +25,8 @@ Set a threshold in the series’ published units. When a fresh certified value r
 | `boe-bank-rate` | `IUDBEDR`, daily Bank Rate | Percent | 7 calendar days |
 | `boe-sonia` | `IUDSOIA`, daily sterling overnight rate | Percent | 7 calendar days |
 | `bls-cpi` | `CUUR0000SA0`, monthly US consumer prices, before seasonal adjustment | Index, 1982–84 = 100 | 65 calendar days |
+| `fdic-chase-deposits` | `CERT:628/DEPDOM`, quarterly domestic deposits | Billions of US dollars | 190 calendar days |
+| `world-bank-us-bank-credit` | `WDI:2/USA/FD.AST.PRVT.GD.ZS`, annual US bank credit to the private sector | Percent of GDP | 730 calendar days |
 
 The freshness windows are explicit review rules. They measure age from the latest visible period with a value. The provider publication time is unknown for these response formats. BEACON records the local first-seen and certification times. Discovery starts with 45 days for daily series and 730 days for BIS and consumer prices. Incremental refresh overlaps recent periods to capture revisions, up to the same bounds. Exact source identification and the unit rules for each source apply before a response can change the cache. Use **Find a rate or indicator** to locate a source by name or code.
 
@@ -38,11 +40,17 @@ The Bank of England feeds use its public database CSV. Bank Rate shows the polic
 
 US consumer prices use the US city average for all items and urban consumers, before seasonal adjustment. Each value is an index level with 1982–84 equal to 100. BEACON dates each observation at its month end and records missing releases as unavailable. It requests up to three calendar years per call and uses the results inside the monitoring window. [BLS series code](https://www.bls.gov/cpi/factsheets/cpi-series-ids.htm) · [Index base and units](https://www.bls.gov/help/column.htm) · [BLS public data API](https://www.bls.gov/developers/api_signature.htm)
 
+FDIC domestic deposits use one insured bank's certificate number. BEACON checks the FDIC's echoed request, row totals, institution and quarter-end dates. It converts amounts in thousands of US dollars to billions for display and thresholds. Initial collection covers 1,100 calendar days and refresh overlaps up to 365 days before the most recent period. [FDIC BankFind](https://banks.data.fdic.gov/bankfind-suite/bankfind/details/628) · [FDIC API and reporting units](https://api.fdic.gov/banks/docs/)
+
+The World Bank series measures US bank credit to the private sector in World Development Indicators. BEACON checks the country, indicator, unit label, page totals and years. It uses December 31 as the annual observation label and keeps any reported nulls. Initial collection covers about ten years and refresh overlaps up to two years before the most recent period. The source response's dataset update date gives no exact release time for a row. [World Bank series and licence](https://data.worldbank.org/indicator/FD.AST.PRVT.GD.ZS?locations=US) · [Indicators API](https://datahelpdesk.worldbank.org/knowledgebase/articles/898599-indicator-api-queries)
+
 ## CLI
 
 ```sh
 beacon monitor status
 beacon monitor refresh --feed ecb-estr
+beacon monitor refresh --feed fdic-chase-deposits
+beacon monitor refresh --feed world-bank-us-bank-credit
 beacon monitor status --feed ecb-estr --cutoff 2026-11-30
 beacon monitor threshold ecb-estr --above 3
 beacon monitor threshold ecb-estr --clear

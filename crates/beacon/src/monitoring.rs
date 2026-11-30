@@ -4,6 +4,7 @@ use std::time::Duration;
 use anyhow::Result;
 use beacon_core::monitoring::{
     Direction, Feed, Health, ProviderBatch, Refresh, RefreshTicket, Threshold, View, Window,
+    public_request,
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
@@ -259,6 +260,15 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .post("https://api.bls.gov/publicAPI/v1/timeseries/data/")
                 .header("Content-Type", "application/json")
                 .send(payload.as_bytes());
+            Ok((response_body(call)?, None))
+        }
+        Feed::FdicChaseDeposits | Feed::WorldBankUsBankCredit => {
+            let request = public_request(feed, window).expect("bounded public feed");
+            let call = agent
+                .get(request.url)
+                .query_pairs(request.parameters)
+                .header("Accept", "application/json")
+                .call();
             Ok((response_body(call)?, None))
         }
     }

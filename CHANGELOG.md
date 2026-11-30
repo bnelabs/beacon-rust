@@ -4,6 +4,16 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+### Added
+
+- Follow quarterly JPMorgan Chase Bank domestic deposits from FDIC BankFind and annual US bank credit to the private sector from the World Bank. Both feeds include their series identifiers, units, source links and local receipts.
+
+### Fixed
+
+- Historical monitoring views now wait for certification. The previous revision remains visible until its replacement is certified. A provider check appears only after it finished.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added
