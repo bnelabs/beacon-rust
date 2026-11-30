@@ -126,5 +126,5 @@ fn the_funding_shock_changes_cash_and_replays_on_the_same_claims() {
             .endowment,
         0.0
     );
-    assert_eq!(freeze.replay().unwrap(), freeze);
+    assert_eq!(freeze.clone().replay().unwrap(), freeze);
 }
