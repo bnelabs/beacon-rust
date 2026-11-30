@@ -1,6 +1,6 @@
 # March 2023 cross-border banking study
 
-BEACON uses 90 publicly reported claims between commercial banking systems to show how delayed outside funding can affect what other systems receive. The source is the Bank for International Settlements (BIS), Consolidated Banking Statistics, dataflow `WS_CBS_PUB` 1.0. The data period ends on March 31, 2023, a quarter that included the failure of Silicon Valley Bank and the takeover of Credit Suisse. This is a sensitivity study on quarter-end data. Its cash balances, payment timing and outcomes are hypothetical. [BIS data and definitions](https://data.bis.org/topics/CBS) · [Federal Reserve review of the March events](https://www.federalreserve.gov/publications/2023-April-SVB-Supervision-and-Regulation.htm)
+BEACON uses 90 publicly reported claims between commercial banking systems to show how delayed outside funding can affect what other systems receive. The source is the Bank for International Settlements (BIS), Consolidated Banking Statistics, dataflow `WS_CBS_PUB` 1.0. The data period ends on March 31, 2023, a quarter that included the failure of Silicon Valley Bank and the takeover of Credit Suisse. This is a sensitivity study on quarter-end data. Its cash balances, payment timing and outcomes are hypothetical. [BIS data and definitions](https://data.bis.org/topics/CBS) · [Federal Reserve review](https://www.federalreserve.gov/publications/2023-April-SVB-Supervision-and-Regulation.htm) · [FINMA announcement](https://www.finma.ch/en/news/2023/03/20230319-mm-cs-ubs/)
 
 ## Try it
 

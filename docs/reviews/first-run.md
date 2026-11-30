@@ -4,8 +4,9 @@ The first bundle opened directly into clearing and placed the main calculation b
 
 | Task | What to check in a fresh bundle |
 | --- | --- |
-| Start without setup | The Guide offers a three-bank example at launch. A user can run it with the network off and without configuring a provider. |
-| Compare two dates | Run the first version and read USD 14 unpaid. Choose After revision and run again. The result shows USD 4 unpaid and explains why the date matters. |
+| Start without setup | The Guide opens the March 2023 banking study with 90 public BIS claims across ten banking systems. Both runs work without a network or provider setup. |
+| Compare two assumptions | Run the baseline and confirm every balance settles. Run the France funding freeze and check that eight systems fall short, with USD 154.72 billion unpaid in the model. Both reports must carry the same input checksum. |
+| Check when records became available | Open the receipt for the March 2023 network. Enter a cutoff before the November 2026 pinned receipt and confirm the data is unavailable. Restore the study cutoff to see the network again. |
 | Save and check a result | Find Save report near the result. Check that the report, workbook, JSON and CSV are present and the JSON can replay. Open the exact cutoff, solver check and payment network in the detail controls. |
 | Try importing | Save the starter files and use the file picker to select the settings file beside its two CSVs. Confirm the app explains how to recover from a wrong file or a date before receipt. |
 | Find the next workflow | Check that Monitoring, Scenarios, Jobs, Workspace and Connections describe what you can do and point to a first action. Provider, model and data sharing start unselected. |
