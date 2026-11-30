@@ -97,3 +97,19 @@ fn held_out_jump_in_several_signals_requires_no_change_in_the_main_spread() {
     assert!(shock.alert);
     assert!(!shock.spread_only_alert);
 }
+
+#[test]
+fn nyfed_can_withhold_percentiles_while_publishing_the_median_and_volume() {
+    let selection = Selection {
+        from: date(2019, 5, 31),
+        through: date(2019, 5, 31),
+        markets: vec![Market::Us],
+    };
+    let requests = plan(&selection).unwrap();
+    // The provider's readout for this day includes footnote 2 and withholds the spread.
+    let raw = br#"{"refRates":[{"effectiveDate":"2019-05-31","type":"SOFR","percentRate":2.49,"percentPercentile25":"NA","percentPercentile99":"NA","volumeInBillions":1136,"footnoteId":2}]}"#;
+    let batch = Batch::collect(requests[0].part, raw, Utc::now()).unwrap();
+    assert_eq!(batch.observations[0].value, Some(2.49));
+    assert_eq!(batch.observations[1].value, None);
+    assert_eq!(batch.observations[2].value, Some(1136.0));
+}

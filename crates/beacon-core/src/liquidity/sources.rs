@@ -275,10 +275,35 @@ struct NyFedRow {
     effective_date: NaiveDate,
     #[serde(rename = "type")]
     kind: String,
+    #[serde(default, deserialize_with = "nyfed_value")]
     percent_rate: Option<f64>,
+    #[serde(default, deserialize_with = "nyfed_value")]
     percent_percentile25: Option<f64>,
+    #[serde(default, deserialize_with = "nyfed_value")]
     percent_percentile99: Option<f64>,
+    #[serde(default, deserialize_with = "nyfed_value")]
     volume_in_billions: Option<f64>,
+}
+
+#[derive(Deserialize)]
+enum NyFedMissing {
+    #[serde(rename = "NA")]
+    Unavailable,
+}
+
+fn nyfed_value<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<f64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Field {
+        Number(f64),
+        Missing(NyFedMissing),
+    }
+    Ok(match Option::<Field>::deserialize(deserializer)? {
+        Some(Field::Number(value)) => Some(value),
+        Some(Field::Missing(NyFedMissing::Unavailable)) | None => None,
+    })
 }
 
 fn parse_nyfed(source: Source, raw: &[u8]) -> Result<Vec<Observation>> {

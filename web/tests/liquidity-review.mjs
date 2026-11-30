@@ -15,7 +15,7 @@ const batches = requests.map(({ part, url, accept, max_bytes }) => {
     ], { maxBuffer: max_bytes });
     return JSON.parse(collect_liquidity(JSON.stringify(part), response));
   } catch (error) {
-    throw new Error(part.source + " " + part.from + " to " + part.through + ". " + (error.stderr || error.message), { cause: error });
+    throw new Error(part.source + " " + part.from + " to " + part.through + ". " + String(error?.stderr || error?.message || error), { cause: error });
   }
 });
 const report = run({ action: "fit_liquidity", input: { selection, batches } });
