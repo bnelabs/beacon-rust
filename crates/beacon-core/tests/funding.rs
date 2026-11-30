@@ -1,4 +1,5 @@
 use beacon_core::funding::{Driver, Inputs, Outcome, Run, Settings};
+use beacon_core::layered::LayeredInput;
 
 fn direct(shock: f64, impact: f64) -> Inputs {
     let Driver::ClearingShortfall {
@@ -126,8 +127,11 @@ fn coupled_case_requires_complete_and_converged_inputs() {
 
     let mut settings = Settings::default();
     settings.clearing.max_iterations = 1;
-    let error = Run::new(Inputs::example().unwrap(), settings)
-        .unwrap_err()
-        .to_string();
+    let mut unsettled = Inputs::example().unwrap();
+    let Driver::ClearingShortfall { network, .. } = &mut unsettled.driver else {
+        panic!("Expected a clearing example");
+    };
+    **network = LayeredInput::example().unwrap();
+    let error = Run::new(unsettled, settings).unwrap_err().to_string();
     assert!(error.contains("converged clearing shortfalls"));
 }
