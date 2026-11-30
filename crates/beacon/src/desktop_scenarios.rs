@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use beacon_core::fire_sale::{Outcome, Run as FireSaleRun};
+use beacon_core::funding::{Driver, Outcome as FundingOutcome, Run as FundingRun};
 use beacon_core::layered::{DefaultCause, LayeredRun};
 use eframe::egui::{self, Color32, RichText};
 
@@ -11,6 +12,7 @@ pub enum Kind {
     #[default]
     Layered,
     FireSale,
+    Funding,
 }
 
 impl Kind {
@@ -18,6 +20,7 @@ impl Kind {
         match self {
             Self::Layered => "Seniority clearing",
             Self::FireSale => "Coupled fire sale",
+            Self::Funding => "Funding spiral",
         }
     }
 }
@@ -27,6 +30,7 @@ impl Kind {
 pub enum Report {
     Layered(Box<LayeredRun>),
     FireSale(Box<FireSaleRun>),
+    Funding(Box<FundingRun>),
 }
 
 pub enum Action {
@@ -54,7 +58,7 @@ impl Panel {
         egui::ComboBox::from_id_salt("scenario-kind")
             .selected_text(self.kind.label())
             .show_ui(ui, |ui| {
-                for kind in [Kind::Layered, Kind::FireSale] {
+                for kind in [Kind::Layered, Kind::FireSale, Kind::Funding] {
                     ui.selectable_value(&mut self.kind, kind, kind.label());
                 }
             });
@@ -64,6 +68,7 @@ impl Panel {
         let (example_label, filename) = match self.kind {
             Kind::Layered => ("Run seniority example", "BEACON Layered Result.json"),
             Kind::FireSale => ("Run fire-sale example", "BEACON Fire Sale Result.json"),
+            Kind::Funding => ("Run funding example", "BEACON Funding Result.json"),
         };
         let example =
             egui::Button::new(RichText::new(example_label).strong().color(Color32::WHITE))
@@ -99,11 +104,16 @@ impl Panel {
                 fire_sale_result(ui, run, &mut self.selected_layer);
                 return;
             }
+            Some(Report::Funding(run)) => {
+                funding_result(ui, run, &mut self.selected_layer);
+                return;
+            }
             None => {
                 ui.heading(self.kind.label());
                 ui.label(match self.kind {
                     Kind::Layered => "Run the synthetic example to see how a shortfall moves through secured, margin and unsecured claims.",
                     Kind::FireSale => "Run the synthetic example to see how forced sales change prices and clearing losses.",
+                    Kind::Funding => "Run the synthetic example to see how clearing shortfalls and tighter margin reduce the position a holder can finance.",
                 });
                 return;
             }
@@ -199,6 +209,126 @@ impl Panel {
             ui.monospace(&run.input_digest);
         });
     }
+}
+
+fn funding_result(ui: &mut egui::Ui, run: &FundingRun, selected: &mut usize) {
+    let (title, data_kind, unit, as_of, source) = match &run.inputs.driver {
+        Driver::PriceShock {
+            title,
+            data_kind,
+            unit,
+            as_of,
+            source,
+            ..
+        } => (title, data_kind, unit, as_of, source),
+        Driver::ClearingShortfall { network, .. } => (
+            &network.title,
+            &network.data_kind,
+            &network.unit,
+            &network.as_of,
+            &network.source,
+        ),
+    };
+    ui.label(RichText::new(data_kind.to_string()).color(ACCENT).strong());
+    ui.heading(title);
+    if run.holders.len() > 1 {
+        egui::ComboBox::from_id_salt("funding-holder")
+            .selected_text(&run.holders[*selected].institution)
+            .show_ui(ui, |ui| {
+                for (index, holder) in run.holders.iter().enumerate() {
+                    ui.selectable_value(selected, index, &holder.institution);
+                }
+            });
+    } else {
+        ui.label(&run.holders[*selected].institution);
+    }
+    let holder = &run.holders[*selected];
+    let position = match &run.inputs.driver {
+        Driver::PriceShock { position, .. } => position.as_ref(),
+        Driver::ClearingShortfall { positions, .. } => &positions[*selected],
+    };
+    let settlement = &holder.with_margin_feedback;
+
+    if let Some(shortfall) = holder.shortfall {
+        ui.label(format!("Clearing shortfall {shortfall:.2} {unit}"));
+    }
+    ui.label(format!(
+        "{} · initial price move {:+.4} {unit} per unit",
+        holder.asset, holder.initial_price_change
+    ));
+    let (status, color) = match settlement.outcome {
+        FundingOutcome::Equilibrium => ("Equilibrium", ACCENT),
+        FundingOutcome::CapitalExhausted => ("Capital exhausted", ALERT),
+        FundingOutcome::NonPositivePrice => ("Price reached zero or below", ALERT),
+        FundingOutcome::IterationLimit => ("Iteration limit reached", ALERT),
+    };
+    ui.colored_label(
+        color,
+        format!("{status} · {} iterations", settlement.iterations),
+    );
+    if settlement.outcome == FundingOutcome::Equilibrium {
+        ui.label(
+            RichText::new(format!("Price {:.4} {unit} per unit", settlement.price))
+                .size(24.0)
+                .strong(),
+        );
+        ui.label(format!(
+            "Retained {:.4} of {:.4} units · margin {:.2}%",
+            settlement.retained_units,
+            position.units,
+            settlement.margin * 100.0
+        ));
+    }
+    if let Some(amplification) = &holder.amplification {
+        ui.label(format!("Price move amplified {:.5}×", amplification.total));
+    }
+    ui.add_space(6.0);
+    egui::CollapsingHeader::new("Funding evidence").show(ui, |ui| {
+        ui.label(format!(
+            "Starting price {:.4} {unit} · capital {:.4} {unit} · margin {:.2}%",
+            position.initial_price,
+            position.capital,
+            position.margin.initial * 100.0
+        ));
+        ui.label(format!(
+            "Fixed-margin price {:.6} {unit} · {:?}",
+            holder.fixed_margin.price, holder.fixed_margin.outcome
+        ));
+        ui.label(format!(
+            "Last marked capital {:.6} {unit} · last price {:.6} {unit}",
+            settlement.capital, settlement.price
+        ));
+        ui.label(format!(
+            "Fixed-point residuals {:.3e} units and {:.3e} {unit} per unit",
+            settlement.position_residual, settlement.price_residual
+        ));
+        if let Some(amplification) = &holder.amplification {
+            ui.label(format!(
+                "Baseline {:.5}× · loss contribution {:+.5}× · margin contribution {:+.5}×",
+                amplification.baseline,
+                amplification.loss_component,
+                amplification.margin_component
+            ));
+        }
+        if let Some(limit) = holder.small_shock_impact_limit {
+            ui.label(format!(
+                "Constant-margin small-shock impact limit {limit:.6}"
+            ));
+        } else {
+            ui.label("Constant-margin small-shock impact limit is unbounded");
+        }
+    });
+    egui::CollapsingHeader::new("Inputs and solver").show(ui, |ui| {
+        ui.label(source);
+        ui.label(format!("Declared as-of time {}", utc(*as_of)));
+        ui.label(&run.solver_version);
+        ui.label(format!(
+            "Tolerance {:.3e} · cap {}",
+            run.settings.tolerance, run.settings.max_iterations
+        ));
+        ui.label("Input SHA-256");
+        ui.monospace(&run.input_digest);
+    });
 }
 
 fn amount(ui: &mut egui::Ui, value: f64) {

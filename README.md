@@ -29,4 +29,4 @@ Without `--db`, the app and CLI use `~/Library/Application Support/BEACON/beacon
 
 Keep private input files in the ignored `local/` directory or outside the checkout. Committed fixtures use synthetic data.
 
-See [monitoring and source contracts](docs/monitoring.md) and [the v1 format and clearing example](docs/offline-format-v1.md) for column definitions, certification rules and the hand calculation. [Migration plan](docs/rust-migration-plan.md) · [Milestone reviews](docs/milestone-reviews.md) · [Pinned BEACON 6.2.4 reference](https://github.com/bnelabs/beacon/tree/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8)
+The [scenario guide](docs/scenarios.md) covers seniority clearing, coupled fire sales and the funding spiral. See [monitoring and source contracts](docs/monitoring.md) and [the v1 format and clearing example](docs/offline-format-v1.md) for column definitions, certification rules and the hand calculation. [Migration plan](docs/rust-migration-plan.md) · [Milestone reviews](docs/milestone-reviews.md) · [Pinned BEACON 6.2.4 reference](https://github.com/bnelabs/beacon/tree/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8)

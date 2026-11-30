@@ -126,8 +126,17 @@ enum ScenarioCommand {
         #[arg(long)]
         max_rounds: Option<u32>,
     },
+    /// Trace an external price shock or clearing shortfall through funding margin.
+    FundingSpiral {
+        #[arg(long, value_name = "FILE")]
+        input: Option<PathBuf>,
+        #[arg(long)]
+        max_iterations: Option<u32>,
+    },
     /// Recompute and verify a fire-sale run from exported JSON.
     ReplayFireSale { result: PathBuf },
+    /// Recompute and verify a funding spiral run from exported JSON.
+    ReplayFundingSpiral { result: PathBuf },
     /// Recompute and verify a layered run from exported JSON.
     ReplayLayered { result: PathBuf },
 }
@@ -143,8 +152,18 @@ fn main() -> Result<()> {
             ScenarioCommand::FireSale { input, max_rounds } => {
                 print_json(&scenarios::run_fire_sale(input.as_deref(), max_rounds)?)
             }
+            ScenarioCommand::FundingSpiral {
+                input,
+                max_iterations,
+            } => print_json(&scenarios::run_funding_spiral(
+                input.as_deref(),
+                max_iterations,
+            )?),
             ScenarioCommand::ReplayFireSale { result } => {
                 print_json(&scenarios::replay_fire_sale(&result)?)
+            }
+            ScenarioCommand::ReplayFundingSpiral { result } => {
+                print_json(&scenarios::replay_funding_spiral(&result)?)
             }
             ScenarioCommand::ReplayLayered { result } => {
                 print_json(&scenarios::replay_layers(&result)?)

@@ -29,3 +29,17 @@ beacon scenario fire-sale
 beacon scenario fire-sale --input fixtures/fire-sale/scenario.json > result.json
 beacon scenario replay-fire-sale result.json
 ```
+
+## Funding spiral
+
+Choose **Funding spiral** under **Scenarios**. The example first clears USD 100 owed by Bank A to Bank B. Bank A can pay USD 50. Raising USD 50 at the initial USD 10 asset price would take five units. At USD 0.01 per unit sold, that implies an initial USD 0.05 decline. The model then computes how much of the declared one-unit position can still be financed after capital is marked and the margin requirement changes. Bank B has no shortfall and no price shock in its own model.
+
+The JSON input specifies either a `price_shock` with its source, timestamp, currency, signed price change and one holder, or a `clearing_shortfall` with a layered network and declared funding positions. A funding position names its institution and asset and uses the scenario currency for price per unit, equity and impact per unit sold. It also declares units and the margin parameters. Every defaulting institution in a clearing-driven scenario requires a position. Optional positions at other institutions show their zero-shortfall outcome. Each position is solved independently. The shortfall translation uses the declared initial price as a first-order estimate and describes sales separate from the modeled holder's subsequent deleveraging.
+
+Results show equilibrium or a termination reason, the last price and capital, retained units, and the residual in both units and price. The report compares constant and responsive margins and gives an amplification decomposition when both settle. The impact limit describes the linearized, constant-margin, small-shock case. Larger shocks can exhaust capital even below that limit. Use the coupled fire-sale model for a shared market with endogenous sales across portfolios. [Synthetic funding input](../fixtures/funding-spiral/scenario.json) · [Pinned liquidity spiral](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/risk/liquidity_spiral.py)
+
+```sh
+beacon scenario funding-spiral
+beacon scenario funding-spiral --input fixtures/funding-spiral/scenario.json > result.json
+beacon scenario replay-funding-spiral result.json
+```

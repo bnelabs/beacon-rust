@@ -192,6 +192,9 @@ impl Desktop {
                         desktop_scenarios::Kind::FireSale => desktop_scenarios::Report::FireSale(
                             Box::new(scenarios::run_fire_sale(path.as_deref(), None)?),
                         ),
+                        desktop_scenarios::Kind::Funding => desktop_scenarios::Report::Funding(
+                            Box::new(scenarios::run_funding_spiral(path.as_deref(), None)?),
+                        ),
                     };
                     Ok(Update::Scenario(report))
                 });

@@ -118,6 +118,51 @@ def compare_fire_sale_reference(reference, report):
     assert report["feedback"]["added_capital_loss"] == expected.amplification.feedback_mark_to_market_loss
 
 
+def compare_funding_reference(reference, report):
+    inputs = report["inputs"]["driver"]
+    settings = report["settings"]
+    by_institution = {position["institution"]: position for position in inputs["positions"]}
+    assert report["clearing"]["total_shortfall"] == 50.0
+    for holder in report["holders"]:
+        position = by_institution[holder["institution"]]
+        margin = position["margin"]
+        parameters = reference.SpiralParameters(
+            price=position["initial_price"],
+            position=position["units"],
+            capital=position["capital"],
+            margin=margin["initial"],
+            price_impact=position["price_impact"],
+            margin_sensitivity=margin["sensitivity"],
+            reference_volatility=margin["reference_volatility"],
+            min_margin=margin["lower"],
+            max_margin=margin["upper"],
+        )
+        shock = reference.shock_from_shortfall(
+            holder["shortfall"], price=parameters.price, price_impact=parameters.price_impact
+        )
+        assert holder["initial_price_change"] == shock
+        model = reference.LiquiditySpiralModel(
+            parameters, tolerance=settings["tolerance"], max_iterations=settings["max_iterations"]
+        )
+        for key, feedback in (("fixed_margin", False), ("with_margin_feedback", True)):
+            expected = model.cascade(shock, margin_feedback=feedback)
+            observed = holder[key]
+            assert expected.converged and not expected.fully_liquidated
+            assert observed["outcome"] == "equilibrium"
+            np.testing.assert_allclose(
+                [observed["price"], observed["retained_units"], observed["capital"], observed["margin"]],
+                [expected.final_price, expected.final_position, expected.final_capital, expected.margin_after],
+                rtol=0, atol=2e-12,
+            )
+        split = model.amplitude_decomposition(shock)
+        observed = holder["amplification"]
+        np.testing.assert_allclose(
+            [observed["total"], observed["loss_component"], observed["margin_component"]],
+            [split["total_amplification"], split["loss_spiral"], split["margin_spiral"]],
+            rtol=0, atol=5e-11,
+        )
+
+
 def main(app_path, kernel_path, fire_sale_path, spiral_path):
     binary = app_path.resolve() / "Contents/MacOS/beacon"
     fixture = Path(__file__).resolve().parents[1] / "fixtures/three-bank"
@@ -125,7 +170,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path):
     package.__path__ = []
     sys.modules[package.__name__] = package
     kernel = reference_module(kernel_path, "beacon_reference.clearing")
-    reference_module(spiral_path, "beacon_reference.liquidity_spiral")
+    spiral = reference_module(spiral_path, "beacon_reference.liquidity_spiral")
     reference = reference_module(fire_sale_path, "beacon_reference.fire_sale")
 
     with TemporaryDirectory(prefix="beacon-bundle-") as temporary:
@@ -230,6 +275,14 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path):
         fire_sale_file.write_text(json.dumps(fire_sale))
         assert fire_sale == command("scenario", "replay-fire-sale", fire_sale_file)
         assert command("scenario", "fire-sale", "--max-rounds", "1")["coupled"]["outcome"]["status"] == "round_limit"
+        funding = command("scenario", "funding-spiral")
+        compare_funding_reference(spiral, funding)
+        funding_file = root / "funding.json"
+        funding_file.write_text(json.dumps(funding))
+        assert funding == command("scenario", "replay-funding-spiral", funding_file)
+        capped_funding = command("scenario", "funding-spiral", "--max-iterations", "1")
+        assert capped_funding["holders"][0]["with_margin_feedback"]["outcome"] == "iteration_limit"
+        print("The funding shock, positions, margin and amplification matched the pinned spiral.")
         print("Coupled fire sale matched the pinned round path and zero-impact comparison.")
         print("Layered clearing matched BEACON 6.2.4 payments and default causes and replayed exactly.")
         print("Fresh bundle passed import, restart, vintage, idempotence, export, replay and 6.2.4 parity.")

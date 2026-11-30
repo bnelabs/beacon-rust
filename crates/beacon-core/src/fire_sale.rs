@@ -244,7 +244,7 @@ impl Inputs {
 }
 
 impl Margin {
-    fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         validate_amount("Margin sensitivity", self.sensitivity)?;
         validate_amount("Reference volatility", self.reference_volatility)?;
         if !(0.0 < self.lower
@@ -259,7 +259,7 @@ impl Margin {
         Ok(())
     }
 
-    fn after_mark(&self, mark: f64, initial_value: f64) -> Result<f64> {
+    pub(crate) fn after_mark(&self, mark: f64, initial_value: f64) -> Result<f64> {
         let scale = if initial_value > 0.0 {
             initial_value
         } else {
