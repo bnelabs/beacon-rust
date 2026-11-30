@@ -6,17 +6,25 @@ on:
     tags: ['v[0-9]*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      apple_runner:
+        description: Apple Silicon runner
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-26
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ inputs.apple_runner && format('-{0}', inputs.apple_runner) || '' }}
   cancel-in-progress: true
 
 jobs:
   offline-slice:
-    runs-on: macos-15
+    runs-on: ${{ inputs.apple_runner || 'macos-15' }}
     timeout-minutes: 30
     env:
       MACOSX_DEPLOYMENT_TARGET: '15.0'
