@@ -1,3 +1,4 @@
+mod assistant;
 mod backup;
 mod export;
 mod jobs;
@@ -11,6 +12,8 @@ mod workflow;
 
 #[cfg(target_os = "macos")]
 mod desktop;
+#[cfg(target_os = "macos")]
+mod desktop_assistant;
 #[cfg(target_os = "macos")]
 mod desktop_estimation;
 #[cfg(target_os = "macos")]
@@ -34,7 +37,7 @@ use anyhow::Result;
 use beacon_core::monitoring::{Direction, Feed, Threshold};
 use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, parse_cutoff};
 use chrono::Utc;
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use serde::Serialize;
 
 use crate::store::Store;
@@ -119,6 +122,11 @@ enum Command {
         /// A fire-sale scenario this connection may run with the fit.
         #[arg(long, value_name = "FILE")]
         fire_sale_scenario: Option<PathBuf>,
+    },
+    /// Use a chosen inference provider to run BEACON tools.
+    Assistant {
+        #[command(subcommand)]
+        command: AssistantCommand,
     },
     #[cfg(target_os = "macos")]
     /// Launch an isolated desktop, measure readiness and idle memory, and exit.
@@ -222,6 +230,36 @@ enum JobCommand {
         id: u64,
         #[arg(long, value_name = "NEW_FOLDER")]
         output: Option<PathBuf>,
+    },
+}
+
+#[derive(Args)]
+struct ConnectionArgs {
+    #[arg(long, value_enum)]
+    provider: assistant::Provider,
+    #[arg(long, value_name = "URL")]
+    base_url: Option<String>,
+}
+
+#[derive(Subcommand)]
+enum AssistantCommand {
+    /// List available models without running one.
+    Models {
+        #[command(flatten)]
+        connection: ConnectionArgs,
+    },
+    /// Ask a selected model to use BEACON tools.
+    Run {
+        #[command(flatten)]
+        connection: ConnectionArgs,
+        #[arg(long)]
+        model: String,
+        #[arg(long)]
+        task: String,
+        #[arg(long, value_name = "FILE")]
+        sale_history: Option<PathBuf>,
+        #[arg(long, value_name = "FILE")]
+        fire_sale_scenario: Option<PathBuf>,
     },
 }
 
@@ -414,6 +452,7 @@ fn main() -> Result<()> {
             sale_history,
             fire_sale_scenario,
         }),
+        Some(Command::Assistant { command }) => assistant_command(args.db, command),
         Some(Command::Demo {
             cutoff,
             endowment,
@@ -520,6 +559,7 @@ fn main() -> Result<()> {
                     | Command::Demo { .. }
                     | Command::Scenario { .. }
                     | Command::Mcp { .. }
+                    | Command::Assistant { .. }
                     | Command::Backup { .. },
                 ) => {
                     unreachable!()
@@ -562,6 +602,34 @@ fn job(db: &Path, command: JobCommand) -> Result<()> {
                 export::write(&run, &path)?;
             }
             print_json(&run)
+        }
+    }
+}
+
+fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> Result<()> {
+    let key = std::env::var("BEACON_ASSISTANT_API_KEY").ok();
+    match command {
+        AssistantCommand::Models { connection } => {
+            let connection =
+                assistant::Connection::new(connection.provider, connection.base_url.as_deref())?;
+            let models = connection.models(key.as_deref())?;
+            print_json(&serde_json::json!({"host":connection.destination(),"models":models}))
+        }
+        AssistantCommand::Run {
+            connection,
+            model,
+            task,
+            sale_history,
+            fire_sale_scenario,
+        } => {
+            let connection =
+                assistant::Connection::new(connection.provider, connection.base_url.as_deref())?;
+            let tools = model_tools::Tools {
+                workspace,
+                sale_history,
+                fire_sale_scenario,
+            };
+            print_json(&connection.run(key.as_deref(), &model, &task, &tools)?)
         }
     }
 }

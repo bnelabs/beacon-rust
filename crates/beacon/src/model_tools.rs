@@ -36,6 +36,21 @@ pub(crate) struct SalesArgs {
 }
 
 impl Tools {
+    pub(crate) fn call(&self, name: &str, arguments: &str) -> Result<Value> {
+        match name {
+            "list_datasets" => {
+                let fields: serde_json::Map<String, Value> = serde_json::from_str(arguments)?;
+                anyhow::ensure!(fields.is_empty(), "Listing datasets takes no arguments.");
+                self.list_datasets()
+            }
+            "inspect_cutoff" => self.inspect(serde_json::from_str(arguments)?),
+            "run_clearing" => self.clear(serde_json::from_str(arguments)?),
+            "fit_sale_impact" => self.fit_impact(serde_json::from_str(arguments)?),
+            "run_fitted_fire_sale" => self.run_fitted_sale(serde_json::from_str(arguments)?),
+            _ => bail!("BEACON does not provide that tool."),
+        }
+    }
+
     pub(crate) fn list_datasets(&self) -> Result<Value> {
         let Some(path) = &self.workspace else {
             return Ok(json!({"datasets": [], "sample_available": true}));
@@ -183,5 +198,5 @@ fn load_selected<T: serde::de::DeserializeOwned>(
 ) -> Result<T> {
     let path = path.with_context(|| choose.to_owned())?;
     let bytes = read_bounded(path, 16 * 1024 * 1024).with_context(|| read.to_owned())?;
-    Ok(serde_json::from_slice(&bytes).with_context(|| read.to_owned())?)
+    serde_json::from_slice(&bytes).with_context(|| read.to_owned())
 }

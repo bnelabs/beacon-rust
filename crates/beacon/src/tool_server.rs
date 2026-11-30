@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
-use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{
+    CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig, Tool,
+};
 use rmcp::{
     ErrorData, ServerHandler, ServiceExt, tool, tool_handler, tool_router, transport::stdio,
 };
@@ -15,7 +17,10 @@ use crate::model_tools::{ClearingArgs, SalesArgs, Tools};
 struct Server {
     tools: Tools,
     calculation: Arc<Semaphore>,
-    tool_router: ToolRouter<Self>,
+}
+
+pub(crate) fn catalogue() -> Vec<Tool> {
+    Server::tool_router().list_all()
 }
 
 pub(crate) fn serve(tools: Tools) -> Result<()> {
@@ -27,7 +32,6 @@ pub(crate) fn serve(tools: Tools) -> Result<()> {
         let server = Server {
             tools,
             calculation: Arc::new(Semaphore::new(1)),
-            tool_router: Server::tool_router(),
         };
         server.serve(stdio()).await?.waiting().await?;
         Ok(())

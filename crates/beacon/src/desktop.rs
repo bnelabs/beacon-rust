@@ -13,6 +13,7 @@ use beacon_core::{Assumptions, Clock, EXAMPLE_AFTER, EXAMPLE_BEFORE, Run, parse_
 use chrono::{DateTime, SecondsFormat, Utc};
 use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 
+use crate::desktop_assistant::{self, Action as AssistantAction};
 use crate::desktop_jobs::{self, Action as JobAction};
 use crate::desktop_monitor::{self, Action};
 use crate::desktop_network::{self, NetworkView};
@@ -88,6 +89,7 @@ enum Page {
     Scenarios,
     Jobs,
     Workspace,
+    Connections,
 }
 
 struct Desktop {
@@ -101,6 +103,7 @@ struct Desktop {
     legacy_cutoff: String,
     legacy_exposures: desktop_storage::Exposures,
     archived_jobs: desktop_jobs::Panel,
+    assistant: desktop_assistant::Panel,
     queue_worker: Option<QueueWorker>,
     db: PathBuf,
     catalogue: Vec<(String, String)>,
@@ -161,6 +164,8 @@ enum Update {
     QueueEntry(Entry),
     QueueRefreshed(Vec<Entry>),
     QueuedResult(u64, Box<Run>),
+    AssistantModels(Vec<String>),
+    AssistantResult(Box<crate::assistant::Report>),
 }
 
 struct QueueWorker {
@@ -192,6 +197,7 @@ impl Desktop {
             legacy_cutoff: today(),
             legacy_exposures: desktop_storage::Exposures::default(),
             archived_jobs: desktop_jobs::Panel::default(),
+            assistant: desktop_assistant::Panel::default(),
             queue_worker: None,
             db,
             catalogue: Vec::new(),
@@ -396,6 +402,41 @@ impl Desktop {
         });
         self.status = None;
         self.queue_worker = Some(QueueWorker { stop, events });
+    }
+
+    fn assistant_action(&mut self, ctx: &egui::Context, action: AssistantAction) {
+        let caption = match &action {
+            AssistantAction::SaveKey { .. } => "Saving key in macOS Keychain…",
+            AssistantAction::Models { .. } => "Checking available models…",
+            AssistantAction::Run { .. } => "Working with the selected provider…",
+        };
+        self.work(ctx, caption, move || match action {
+            AssistantAction::SaveKey { connection, key } => {
+                connection.save_key(key.trim())?;
+                Ok(Update::Notice(
+                    "Provider key saved in macOS Keychain.".to_owned(),
+                ))
+            }
+            AssistantAction::Models { connection, key } => {
+                let key = key.or_else(|| connection.key_from_keychain());
+                Ok(Update::AssistantModels(connection.models(key.as_deref())?))
+            }
+            AssistantAction::Run {
+                connection,
+                key,
+                model,
+                task,
+                tools,
+            } => {
+                let key = key.or_else(|| connection.key_from_keychain());
+                Ok(Update::AssistantResult(Box::new(connection.run(
+                    key.as_deref(),
+                    &model,
+                    &task,
+                    &tools,
+                )?)))
+            }
+        });
     }
 
     fn poll_queue(&mut self) {
@@ -1028,6 +1069,7 @@ impl eframe::App for Desktop {
                     queue,
                     ..Default::default()
                 };
+                self.assistant.workspace_changed();
                 self.reset_override();
             }
             Ok(Update::Monitoring(views)) => self.monitor.update(views),
@@ -1118,6 +1160,11 @@ impl eframe::App for Desktop {
                 .into_iter()
                 .for_each(|entry| self.archived_jobs.merge(entry)),
             Ok(Update::QueuedResult(id, run)) => self.archived_jobs.result = Some((id, run)),
+            Ok(Update::AssistantModels(models)) => {
+                self.status = Some((false, format!("{} models available.", models.len())));
+                self.assistant.models = models;
+            }
+            Ok(Update::AssistantResult(report)) => self.assistant.result = Some(report),
             Err(error) => self.status = Some((true, format!("{error:#}"))),
         }
     }
@@ -1146,6 +1193,7 @@ impl eframe::App for Desktop {
                         (Page::Scenarios, "Scenarios"),
                         (Page::Jobs, "Jobs"),
                         (Page::Workspace, "Workspace"),
+                        (Page::Connections, "Connections"),
                     ] {
                         let selected = self.page == page;
                         let fill = if selected { ACCENT } else { INK };
@@ -1175,7 +1223,7 @@ impl eframe::App for Desktop {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         if self.job.is_some() {
-                            ui.spinner();
+                            ui.add(egui::Spinner::new().size(14.0).color(ACCENT));
                         }
                         ui.label(RichText::new(message).color(if *is_error { ALERT } else { INK }));
                     });
@@ -1220,6 +1268,11 @@ impl eframe::App for Desktop {
                             self.storage_action(&ui.ctx().clone(), action);
                         }
                     }
+                    Page::Connections => {
+                        if let Some(action) = self.assistant.sidebar(ui) {
+                            self.assistant_action(&ui.ctx().clone(), action);
+                        }
+                    }
                 });
             });
         egui::CentralPanel::default()
@@ -1236,6 +1289,11 @@ impl eframe::App for Desktop {
                             Page::Clearing => self.workspace(ui),
                             Page::Scenarios => self.scenarios.workspace(ui),
                             Page::Workspace => self.storage_workspace(ui),
+                            Page::Connections => {
+                                if let Some(action) = self.assistant.workspace(ui, &self.db) {
+                                    self.assistant_action(&ui.ctx().clone(), action);
+                                }
+                            }
                             Page::Jobs => {
                                 if let Some(action) = self.archived_jobs.workspace(ui) {
                                     self.job_action(&ui.ctx().clone(), action);

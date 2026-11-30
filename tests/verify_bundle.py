@@ -4,12 +4,15 @@ import csv
 import importlib.util
 import json
 import math
+import os
 from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import select
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Thread
 from types import ModuleType
 
 import numpy as np
@@ -78,6 +81,78 @@ def verify_local_tools(binary, root):
                 client.wait()
     assert client.returncode == 0, "MCP server failed to exit after stdin closed"
     print("The local MCP client discovered BEACON tools, ran clearing and fitting, and refused unshared inputs.")
+
+
+def verify_assistant_provider(binary, root):
+    steps = []
+    class Provider(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def reply(self, body):
+            assert self.headers["Authorization"] == "Bearer synthetic-test-token"
+            payload = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def do_GET(self):
+            assert self.path == "/v1/models"
+            steps.append("models")
+            self.reply({"data": [{"id": "synthetic-tool-model"}]})
+
+        def do_POST(self):
+            assert self.path == "/v1/chat/completions"
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert body["model"] == "synthetic-tool-model" and body["max_completion_tokens"] > 0
+            assert {"run_clearing", "fit_sale_impact"} <= {item["function"]["name"] for item in body["tools"]}
+            if body["messages"][-1]["role"] == "user":
+                steps.append("task")
+                calls = [
+                    ("run_clearing", {"known_by": "2025-01-06"}),
+                    ("fit_sale_impact", {}),
+                    ("read_private_file", {"path": "outside-the-workspace"}),
+                ]
+                message = {"role": "assistant", "content": None, "tool_calls": [
+                    {"id": f"call-{i}", "type": "function",
+                     "function": {"name": name, "arguments": json.dumps(arguments)}}
+                    for i, (name, arguments) in enumerate(calls)
+                ]}
+            else:
+                steps.append("tool results")
+                returned = {row["tool_call_id"]: json.loads(row["content"])
+                            for row in body["messages"] if row["role"] == "tool"}
+                assert returned["call-0"]["unpaid"] == 14
+                assert returned["call-1"]["later_sales"] == 2
+                assert returned["call-2"] == {"error": "BEACON does not provide that tool."}
+                assert "synthetic-test-token" not in json.dumps(body)
+                message = {"role": "assistant", "content": "USD 14 remains unpaid in the synthetic example."}
+            self.reply({"choices": [{"message": message}]})
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            identity = ["--provider", "compatible", "--base-url", f"http://127.0.0.1:{server.server_port}/v1"]
+            env = {**os.environ, "BEACON_ASSISTANT_API_KEY": "synthetic-test-token"}
+            def assistant_command(*arguments):
+                result = subprocess.run([str(binary), "assistant", *arguments], cwd=root, env=env,
+                                        text=True, capture_output=True, timeout=25)
+                assert result.returncode == 0, result.stderr
+                return json.loads(result.stdout)
+
+            assert assistant_command("models", *identity)["models"] == ["synthetic-tool-model"]
+            assert steps == ["models"]
+            report = assistant_command("run", *identity, "--model", "synthetic-tool-model",
+                                       "--task", "Use local BEACON tools.")
+            assert report["answer"].startswith("USD 14") and len(report["tool_calls"]) == 3
+            assert steps == ["models", "task", "tool results"]
+        finally:
+            server.shutdown()
+            worker.join(timeout=5)
+    print("A simulated inference provider received authenticated requests and real model results through the same BEACON tools.")
 
 
 def compare_reference(kernel, report):
@@ -582,6 +657,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         assert command("job", "list", workspace=restored_db) == settled
         assert command("job", "result", queued["id"], workspace=restored_db) == early
         verify_local_tools(binary, root)
+        verify_assistant_provider(binary, root)
         command("backup", "restore", backup_file, restored_db, error="Choose a new file")
         print("A fresh restored database preserved the certified cutoff and monitoring threshold.")
         print("The legacy snapshot kept its original fingerprint, panel grain, missing value and capture cutoff through backup.")

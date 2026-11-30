@@ -4,7 +4,7 @@
 
 > **Work in progress (WIP).** BEACON Rust is migrating the BEACON 6.2.4 workflows in reviewed milestones. See the [current milestone reviews](docs/milestone-reviews.md) and [capability parity ledger](docs/capability-parity.md).
 
-An offline Apple Silicon app for certifying local datasets, inspecting their vintages, and running reproducible interbank clearing. The app and CLI share one Rust workflow and a local redb store. Python is used by the test harness for comparison with the pinned reference. The bundle runs on macOS 15 or later and uses the macOS window and file picker.
+An Apple Silicon app for checking local financial data, seeing what was known by a chosen date, and testing how losses move between institutions. Clearing and scenario calculations run on your Mac. The desktop and command line use the same Rust models. Python is used by the test harness to compare results with BEACON 6.2.4. The development bundle runs on macOS 15 or later.
 
 ## Try the three-bank example
 
@@ -30,5 +30,7 @@ Without `--db`, the app and CLI use `~/Library/Application Support/BEACON/beacon
 Keep private input files in the ignored `local/` directory or outside the checkout. Committed fixtures use synthetic data.
 
 Use **Workspace** to save and verify a portable backup or restore it into a new database. [Backup and restore commands](docs/reviews/migration-release.md#workspace-backup)
+
+Use **Connections** to choose a model provider or connect an existing Codex or Antigravity client. The assistant can call BEACON's calculation tools for clearing and price-impact fitting. Start with the sample data, then choose any local inputs you want to make available. [Model tools and setup](docs/model-tools.md)
 
 The [scenario guide](docs/scenarios.md) covers seniority clearing, coupled fire sales, the funding spiral, balance sheet stress and network estimation. See [monitoring and source contracts](docs/monitoring.md) and [the v1 format and clearing example](docs/offline-format-v1.md) for column definitions, certification rules and the hand calculation. [Migration plan](docs/rust-migration-plan.md) · [Milestone reviews](docs/milestone-reviews.md) · [Pinned BEACON 6.2.4 reference](https://github.com/bnelabs/beacon/tree/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8)

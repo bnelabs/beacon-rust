@@ -1,0 +1,323 @@
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail, ensure};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+use ureq::{Agent, Body, http::Response};
+use url::{Host, Url};
+
+use crate::{model_tools::Tools, tool_server};
+
+const MAX_RESPONSE_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_ROUNDS: usize = 5;
+const MAX_TOOL_CALLS: usize = 8;
+const MAX_TOKENS: usize = 1_800;
+#[cfg(target_os = "macos")]
+const KEYCHAIN_SERVICE: &str = "com.bnelabs.beacon-rust.assistant";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub(crate) enum Provider {
+    Openai,
+    Gemini,
+    Compatible,
+}
+
+impl Provider {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Openai => "OpenAI",
+            Self::Gemini => "Google Gemini",
+            Self::Compatible => "OpenAI-compatible server",
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Connection {
+    provider: Provider,
+    base: Url,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Report {
+    pub provider: &'static str,
+    pub model: String,
+    pub answer: String,
+    pub tool_calls: Vec<ToolReceipt>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ToolReceipt {
+    pub name: String,
+    pub output: Value,
+}
+
+#[derive(Deserialize)]
+struct Completion {
+    choices: Vec<Choice>,
+}
+
+#[derive(Deserialize)]
+struct Choice {
+    message: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct ToolCall {
+    id: String,
+    #[serde(rename = "type")]
+    kind: String,
+    function: Function,
+}
+
+#[derive(Deserialize)]
+struct Function {
+    name: String,
+    arguments: String,
+}
+
+#[derive(Deserialize)]
+struct ModelList {
+    data: Vec<Model>,
+}
+
+#[derive(Deserialize)]
+struct Model {
+    id: String,
+}
+
+impl Connection {
+    pub(crate) fn new(provider: Provider, custom_url: Option<&str>) -> Result<Self> {
+        let base = match provider {
+            Provider::Openai => "https://api.openai.com/v1/",
+            Provider::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai/",
+            Provider::Compatible => custom_url
+                .context("Enter the server's API address.")?
+                .trim(),
+        };
+        ensure!(
+            provider == Provider::Compatible || custom_url.is_none(),
+            "A custom address requires the compatible provider option."
+        );
+        let mut base = Url::parse(base).context("Enter a valid provider API address.")?;
+        let local = match base.host() {
+            Some(Host::Domain(host)) => host.eq_ignore_ascii_case("localhost"),
+            Some(Host::Ipv4(address)) => address.is_loopback(),
+            Some(Host::Ipv6(address)) => address.is_loopback(),
+            None => false,
+        };
+        ensure!(
+            (base.scheme() == "https" || local && base.scheme() == "http")
+                && base.host().is_some()
+                && base.username().is_empty()
+                && base.password().is_none()
+                && base.query().is_none()
+                && base.fragment().is_none(),
+            "Use an HTTPS API address, or an HTTP address on this Mac. Keep credentials out of the address."
+        );
+        if !base.path().ends_with('/') {
+            let path = format!("{}/", base.path());
+            base.set_path(&path);
+        }
+        Ok(Self { provider, base })
+    }
+
+    pub(crate) fn destination(&self) -> &str {
+        self.base.host_str().expect("connection has an API host")
+    }
+
+    pub(crate) fn models(&self, key: Option<&str>) -> Result<Vec<String>> {
+        self.validate_key(key)?;
+        let endpoint = self.base.join("models")?;
+        let agent = agent();
+        let mut request = agent
+            .get(endpoint.as_str())
+            .header("Accept", "application/json");
+        if let Some(key) = key {
+            request = request.header("Authorization", format!("Bearer {key}"));
+        }
+        let response: ModelList = read_response(request.call())?;
+        let ids: BTreeSet<_> = response
+            .data
+            .into_iter()
+            .map(|model| model.id)
+            .filter(|id| valid_model(id))
+            .collect();
+        Ok(ids.into_iter().take(1_000).collect())
+    }
+
+    pub(crate) fn run(
+        &self,
+        key: Option<&str>,
+        model: &str,
+        task: &str,
+        tools: &Tools,
+    ) -> Result<Report> {
+        self.validate_key(key)?;
+        ensure!(valid_model(model), "Choose or enter the exact model name.");
+        let task = task.trim();
+        ensure!(
+            !task.is_empty() && task.len() <= 8_000,
+            "Enter a task of at most 8,000 bytes."
+        );
+        let endpoint = self.base.join("chat/completions")?;
+        let agent = agent();
+        let definitions: Vec<_> = tool_server::catalogue().into_iter().map(|tool| {
+            json!({
+                "type":"function",
+                "function":{"name":tool.name,"description":tool.description,"parameters":tool.input_schema}
+            })
+        }).collect();
+        let mut messages = vec![
+            json!({"role":"system","content":"You are a BEACON risk assistant. Use the provided tools for model work. Explain results in plain English, preserve units and the information cutoff, and label sample data as synthetic. Never claim calculations that a tool did not return."}),
+            json!({"role":"user","content":task}),
+        ];
+        let mut receipts = Vec::new();
+        let mut seen = BTreeSet::new();
+        for _ in 0..MAX_ROUNDS {
+            let body = serde_json::to_vec(&json!({
+                "model":model,"messages":messages,"tools":definitions,"tool_choice":"auto",
+                "max_completion_tokens":MAX_TOKENS,"stream":false
+            }))?;
+            let mut request = agent
+                .post(endpoint.as_str())
+                .header("Content-Type", "application/json");
+            if let Some(key) = key {
+                request = request.header("Authorization", format!("Bearer {key}"));
+            }
+            let response: Completion = read_response(request.send(body.as_slice()))?;
+            let message = response
+                .choices
+                .into_iter()
+                .next()
+                .and_then(|choice| choice.message)
+                .context("The provider returned no usable answer.")?;
+            let calls = message.get("tool_calls").and_then(Value::as_array);
+            let Some(calls) = calls.filter(|rows| !rows.is_empty()) else {
+                let answer = message["content"]
+                    .as_str()
+                    .filter(|content| !content.trim().is_empty())
+                    .context("The provider returned no readable answer.")?;
+                return Ok(Report {
+                    provider: self.provider.label(),
+                    model: model.to_owned(),
+                    answer: answer.to_owned(),
+                    tool_calls: receipts,
+                });
+            };
+            ensure!(
+                receipts.len() + calls.len() <= MAX_TOOL_CALLS,
+                "The assistant reached the tool limit for this request."
+            );
+            messages.push(
+                json!({"role":"assistant", "content":message["content"], "tool_calls":calls}),
+            );
+            for row in calls {
+                let call: ToolCall = serde_json::from_value(row.clone())
+                    .context("The provider returned an invalid tool call.")?;
+                ensure!(
+                    call.kind == "function"
+                        && (1..=256).contains(&call.id.len())
+                        && seen.insert(call.id.clone())
+                        && call.function.name.len() <= 80
+                        && call.function.arguments.len() <= 12_000,
+                    "The provider returned an unsupported or repeated tool call."
+                );
+                let output = match tools.call(&call.function.name, &call.function.arguments) {
+                    Ok(value) => value,
+                    Err(error) => json!({"error":error.to_string()}),
+                };
+                messages.push(json!({"role":"tool","tool_call_id":call.id,"content":serde_json::to_string(&output)?}));
+                receipts.push(ToolReceipt {
+                    name: call.function.name,
+                    output,
+                });
+            }
+        }
+        bail!("The assistant reached the request limit before returning a final answer.");
+    }
+
+    fn validate_key(&self, key: Option<&str>) -> Result<()> {
+        if let Some(key) = key {
+            ensure!(
+                key.len() <= 4_096
+                    && !key.is_empty()
+                    && key.bytes().all(|byte| byte.is_ascii_graphic()),
+                "Enter a valid API key without whitespace."
+            );
+        } else {
+            ensure!(
+                self.provider == Provider::Compatible,
+                "Enter an API key for this provider."
+            );
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn key_from_keychain(&self) -> Option<String> {
+        let bytes = security_framework::passwords::get_generic_password(
+            KEYCHAIN_SERVICE,
+            self.base.as_str(),
+        )
+        .ok()?;
+        String::from_utf8(bytes).ok()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn save_key(&self, key: &str) -> Result<()> {
+        self.validate_key(Some(key))?;
+        security_framework::passwords::set_generic_password(
+            KEYCHAIN_SERVICE,
+            self.base.as_str(),
+            key.as_bytes(),
+        )
+        .map_err(|_| anyhow::anyhow!("macOS Keychain could not save the provider key."))
+    }
+}
+
+fn valid_model(id: &str) -> bool {
+    (1..=256).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_graphic())
+}
+
+fn agent() -> Agent {
+    Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(20)))
+        .max_redirects(0)
+        .tls_config(
+            TlsConfig::builder()
+                .provider(TlsProvider::NativeTls)
+                .root_certs(RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .into()
+}
+
+fn read_response<T: serde::de::DeserializeOwned>(
+    response: std::result::Result<Response<Body>, ureq::Error>,
+) -> Result<T> {
+    let mut response = response.map_err(|error| match error {
+        ureq::Error::StatusCode(401 | 403) => {
+            anyhow::anyhow!("The provider refused this key or model.")
+        }
+        ureq::Error::StatusCode(429) => anyhow::anyhow!("The provider is limiting requests."),
+        ureq::Error::StatusCode(code) => anyhow::anyhow!("The provider returned HTTP {code}."),
+        ureq::Error::Timeout(_) => anyhow::anyhow!("The provider took too long to respond."),
+        _ => anyhow::anyhow!("BEACON could not reach the provider."),
+    })?;
+    ensure!(
+        response.status().is_success(),
+        "The provider returned HTTP {}.",
+        response.status().as_u16()
+    );
+    let body = response
+        .body_mut()
+        .with_config()
+        .limit(MAX_RESPONSE_BYTES)
+        .read_to_vec()
+        .context("Read the provider's bounded response.")?;
+    serde_json::from_slice(&body).context("The provider did not return the expected format.")
+}

@@ -40,6 +40,14 @@ Ask the connected assistant to run the three-bank example before and after the r
 
 To share a particular workspace, add `--db /path/to/workspace.redb` before `mcp`. To provide inputs for fitting, add `--sale-history` with a specific sale history and `--fire-sale-scenario` with a specific scenario after `mcp`. The tools can read those selected inputs and return summaries. They accept neither file paths from assistants nor general commands.
 
+## Choose your own model provider
+
+Open **Connections** and choose OpenAI, Google Gemini or an OpenAI-compatible server. Enter your key and select a model from the list or type its exact name. **List available models** retrieves the provider's names. **Save key in Keychain** stores your key locally for that address. For a custom server, use its HTTPS API address or an HTTP address on this Mac. [OpenAI model listing](https://developers.openai.com/api/reference/resources/models/methods/list) · [Google Gemini compatibility](https://ai.google.dev/gemini-api/docs/openai)
+
+Enter a model task, such as “Fit the sample price impact and tell me how it performed on later sales,” then select **Run task**. The provider receives the task and calculation summaries. Sample data is available from the start. You can explicitly allow access to your current workspace's dataset summaries or choose files for a fit. The technical details under each tool show the figures BEACON calculated. The task uses at most five provider requests and eight tool calls. [Function calling format](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+
+Use **Connect Codex or Antigravity** to copy setup for the same data scope instead. Provider keys stay in Keychain or in the running app. The copied setup contains the command and selected local file paths.
+
 ## Connection reviews
 
 | Step | Review required |
