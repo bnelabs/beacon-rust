@@ -612,16 +612,16 @@ fn imf_debt_uses_only_historical_us_years_in_the_requested_window() {
     let mut history = MonitorHistory::new(feed);
     assert_eq!(
         record(&mut history, parse(source).unwrap(), "2026-11-30"),
-        Some(3)
+        Some(4)
     );
     let view = history.as_of(date("2026-11-30")).unwrap();
     assert_eq!(view.observations[0].observation.period, window.from);
     let latest = &view.observations.last().unwrap().observation;
-    assert_eq!(latest.period, date("2023-12-31").date_naive());
-    assert_eq!(latest.value, Some(73.873465));
+    assert_eq!(latest.period, date("2024-12-31").date_naive());
+    assert_eq!(latest.value, Some(71.399727));
     assert_eq!(latest.unit, Unit::PercentOfGdp);
     assert_eq!(latest.published_at, None);
-    assert_eq!(view.freshness, Freshness::Stale);
+    assert_eq!(view.freshness, Freshness::Fresh);
     assert!(
         history
             .as_of(date("2026-11-29"))
@@ -641,7 +641,12 @@ fn imf_debt_uses_only_historical_us_years_in_the_requested_window() {
     ] {
         assert!(parse(&bad).is_err());
     }
-    let missing = source.replace("73.873465", "null");
+    let projection = source.replace(r#""2024": 71.399727"#, r#""2024": 71.399727, "2025": 100"#);
+    assert_eq!(
+        record(&mut history, parse(&projection).unwrap(), "2026-12-01"),
+        Some(0)
+    );
+    let missing = source.replace("71.399727", "null");
     assert_eq!(
         record(&mut history, parse(&missing).unwrap(), "2026-12-01"),
         Some(1)
