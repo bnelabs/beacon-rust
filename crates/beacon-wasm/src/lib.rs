@@ -83,6 +83,13 @@ enum Request {
         market: liquidity::Market,
         day: NaiveDate,
     },
+    CompareWeeklyFunding {
+        funding: Box<liquidity::Report>,
+        borrowing: Box<primary_credit::Archive>,
+    },
+    ReplayWeeklyFunding {
+        report: Box<liquidity::weekly::Report>,
+    },
     InspectFedBorrowing {
         archive: Box<primary_credit::Archive>,
         cutoff: String,
@@ -390,6 +397,14 @@ fn run(request: Request) -> Result<Value> {
         Request::ExplainLiquidity { input, market, day } => {
             serde_json::to_value(liquidity::explain(&input, market, day)?)?
         }
+        Request::CompareWeeklyFunding { funding, borrowing } => {
+            use liquidity::weekly::{Input, Report};
+            serde_json::to_value(Report::run(Input {
+                funding: funding.replay()?.input,
+                borrowing: *borrowing,
+            })?)?
+        }
+        Request::ReplayWeeklyFunding { report } => serde_json::to_value(report.replay()?)?,
         Request::InspectFedBorrowing {
             archive,
             cutoff,

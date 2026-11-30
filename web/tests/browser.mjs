@@ -198,6 +198,25 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
       name: "funding-report.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fit)),
     });
     await page.getByText("Verified. The report reproduced on this device.").waitFor();
+    await page.goto(url + "#fed-borrowing");
+    await page.getByRole("button", { name: "Add 2018–2026 release history" }).click();
+    await page.waitForFunction(() => /\d+ releases checked and saved in this workspace/.test(
+      document.querySelector("#fed-status").textContent));
+    await page.goto(url + "#weekly-funding");
+    await page.getByRole("button", { name: "Compare weekly methods" }).click();
+    await page.getByText("Weekly comparison checked and saved in this workspace.").waitFor();
+    await page.getByRole("table", { name: "Weekly scores" }).waitFor();
+    assert.equal(await page.locator("#weekly-week option").count() > 10, true);
+    const [weeklyExport] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Export weekly report" }).click(),
+    ]);
+    const weekly = JSON.parse(await readFile(await weeklyExport.path(), "utf8"));
+    assert.equal(weekly.recipe, "us-weekly-funding-1.0.0");
+    assert.ok(weekly.weeks.every((week) => week.scores.length === 4 && week.borrowing.public_by <= week.checked_at));
+    assert.ok(weekly.periods[0].eligible >= 100);
+    await page.reload();
+    await page.getByRole("table", { name: "Weekly scores" }).waitFor();
+    await page.screenshot({ path: "dist/browser-review/weekly-funding.png", fullPage: true });
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

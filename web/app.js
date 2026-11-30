@@ -13,6 +13,7 @@ import { recordsView } from "./records.js";
 import { forecastChecks } from "./forecast.js";
 import { liquidityWorkbench } from "./liquidity.js";
 import { fedBorrowing } from "./fed-borrowing.js";
+import { weeklyFunding } from "./weekly-funding.js";
 import { remoteTools } from "./mcp-panel.js";
 import { companionPanel } from "./companion.js";
 import { sourceCatalogue } from "./sources.js";
@@ -38,6 +39,7 @@ const estimatedMap = networkPanel(get("scenario-map"), run);
 forecastChecks({ run, perform, download });
 const liquidity = liquidityWorkbench({ run, perform, download, currentWorkspace: () => workspaceId });
 const borrowing = fedBorrowing({ run, download, currentWorkspace: () => workspaceId });
+const weekly = weeklyFunding({ run, download, currentWorkspace: () => workspaceId });
 remoteTools({ perform, download, saveDataset: (files) => saveDataset(workspaceId, files) });
 companionPanel({ perform, download });
 const assistant = assistantConnections({ run, currentWorkspace: () => workspaceId, perform, showStudy });
@@ -62,6 +64,7 @@ function navigate() {
   if (page.id === "jobs") void queue.open();
   if (page.id === "liquidity") void liquidity.open();
   if (page.id === "fed-borrowing") void borrowing.open();
+  if (page.id === "weekly-funding") void weekly.open();
   if (page.id === "workspace") void archives.open();
 }
 function openFeed(id) {
@@ -273,11 +276,13 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   filings.clear();
   liquidity.clear();
   borrowing.clear();
+  weekly.clear();
   void archives.open();
   assistant.clear();
   try { await loadWorkspace(); } catch (error) { status("workspace-status", error.message, true); }
   if (location.hash === "#filings") void filings.open();
   if (location.hash === "#fed-borrowing") void borrowing.open();
+  if (location.hash === "#weekly-funding") void weekly.open();
 });
 
 const datasetFiles = ["manifest", "observations", "exposures"];
@@ -545,6 +550,7 @@ get("restore-form").addEventListener("submit", (event) => {
     filings.clear();
     liquidity.clear();
     borrowing.clear();
+    weekly.clear();
     void archives.open();
     assistant.clear();
     await loadWorkspace();

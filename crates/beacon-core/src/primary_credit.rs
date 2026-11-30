@@ -11,12 +11,98 @@ pub const SERIES: &str = "WLCFLPCL";
 pub const MAX_HTML_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_ARCHIVE_BYTES: usize = 1024 * 1024;
 pub const ARCHIVE_URL: &str = "https://www.federalreserve.gov/releases/h41/";
+pub const CALENDAR_URL: &str = "https://www.federalreserve.gov/releases/h41/releaseDates.json";
+pub const MAX_CALENDAR_BYTES: usize = 512 * 1024;
 const MAX_RELEASES: usize = 1_040;
 const TABLE_ONE: &str = "1. Factors Affecting Reserve Balances of Depository Institutions";
 const UNITS: &str = "Millions of dollars";
 
 pub fn release_url(day: NaiveDate) -> String {
     format!("{ARCHIVE_URL}{}/", day.format("%Y%m%d"))
+}
+
+#[derive(Debug, Serialize)]
+pub struct Calendar {
+    pub from: NaiveDate,
+    pub through: NaiveDate,
+    pub retrieved_at: DateTime<Utc>,
+    pub source_sha256: String,
+    pub release_dates: Vec<NaiveDate>,
+}
+
+#[derive(Deserialize)]
+struct CalendarYear {
+    #[serde(rename = "yearValue")]
+    year: String,
+    #[serde(rename = "Months")]
+    months: Vec<CalendarMonth>,
+}
+
+#[derive(Deserialize)]
+struct CalendarMonth {
+    #[serde(rename = "MonthValue")]
+    month: String,
+    #[serde(rename = "Dates")]
+    dates: Vec<String>,
+}
+
+impl Calendar {
+    pub fn from_json(
+        bytes: &[u8],
+        from: NaiveDate,
+        through: NaiveDate,
+        retrieved_at: DateTime<Utc>,
+    ) -> Result<Self> {
+        if bytes.is_empty() || bytes.len() > MAX_CALENDAR_BYTES {
+            return Err(invalid(
+                "The Federal Reserve calendar must be at most 512 KiB.",
+            ));
+        }
+        if from.year() < 2003
+            || through < from
+            || through.year() - from.year() > 11
+            || through > retrieved_at.with_timezone(&New_York).date_naive()
+        {
+            return Err(invalid(
+                "Choose published dates in up to 12 calendar years, from 2003 onward.",
+            ));
+        }
+        let periods: Vec<CalendarYear> = serde_json::from_slice(bytes)?;
+        let mut release_dates = std::collections::BTreeSet::new();
+        for year in periods {
+            for month in year.months {
+                for value in month.dates {
+                    let day = NaiveDate::parse_from_str(&value, "%Y%m%d").map_err(|_| {
+                        invalid("The Federal Reserve calendar contains an invalid date.")
+                    })?;
+                    if day < from || day > through {
+                        continue;
+                    }
+                    if value.len() != 8
+                        || day.format("%Y").to_string() != year.year
+                        || day.format("%Y%m").to_string() != month.month
+                        || !release_dates.insert(day)
+                    {
+                        return Err(invalid(
+                            "The Federal Reserve calendar repeats or mislabels a release date.",
+                        ));
+                    }
+                }
+            }
+        }
+        if release_dates.is_empty() {
+            return Err(invalid(
+                "The calendar has no Federal Reserve releases in this date range.",
+            ));
+        }
+        Ok(Self {
+            from,
+            through,
+            retrieved_at,
+            source_sha256: sha256(bytes),
+            release_dates: release_dates.into_iter().collect(),
+        })
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -28,12 +114,43 @@ pub struct Release {
     pub retrieved_at: DateTime<Utc>,
     pub usd_millions: i64,
     pub source_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calendar_date: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock_note: Option<ClockNote>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClockNote {
+    InconsistentTimeZone,
+    RevisedCoverDate,
 }
 
 impl Release {
     pub fn from_html(
         bytes: &[u8],
         expected_release: Option<NaiveDate>,
+        retrieved_at: DateTime<Utc>,
+    ) -> Result<Self> {
+        let release = Self::read_html(bytes, None, retrieved_at)?;
+        if expected_release.is_some_and(|date| date != release.released_on) {
+            return Err(invalid("The Fed returned a different release date."));
+        }
+        Ok(release)
+    }
+
+    pub fn from_calendar_html(
+        bytes: &[u8],
+        listed_on: NaiveDate,
+        retrieved_at: DateTime<Utc>,
+    ) -> Result<Self> {
+        Self::read_html(bytes, Some(listed_on), retrieved_at)
+    }
+
+    fn read_html(
+        bytes: &[u8],
+        listed_on: Option<NaiveDate>,
         retrieved_at: DateTime<Utc>,
     ) -> Result<Self> {
         if bytes.is_empty() || bytes.len() > MAX_HTML_BYTES {
@@ -48,9 +165,7 @@ impl Release {
             .split_once("Release Date:")
             .and_then(|(_, rest)| leading_date(rest))
             .ok_or_else(|| invalid("The Fed release date was missing."))?;
-        if expected_release.is_some_and(|date| date != released_on) {
-            return Err(invalid("The Fed returned a different release date."));
-        }
+        let calendar_date = listed_on.filter(|day| *day != released_on);
         let (notice, table_text) = text
             .split_once(TABLE_ONE)
             .ok_or_else(|| invalid("The Fed release did not contain Table 1."))?;
@@ -59,7 +174,7 @@ impl Release {
                 "Table 1 must report balances in millions of US dollars.",
             ));
         }
-        let published_at = publication_time(notice, released_on)?;
+        let (published_at, clock_note) = publication_time(notice, released_on, calendar_date)?;
         let selector = Selector::parse("#t1h1c3").expect("static Wednesday column selector");
         let mut headers = root.select(&selector);
         let (observed_on, usd_millions) = match headers.next() {
@@ -74,6 +189,8 @@ impl Release {
             retrieved_at,
             usd_millions,
             source_sha256: sha256(bytes),
+            calendar_date,
+            clock_note,
         };
         release.validate()?;
         Ok(release)
@@ -88,6 +205,10 @@ impl Release {
                 instant > self.retrieved_at
                     || instant.with_timezone(&New_York).date_naive() != self.released_on
             })
+            || self.calendar_date.is_some_and(|day| {
+                self.released_on - day != chrono::TimeDelta::days(1) || day <= self.observed_on
+            })
+            || (self.published_at.is_some() && self.clock_note.is_some())
             || self.usd_millions < 0
             || !valid_sha256(&self.source_sha256)
         {
@@ -113,6 +234,10 @@ impl Release {
                 .expect("midnight in New York")
                 .to_utc()
         })
+    }
+
+    pub fn source_url(&self) -> String {
+        release_url(self.calendar_date.unwrap_or(self.released_on))
     }
 }
 
@@ -219,7 +344,7 @@ impl Archive {
         Ok(())
     }
 
-    fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         if self.schema_version != 1
             || self.series != SERIES
             || self.releases.len() > MAX_RELEASES
@@ -254,7 +379,7 @@ impl Archive {
                 (visible_at <= cutoff).then(|| KnownRelease {
                     release,
                     public_by,
-                    source_url: release_url(release.released_on),
+                    source_url: release.source_url(),
                 })
             })
             .collect();
@@ -315,9 +440,13 @@ fn date_fields(month: &str, day: &str, year: &str) -> Option<NaiveDate> {
         .ok()
 }
 
-fn publication_time(notice: &str, released_on: NaiveDate) -> Result<Option<DateTime<Utc>>> {
+fn publication_time(
+    notice: &str,
+    released_on: NaiveDate,
+    calendar_date: Option<NaiveDate>,
+) -> Result<(Option<DateTime<Utc>>, Option<ClockNote>)> {
     let Some((_, details)) = notice.split_once("For Release at") else {
-        return Ok(None);
+        return Ok((None, None));
     };
     let invalid_time = || invalid("The Fed's printed release time could not be verified.");
     let mut parts = details.trim_start().splitn(4, ' ');
@@ -328,19 +457,31 @@ fn publication_time(notice: &str, released_on: NaiveDate) -> Result<Option<DateT
     let zone = parts.next().ok_or_else(invalid_time)?;
     let rest = parts.next().ok_or_else(invalid_time)?;
     let rest = match zone {
-        "Eastern" => rest.strip_prefix("time ").ok_or_else(invalid_time)?,
+        "Eastern" => rest
+            .split_once(' ')
+            .filter(|(word, _)| word.eq_ignore_ascii_case("time"))
+            .map(|(_, date)| date)
+            .ok_or_else(invalid_time)?,
         "EDT" | "EST" => rest,
         _ => return Err(invalid_time()),
     };
     let date = leading_date(rest).ok_or_else(invalid_time)?;
+    if date != released_on {
+        if released_on - date == chrono::TimeDelta::days(1)
+            && (calendar_date == Some(date) || notice.contains("cover note was revised"))
+        {
+            return Ok((None, Some(ClockNote::RevisedCoverDate)));
+        }
+        return Err(invalid_time());
+    }
     let local = New_York
         .from_local_datetime(&released_on.and_time(time))
         .single()
         .ok_or_else(invalid_time)?;
-    if date != released_on || (zone != "Eastern" && local.format("%Z").to_string() != zone) {
-        return Err(invalid_time());
+    if zone != "Eastern" && local.format("%Z").to_string() != zone {
+        return Ok((None, Some(ClockNote::InconsistentTimeZone)));
     }
-    Ok(Some(local.to_utc()))
+    Ok((Some(local.to_utc()), None))
 }
 
 fn table_row(header: ElementRef<'_>) -> Result<(NaiveDate, i64)> {
@@ -563,5 +704,44 @@ mod tests {
             .as_of(parse_cutoff("2023-03-16T20:30:00Z").unwrap(), Clock::Public)
             .unwrap();
         assert_eq!(after.releases[0].release.usd_millions, 152_853);
+    }
+
+    #[test]
+    fn calendar_alias_preserves_the_edition_and_conservative_clock() {
+        let receipt = parse_cutoff("2026-11-28").unwrap();
+        let revised = MARCH_2020.replace(
+            "Release Date: March 19, 2020",
+            "Release Date: March 20, 2020",
+        );
+        assert!(Release::from_html(revised.as_bytes(), Some(date("2020-03-19")), receipt).is_err());
+        let release =
+            Release::from_calendar_html(revised.as_bytes(), date("2020-03-19"), receipt).unwrap();
+        assert_eq!(release.released_on, date("2020-03-20"));
+        assert_eq!(release.clock_note, Some(ClockNote::RevisedCoverDate));
+        assert_eq!(release.published_at, None);
+        assert_eq!(release.source_url(), format!("{ARCHIVE_URL}20200319/"));
+        assert_eq!(
+            release.public_by(),
+            parse_cutoff("2020-03-21T04:00:00Z").unwrap()
+        );
+    }
+
+    #[test]
+    fn timezone_word_case_is_flexible_and_inconsistent_zones_are_visible() {
+        let receipt = parse_cutoff("2026-11-28").unwrap();
+        let eastern_capitalized = MARCH_2023.replace("Eastern time", "Eastern Time");
+        let release = Release::from_html(eastern_capitalized.as_bytes(), None, receipt).unwrap();
+        assert_eq!(
+            release.published_at,
+            Some(parse_cutoff("2023-03-16T20:30:00Z").unwrap())
+        );
+        let source_zone_conflict = MARCH_2020.replace("P.M. EDT", "P.M. EST");
+        let release = Release::from_html(source_zone_conflict.as_bytes(), None, receipt).unwrap();
+        assert_eq!(release.clock_note, Some(ClockNote::InconsistentTimeZone));
+        assert_eq!(release.published_at, None);
+        assert_eq!(
+            release.public_by(),
+            parse_cutoff("2020-03-20T04:00:00Z").unwrap()
+        );
     }
 }

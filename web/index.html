@@ -439,7 +439,10 @@
         <header class="section-head">
           <h1>Liquidity stress</h1>
           <p>Find unusual combinations of borrowing rates, trading volumes and other funding signals.</p>
-          <a href="#fed-borrowing" class="section-link">Check bank borrowing from the Fed</a>
+          <div class="actions">
+            <a href="#fed-borrowing" class="section-link">Check bank borrowing from the Fed</a>
+            <a href="#weekly-funding" class="section-link">Compare weekly US funding</a>
+          </div>
         </header>
         <div class="liquidity-layout">
           <form id="liquidity-form" class="liquidity-controls">
@@ -507,7 +510,10 @@
           <section aria-labelledby="fed-source-title">
             <h2 id="fed-source-title">Choose releases</h2>
             <p>The March 2023 releases cover the weeks before, during and after the initial banking shock.</p>
-            <button id="fed-sample" type="button" class="primary">Add March 2023 releases</button>
+            <div class="actions">
+              <button id="fed-sample" type="button" class="primary">Add March 2023 releases</button>
+              <button id="fed-historical" type="button">Add 2018–2026 release history</button>
+            </div>
             <details class="result">
               <summary>Add more dates or a saved archive</summary>
               <p>Open a dated release from the Fed calendar and save the page as HTML. Choose up to 12 HTML or archive JSON files to add to this workspace.</p>
@@ -534,6 +540,48 @@
               <summary>Visible releases and checksums</summary>
               <div id="fed-rows"></div>
             </details>
+          </section>
+        </div>
+      </section>
+
+      <section id="weekly-funding" hidden>
+        <header class="section-head">
+          <h1>Weekly US funding comparison</h1>
+          <p>See what dated Fed borrowing adds to a historical check of US funding markets.</p>
+          <a href="#liquidity" class="section-link">Back to daily liquidity stress</a>
+        </header>
+        <div class="liquidity-layout">
+          <section class="liquidity-controls" aria-labelledby="weekly-source">
+            <h2 id="weekly-source">Choose data</h2>
+            <p>Collect <a href="#liquidity">US market data</a> and add the 2018–2026 history from the <a href="#fed-borrowing">Fed borrowing archive</a>. Allow about 18 months of earlier weeks.</p>
+            <form id="weekly-form">
+              <details>
+                <summary>Use files instead</summary>
+                <label>Daily funding report (JSON) <input id="weekly-market-file" type="file" accept=".json"></label>
+                <label>Fed borrowing archive (JSON) <input id="weekly-credit-file" type="file" accept=".json"></label>
+              </details>
+              <button id="weekly-run" type="submit" class="primary">Compare weekly methods</button>
+            </form>
+            <details class="result">
+              <summary>Open a saved weekly report</summary>
+              <label>Weekly report (JSON) <input id="weekly-load" type="file" accept=".json"></label>
+            </details>
+            <p id="weekly-status" class="status" role="status"></p>
+          </section>
+          <section id="weekly-result" class="liquidity-results" aria-labelledby="weekly-title" hidden>
+            <header class="section-toolbar"><h2 id="weekly-title">Historical comparison</h2><button id="weekly-save" type="button">Export weekly report</button></header>
+            <p id="weekly-coverage" class="quiet"></p>
+            <p>Each method uses the same eligible weeks. Dated Fed balances enter when public. The market series can include later corrections.</p>
+            <div id="weekly-periods"></div>
+            <section id="weekly-selected" class="result" aria-labelledby="weekly-week-title" hidden>
+              <h2 id="weekly-week-title">Inspect a scored week</h2>
+              <div class="map-controls">
+                <label>Week ending Wednesday <select id="weekly-week"></select></label>
+              </div>
+              <canvas id="weekly-map" width="640" height="260" aria-label="United States funding map for the combined model. Status is included in the weekly results below."></canvas>
+              <div id="weekly-week-result"></div>
+            </section>
+            <details class="result"><summary>Event comparisons, unavailable weeks and sources</summary><div id="weekly-details"></div></details>
           </section>
         </div>
       </section>

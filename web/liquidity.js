@@ -26,7 +26,7 @@ function item(tag, text, className) {
   return node;
 }
 
-function showMap(canvas, outlines, markets) {
+export function showMap(canvas, outlines, markets) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (!width || !height) return;

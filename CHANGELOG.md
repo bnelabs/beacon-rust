@@ -9,6 +9,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 - Collect US and euro-area funding history, train a multivariate detector in WebAssembly, and inspect its signals on a daily map. Export an offline replay with source checksums and comparisons around documented stress dates.
 - Show the number of solver steps after calculating the banking study.
 
+## [0.11.0] - 2026-12-01
+
+### Added
+
+- Compare four weekly US funding methods using a saved market report and dated Fed borrowing releases.
+- Add the official 2018–2026 borrowing archive and replay weekly results offline.
+
 ## [0.10.0] - 2026-12-01
 
 ### Added

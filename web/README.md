@@ -53,6 +53,10 @@ Open **Data sources → Fed borrowing archive**, then **Add March 2023 releases*
 
 On a scored market card in **Liquidity stress**, choose **Show closest earlier sessions**. The WebAssembly engine rebuilds the match from the report's original inputs and lists the eight historical dates behind the score.
 
+## Weekly US funding comparison
+
+Collect a US daily funding report and add the 2018–2026 releases under **Fed borrowing archive**. Open **Compare weekly US funding** and run all four methods on the same weeks. You can also choose either input from a JSON file. Select a scored Wednesday to see the US map, each method's alert and when the borrowing balance became public. Export the result for replay in the browser, Mac app or command line. [Methods and evaluation dates](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/weekly-funding-protocol.md)
+
 ## Forecast checks
 
 Open **Forecast checks** and select the original Philadelphia Fed PCPI workbook. Choose the earlier months used to set ranges and the later months used to score the forecasts. Each method uses the same 60 monthly values in the archive available at that cutoff. The following month's archive supplies the observed value. The report gives average error, range coverage and width, uncertainty from comparing the same quarters, exclusions and both checksums. It is a research comparison of simple monthly forecasts. The original trained sequence models are covered by the [forecast evidence review](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/forecast-evidence.md). [Philadelphia Fed PCPI data](https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi)

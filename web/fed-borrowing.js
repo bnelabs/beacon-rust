@@ -21,6 +21,7 @@ export function fedBorrowing({ run, download, currentWorkspace }) {
   const status = get("status");
   const summary = get("summary");
   const sample = get("sample");
+  const historical = get("historical");
   const files = get("files");
   let archive;
   let task;
@@ -56,8 +57,9 @@ export function fedBorrowing({ run, download, currentWorkspace }) {
           summary.append(item("p", "Change from the prior Wednesday · " + changes.format(view.weekly_change_usd_millions) + " million US dollars"));
         }
         summary.append(item("p", latest.published_at ? "Published " + latest.published_at
-          : "Release dated " + latest.released_on + ". Counted as public by " + latest.public_by
-            + " because the release gives a date only."), source);
+          : "Release dated " + latest.released_on + ". "
+            + (latest.clock_note ? "The printed release clock is uncertain. " : "The release gives a date only. ")
+            + "Counted as public by " + latest.public_by + "."), source);
       }
       const checksum = item("p", "Archive SHA-256 " + view.input_sha256);
       checksum.className = "quiet liquidity-hash";
@@ -87,7 +89,7 @@ export function fedBorrowing({ run, download, currentWorkspace }) {
     const workspace = currentWorkspace();
     const current = ++revision;
     task = current;
-    files.disabled = sample.disabled = true;
+    files.disabled = sample.disabled = historical.disabled = true;
     announce("Checking release dates and source data…");
     try {
       const entries = await readEntries();
@@ -108,16 +110,20 @@ export function fedBorrowing({ run, download, currentWorkspace }) {
       if (current === task) announce(error.message, true);
     } finally {
       if (current === task) {
-        files.disabled = sample.disabled = false;
+        files.disabled = sample.disabled = historical.disabled = false;
         task = undefined;
       }
     }
   }
 
-  sample.addEventListener("click", () => void add(async () => {
-    const bytes = await providerBytes(new URL("./assets/fed-march-2023.json", import.meta.url), { limit: maxArchive });
-    return [{ isArchive: true, arrayBuffer: () => bytes.buffer }];
-  }, true));
+  function addBundled(file, addMarch) {
+    return add(async () => {
+      const bytes = await providerBytes(new URL("./assets/" + file, import.meta.url), { limit: maxArchive });
+      return [{ isArchive: true, arrayBuffer: () => bytes.buffer }];
+    }, addMarch);
+  }
+  sample.addEventListener("click", () => void addBundled("fed-march-2023.json", true));
+  historical.addEventListener("click", () => void addBundled("fed-2018-2026.json", false));
   files.addEventListener("change", () => {
     const selected = Array.from(files.files);
     files.value = "";
@@ -163,7 +169,7 @@ export function fedBorrowing({ run, download, currentWorkspace }) {
       revision++;
       reading++;
       task = archive = undefined;
-      sample.disabled = files.disabled = false;
+      sample.disabled = historical.disabled = files.disabled = false;
       get("result").hidden = true;
       announce("");
     },
