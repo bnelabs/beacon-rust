@@ -11,15 +11,18 @@ import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
 import { forecastChecks } from "./forecast.js";
 import { remoteTools } from "./mcp-panel.js";
+import { sourceCatalogue } from "./sources.js";
 import { calculate, calculationInputs, toolJson } from "./calculation-tools.js";
 
 const get = (id) => document.getElementById(id);
 const { run } = connectEngine();
 const reports = new Map();
 let workspaceId = "default";
+let intendedFeed;
 
 const pages = Array.from(document.querySelectorAll("main > section"));
 const monitor = monitoring({ run, currentWorkspace: () => workspaceId, perform, status });
+const sources = sourceCatalogue({ run, perform, currentWorkspace: () => workspaceId, useBIS, openFeed, importRemote });
 const releases = releaseHistory({ run, currentWorkspace: () => workspaceId, perform });
 const queue = jobQueue({ run, currentWorkspace: () => workspaceId, perform, status, showResult: showDataResult });
 const archives = legacyArchives({ run, currentWorkspace: () => workspaceId, perform, download });
@@ -38,10 +41,22 @@ function navigate() {
     else link.removeAttribute("aria-current");
   }
   if (page.id === "scenarios" && !get("models").children.length) void loadModels();
-  if (page.id === "monitoring") void monitor.open();
+  if (page.id === "sources") void sources.open();
+  if (page.id === "monitoring") {
+    const feed = intendedFeed;
+    intendedFeed = undefined;
+    void monitor.open(feed);
+  }
   if (page.id === "releases") void releases.open();
   if (page.id === "jobs") void queue.open();
   if (page.id === "workspace") void archives.open();
+}
+function openFeed(id) {
+  if (location.hash === "#monitoring") void monitor.open(id);
+  else {
+    intendedFeed = id;
+    location.hash = "monitoring";
+  }
 }
 window.addEventListener("hashchange", navigate);
 navigate();
@@ -243,6 +258,27 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
 
 const datasetFiles = ["manifest", "observations", "exposures"];
 
+async function useBIS(workspace) {
+  const dataset = await run({ action: "study_dataset" });
+  const id = dataset.manifest.dataset_id;
+  await updateWorkspace(workspace, (state) => {
+    if (state.datasets.some(({ manifest }) => manifest.dataset_id === id)) return null;
+    state.datasets.push(dataset);
+  });
+  if (workspace !== workspaceId) return;
+  await loadWorkspace(id);
+  clearDataView();
+  status("import-status", "The certified March 2023 BIS dataset is ready.");
+  location.hash = "data";
+  return "Saved the March 2023 study.";
+}
+
+async function importRemote(workspace, addresses) {
+  const parts = [];
+  for (const address of addresses) parts.push(await providerBytes(address, { limit: 32 * 1024 * 1024 }));
+  return saveDataset(workspace, parts);
+}
+
 async function saveDataset(workspace, [manifest, observations, exposures]) {
   let document;
   try { document = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifest)); }
@@ -292,9 +328,7 @@ get("remote-import").addEventListener("submit", (event) => {
       }
       return address;
     });
-    const parts = [];
-    for (const address of addresses) parts.push(await providerBytes(address, { limit: 32 * 1024 * 1024 }));
-    return saveDataset(workspace, parts);
+    return importRemote(workspace, addresses);
   }, event.submitter);
 });
 

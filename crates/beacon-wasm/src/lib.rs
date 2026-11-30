@@ -26,6 +26,7 @@ mod reports;
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
+    StudyDataset,
     Study {
         cutoff: Option<String>,
         funding_freeze: bool,
@@ -218,6 +219,7 @@ pub fn backtest_pcpi(windows: &str, workbook: &[u8]) -> std::result::Result<Stri
 
 fn run(request: Request) -> Result<Value> {
     Ok(match request {
+        Request::StudyDataset => serde_json::to_value(study::dataset()?)?,
         Request::Study {
             cutoff,
             funding_freeze,

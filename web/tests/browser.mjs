@@ -513,3 +513,44 @@ test("Claude Messages can run a certified BEACON tool and receive its receipt", 
     await browser.close();
   }
 });
+
+test("the source catalogue opens a certified dataset and reloads saved HTTPS sources", { timeout: 60_000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const prefix = "https://my-data.fixture.example/";
+    const publicFiles = "examples/bis-march-2023/";
+    const custom = { ...JSON.parse(await readFile(publicFiles + "manifest.json", "utf8")),
+      title: "Bank claims copy", dataset_id: "bank-claims-copy" };
+    await context.route(prefix + "*", async (route) => {
+      const filename = new URL(route.request().url()).pathname.slice(1);
+      const headers = { "Access-Control-Allow-Origin": origin };
+      if (filename === "manifest.json") await route.fulfill({ headers, json: custom });
+      else await route.fulfill({ headers, path: publicFiles + filename });
+    });
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.getByRole("link", { name: "Find a data source" }).click();
+    await page.getByRole("heading", { name: "Data sources", exact: true }).waitFor();
+    await page.getByLabel("Find a series").fill("sonia");
+    await page.locator("#sources-official").getByRole("button", { name: "Open series", exact: true }).click();
+    await page.getByRole("heading", { name: "UK overnight funding rate (SONIA)", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Data sources", exact: true }).click();
+    await page.getByRole("button", { name: "Use BIS dataset" }).click();
+    await page.getByText("The certified March 2023 BIS dataset is ready.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Run clearing", exact: true }).click();
+    await page.getByText("0 USD unpaid", { exact: true }).waitFor();
+    await page.getByRole("link", { name: "Data sources", exact: true }).click();
+    await page.getByLabel("Source name").fill("Own future revisions");
+    for (const [input, file] of datasetFiles) await page.locator("#sources-" + input).fill(prefix + file);
+    await page.getByRole("button", { name: "Save source", exact: true }).click();
+    await page.getByText("Saved “Own future revisions” in this browser workspace.").waitFor();
+    await page.reload();
+    await page.locator("#sources-custom").getByRole("button", { name: "Fetch and check" }).click();
+    await page.locator("#sources-custom-status").filter({ hasText: "Checked and saved 1 observation and 1 network version." }).waitFor();
+    await page.getByRole("link", { name: "Import data", exact: true }).click();
+    assert.equal(await page.locator("#dataset").inputValue(), "bank-claims-copy");
+  } finally {
+    await browser.close();
+  }
+});

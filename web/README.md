@@ -50,3 +50,9 @@ The server must allow the Pages origin in its browser access settings (CORS). Th
 The **AI provider** form supports the Claude Messages API in addition to OpenAI, Gemini, Hugging Face and compatible servers. Browser-hosted tasks use provider keys. Use the Mac app's local tool setup to connect Codex, Claude Code, Antigravity CLI or OpenCode with your existing sign-in. [Claude Messages](https://platform.claude.com/docs/en/api/messages) · [Local assistant setup](https://github.com/bnelabs/beacon-rust/blob/main/docs/model-tools.md#connect-a-command-line-assistant)
 
 A tool can return a compatible dataset in `structuredContent.beacon_dataset` with schema version 1 and three UTF-8 fields named `manifest_json`, `observations_csv` and `exposures_csv`. Review the response and select **Check and save dataset**. The same Rust importer applies identity, unit, receipt and exposure checks before adding the data to the active workspace.
+
+## Find or add data
+
+**Data sources** lists the official series by provider, period and unit. Open a series to refresh it or view saved records. **Use BIS dataset** opens the checked bank-claim data in the regular workspace, where you can inspect it, make a cash assumption, run clearing or save a job. The Federal Reserve releases and Philadelphia Fed workbook entries lead to the workflows that use them.
+
+Under **Your own sources**, save the three public HTTPS file addresses for a BEACON dataset. Fetch them again when the provider posts an update. The browser checks each new version with the same Rust rules. These saved addresses belong to the browser's workspace. Files and certified results travel in the portable backup. One-time addresses with query parameters can also be entered on **Import data**.

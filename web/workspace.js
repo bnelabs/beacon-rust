@@ -70,7 +70,7 @@ class WorkspaceChanged extends Error {}
 export async function updateWorkspace(id, update) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const workspace = await readWorkspace(id);
-    const result = await update(workspace.state);
+    const result = await update(workspace.state, workspace);
     if (result === null) return null;
     try {
       await saveWorkspace(workspace);

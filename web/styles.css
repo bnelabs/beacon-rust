@@ -73,6 +73,7 @@ nav a[aria-current] { border-color: var(--green); background: #dce6e0; font-weig
 main { padding: clamp(1.15rem, 2.2vw, 2.3rem); min-width: 0; }
 .app-update { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; padding-bottom: 1rem; margin-bottom: 1.35rem; border-bottom: 1px solid var(--rule); }
 .section-head { padding-bottom: 1.35rem; border-bottom: 1px solid var(--rule); }
+.section-link { display: inline-block; margin-top: .65rem; font-weight: 650; }
 .section-head p { margin-top: .5rem; color: var(--muted); font-size: clamp(1rem, 1.57vw, 1.38rem); }
 .columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr); margin-top: 1.5rem; gap: clamp(1.25rem, 2vw, 2rem); }
 aside { border-inline-start: 1px solid var(--rule); padding-inline-start: clamp(1.15rem, 1.85vw, 1.8rem); }
@@ -110,6 +111,14 @@ details label { margin-top: .65rem; }
 #network-records p { overflow-wrap: anywhere; }
 #scenario-summary .table-wrap { margin-block: 1rem; }
 #scenario-summary p + p { margin-top: .55rem; }
+.source-list { padding: 0; margin: .62rem 0; list-style: none; }
+.source-list li { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: .55rem 1rem; padding-block: .72rem; border-block-start: 1px solid var(--rule); }
+.source-list li > div:first-child { flex: 1 1 16rem; min-width: 0; }
+.source-list h3 { margin: 0; font-size: 1rem; }
+.source-list small { display: block; margin-top: .2rem; overflow-wrap: anywhere; }
+.source-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .37rem .7rem; }
+.source-controls a { color: var(--green); font-size: .88rem; }
+#sources-official-title { margin-bottom: .6rem; }
 .release-list { list-style: none; padding: 0; margin: .6rem 0; }
 .release-list li { border-block-start: 1px solid var(--rule); padding-block: .72rem; }
 .release-list small { display: block; padding-top: .2rem; overflow-wrap: anywhere; }

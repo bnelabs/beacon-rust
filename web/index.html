@@ -21,6 +21,7 @@
   <div class="shell">
     <nav aria-label="BEACON">
       <a href="#data" aria-current="page">Import data</a>
+      <a href="#sources">Data sources</a>
       <a href="#monitoring">Monitoring</a>
       <a href="#releases">Releases</a>
       <a href="#scenarios">Scenarios</a>
@@ -99,7 +100,8 @@
       <section id="data">
         <header class="section-head">
           <h1>Import financial data</h1>
-          <p>Choose a settings file and the two CSVs that belong with it. Files are read in this browser.</p>
+          <p>Choose public financial data or check your own files.</p>
+          <a class="section-link" href="#sources">Find a data source</a>
         </header>
         <div class="columns">
           <section aria-labelledby="import-title">
@@ -179,6 +181,54 @@
               <summary>Verification details</summary>
               <div id="data-proof"><p>Inspect a dataset to read its cutoff and receipt.</p></div>
             </details>
+          </aside>
+        </div>
+      </section>
+
+      <section id="sources" hidden>
+        <header class="section-head">
+          <h1>Data sources</h1>
+          <p>Choose a ready-to-use dataset or a series to follow. Add your own source when you have a provider.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="sources-ready-title">
+            <h2 id="sources-ready-title">Ready to use</h2>
+            <ul class="source-list">
+              <li>
+                <div><h3>Cross-border bank claims</h3><p>90 reported claims between ten banking systems as of March 2023. The clearing model uses assumed starting cash.</p><small>Bank for International Settlements · USD</small></div>
+                <div class="source-controls"><a href="https://data.bis.org/topics/CBS">Source details</a><button id="sources-use-bis" class="primary" type="button">Use BIS dataset</button></div>
+              </li>
+              <li>
+                <div><h3>US consumer price history</h3><p>Monthly snapshots show what inflation data was available then. Use the workbook to test forecasts on later releases.</p><small>Federal Reserve Bank of Philadelphia · Seasonally adjusted index</small></div>
+                <div class="source-controls"><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi">Get the workbook</a><a href="#forecast">Open forecast checks</a></div>
+              </li>
+              <li>
+                <div><h3>US monetary policy releases</h3><p>Read Federal Reserve announcements with their publication date and when BEACON received them.</p><small>Federal Reserve Board · Headlines</small></div>
+                <div class="source-controls"><a href="#releases">Open releases</a></div>
+              </li>
+            </ul>
+            <p id="sources-bis-status" class="status" role="status"></p>
+            <section class="result" aria-labelledby="sources-official-title">
+              <h2 id="sources-official-title">Rates, credit and prices</h2>
+              <label>Find a series <input id="sources-filter" type="search" placeholder="SOFR, consumer prices, BIS…"></label>
+              <p id="sources-catalogue-status" class="status" role="status"></p>
+              <ul id="sources-official" class="source-list"></ul>
+              <p id="sources-no-matches" hidden>No series match your search.</p>
+            </section>
+          </section>
+          <aside aria-labelledby="sources-custom-title">
+            <h2 id="sources-custom-title">Your own sources</h2>
+            <p>Save the addresses of a settings file and its two CSVs. When the provider posts an update, fetch the files again to check the new versions.</p>
+            <form id="sources-add">
+              <label>Source name <input id="sources-name" type="text" maxlength="100" required></label>
+              <label>Settings file URL <input id="sources-manifest" type="url" maxlength="2048" required></label>
+              <label>Observations file URL <input id="sources-observations" type="url" maxlength="2048" required></label>
+              <label>Exposures file URL <input id="sources-exposures" type="url" maxlength="2048" required></label>
+              <button>Save source</button>
+            </form>
+            <p id="sources-custom-status" class="status" role="status"></p>
+            <ul id="sources-custom" class="source-list"></ul>
+            <p><a href="#data">Open local files</a> · <a href="#connections">Connect to a tool server</a></p>
           </aside>
         </div>
       </section>
@@ -509,7 +559,7 @@
             <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/model-tools.md#connect-a-command-line-assistant">Connect a signed-in desktop assistant</a>
             <h2 class="connections-heading">Data sources</h2>
             <ul class="connection-links">
-              <li><a href="#monitoring">Official rates, credit and prices</a></li>
+              <li><a href="#sources">Browse and add data sources</a></li>
               <li><a href="#releases">Federal Reserve releases</a></li>
               <li><a href="#data">Your own files or an HTTPS source</a></li>
               <li><a href="#workspace">BEACON 6.2.4 archives</a></li>

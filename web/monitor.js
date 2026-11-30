@@ -232,10 +232,11 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
   document.addEventListener("visibilitychange", tick);
 
   return {
-    open: () => perform("feed-status", "Reading saved series…", async () => {
+    open: (chosenId) => perform("feed-status", "Reading saved series…", async () => {
       const items = await feeds();
       if (!select.options.length) select.replaceChildren(...items.map(({ contract }) =>
         new Option(contract.title + " · " + contract.provider, contract.id)));
+      if (chosenId && items.some(({ contract }) => contract.id === chosenId)) select.value = chosenId;
       await inspect();
       void tick();
     }),
