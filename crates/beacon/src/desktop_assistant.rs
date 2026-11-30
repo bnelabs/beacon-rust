@@ -4,7 +4,7 @@ use eframe::egui::{self, Color32, RichText};
 use serde_json::{Value, json};
 
 use crate::assistant::{Connection, Provider, Report};
-use crate::desktop::{ACCENT, ALERT, MUTED, panel, primary_button};
+use crate::desktop::{ALERT, MUTED, panel, primary_button};
 use crate::model_tools::Tools;
 
 #[derive(Default)]

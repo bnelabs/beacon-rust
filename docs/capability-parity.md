@@ -12,7 +12,7 @@ The migration baseline is BEACON 6.2.4 at `2a7c4896cbcb3d2a79b79118d3e76038d3ae5
 | Backtesting, CPCV, GARCH comparisons, stress-event metrics, causal discovery, latent scenarios and counterfactuals | Scenario depth and forecast evidence | Match selectable settings and archived workflow results. Evaluate research workflows with controlled fixtures and retain an explicit status and evidence for each. |
 | Jobs, recovery, results, reports, global search, settings and system diagnostics | Monitoring and release | Verify durable lifecycle and recovery, accessible history, search across relevant views, and inspectable diagnostics. Compare CSV, JSON, PDF and XLSX deliverables with supported original workflows. |
 
-The original adapter registry covers CSV, FRED, ECB, BIS, NY Fed, FDIC, IMF, World Bank, CFTC, BoE, SEC EDGAR, ECB Banking, AI4Risk, Yahoo Finance, Alpha Vantage, FMP, Kaggle and Custom API. The first live pass covers FRED, ECB and BIS. The coverage review records the current contract, access conditions, supported grain and runtime evidence for each remaining adapter. [Adapter registry](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/plugins/__init__.py#L33-L87)
+The original adapter registry covers CSV, FRED, ECB, BIS, NY Fed, FDIC, IMF, World Bank, CFTC, BoE, SEC EDGAR, ECB Banking, AI4Risk, Yahoo Finance, Alpha Vantage, FMP, Kaggle and Custom API. The Rust monitoring panel has contracts for FRED, ECB, BIS and NY Fed. The coverage review records access conditions, series coverage and runtime evidence for each adapter. [Original registry](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/plugins/__init__.py#L33-L87) · [Rust coverage](reviews/source-catalogue.md)
 
 ## Process review method
 
@@ -27,3 +27,5 @@ Use a small set of destinations for the running workflows. Keep the overview foc
 In the same workflows an experienced user can provide an exact UTC cutoff, verify provider dimensions and observation vintages, inspect the input certificate, adjust declared assumptions, and replay the exported result. Keyboard navigation and visible focus apply to both paths. Use concise labels, tabular numbers, and chart or map detail where that adds information.
 
 Each UI review exercises the first-run path and one expert path on a fresh arm64 bundle. It checks keyboard operation, timestamps, units, unavailable data, details at the normal window size, and recovery after a failed import or refresh. The release review checks the complete workflow inventory and the supported export formats.
+
+Use the [first-run walkthrough](reviews/first-run.md) for the Guide, clearing, imports and report save. Use the [news and releases review](reviews/news-and-releases.md) for source permissions, what is saved and how any forecast use will be evaluated.

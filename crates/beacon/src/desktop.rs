@@ -83,7 +83,7 @@ fn run_window(db: PathBuf, probe: Option<Probe>) -> Result<()> {
     .map_err(|error| anyhow::anyhow!("{error}"))
 }
 
-#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 enum Page {
     Guide,
     Clearing,
@@ -94,7 +94,7 @@ enum Page {
     Connections,
 }
 
-#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 enum MonitorTab {
     Rates,
     News,
@@ -1542,7 +1542,7 @@ impl eframe::App for Desktop {
                     .show(ui, |ui| {
                         ui.add_enabled_ui(active && self.job.is_none(), |ui| match self.page {
                             Page::Guide => {
-                                ui.set_max_width(850.0);
+                                ui.set_max_width(ui.available_width().min(850.0));
                                 self.guide(ui);
                             }
                             Page::Clearing => self.workspace(ui),
