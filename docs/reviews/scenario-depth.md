@@ -12,3 +12,11 @@ The pinned numerical baseline is BEACON 6.2.4. Each stage below records the decl
 | Estimate an unobserved network | The original supports dense and sparse marginal completions and propagates structural uncertainty into clearing bands. | **Retain after measured-network checks.** Report marginal reconciliation, method and sample seed. Compare bounds, residuals and percentile ordering, and identify estimated inputs in the app and export. |
 
 The first implementation covers the layered scenario declaration, solver, desktop results and JSON replay. The wider scenario-depth review remains open.
+
+## Layered clearing verification
+
+Reviewed revision `307915c` on 30 November 2026. **The layered slice passed.** The signed bundle passed 17 Rust tests and compared each priority tier, total shortfall, and default cause with BEACON 6.2.4. The replay matched exactly and the cap test reported nonconvergence and a USD 2 residual. [Hosted Apple Silicon evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46394103146)
+
+The native flow opened the labeled example, reported USD 12 total shortfall, and distinguished A's insolvency from B's transmitted illiquidity. The settlement details traced A's USD 2 margin payment to C. The native file panel exported JSON, and the bundled CLI reproduced it byte for byte with network access denied. The review instance was closed and its temporary bundle and data removed.
+
+The hosted three-layer benchmark used 200 institutions, 597 liabilities, and 31 certified scenario runs. The median was 664.625 µs and the maximum was 949.458 µs. The measured scope includes validation, clearing and result construction for the fixed fixture.
