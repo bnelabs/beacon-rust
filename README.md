@@ -23,4 +23,6 @@ beacon="$PWD/BEACON.app/Contents/MacOS/beacon"
 
 Without `--db`, the app and CLI use `~/Library/Application Support/BEACON/beacon.redb`. Use a new output folder name on each export. A normal import records the current local receipt time, including when you manually import the example files.
 
-See [the v1 format and clearing example](docs/offline-format-v1.md) for column definitions, certification rules and the hand calculation. [Migration plan](docs/rust-migration-plan.md) · [Pinned BEACON 6.2.4 reference](https://github.com/bnelabs/beacon/tree/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8)
+Keep private input files in the ignored `local/` directory or outside the checkout. Committed fixtures use synthetic data.
+
+See [the v1 format and clearing example](docs/offline-format-v1.md) for column definitions, certification rules and the hand calculation. [Migration plan](docs/rust-migration-plan.md) · [Milestone reviews](docs/milestone-reviews.md) · [Pinned BEACON 6.2.4 reference](https://github.com/bnelabs/beacon/tree/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8)

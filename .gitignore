@@ -1,3 +1,9 @@
 /target/
 /dist/
 .DS_Store
+/local/
+*.redb
+result.json
+result.csv
+.env
+.env.*
