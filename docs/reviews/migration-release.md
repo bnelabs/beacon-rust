@@ -26,3 +26,7 @@ beacon backup verify checkpoint.beacon-backup
 beacon backup restore checkpoint.beacon-backup restored.redb
 beacon --db restored.redb list
 ```
+
+Reviewed revision `e39fbb7` on 30 November 2026. **The backup and restore slice passed.** The hosted arm64 suite verified older workspace compatibility, exact as-of certificates at both synthetic cutoffs, threshold recovery, corrupt archive refusal, and collision protection. The fresh bundle also restored a second workspace and returned the same CLI cutoff and monitoring answers. [Apple Silicon evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46405447585)
+
+The M1 Air review saved a backup through the native file panel, restored it into a new file and reopened it in **Workspace**. The output contained one dataset and one monitoring history. With networking denied, the bundled CLI returned byte-identical as-of and threshold responses from the original and restored databases. The review app was closed and the temporary bundle, databases and backup removed.

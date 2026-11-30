@@ -39,3 +39,7 @@ Builds and benchmarks run on hosted CI. Native review uses an isolated local dir
 ## Milestone 3
 
 Layered clearing, coupled fire sales, funding, balance sheet stress, and network estimation passed pinned numerical comparison and native export replay. Certified and estimated maps were checked on the M1 Air. The [scenario depth process review](reviews/scenario-depth.md) records acceptance of the core scenario milestone and tracks the remaining original workflows.
+
+## Milestone 4
+
+Portable backup and restore passed the hosted and native workspace checks. Legacy snapshot migration, run recovery, additional report formats, and release verification remain open. [Migration and release process review](reviews/migration-release.md)
