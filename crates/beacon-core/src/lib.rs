@@ -1,4 +1,5 @@
 mod clearing;
+pub mod fire_sale;
 mod ingest;
 pub mod layered;
 mod model;

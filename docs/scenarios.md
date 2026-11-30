@@ -15,3 +15,17 @@ beacon scenario replay-layered result.json
 ```
 
 The CLI also accepts `--max-iterations` from 1 to 100,000. Each loaded declaration is limited to 16 MiB and one million institution-layer pairs. [Synthetic input](../fixtures/layered-clearing/scenario.json) · [Original clearing reference](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/risk/clearing.py)
+
+## Coupled fire sale
+
+Choose **Coupled fire sale** under **Scenarios**. The synthetic example shows how A's sales turn a USD 50 shortfall into USD 62.50. The market price moves from USD 10 to USD 7.50 to USD 5, and the zero-impact comparison isolates USD 12.50 of added shortfall.
+
+The input embeds a layered network. Its endowments are external assets excluding the illiquid holdings. Each asset declares an initial price, absolute price shock and price impact per unit sold. Each institution declares capital, the initial margin, sensitivity, reference volatility, margin bounds, and a holding for every asset. A declared liquidation order must contain each asset once. The default sale spreads across holdings in proportion to units within each portfolio.
+
+The report preserves prices, clearing payments and shortfalls, margin, sales and unmet demand in each round. It compares the solution with an otherwise identical zero-impact run. A nonpositive price, unsettled inner clearing, or round cap leaves a recorded path and a termination reason. The terminal summary is present when the relevant run converges. [Synthetic fire-sale input](../fixtures/fire-sale/scenario.json)
+
+```sh
+beacon scenario fire-sale
+beacon scenario fire-sale --input fixtures/fire-sale/scenario.json > result.json
+beacon scenario replay-fire-sale result.json
+```

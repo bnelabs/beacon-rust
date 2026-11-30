@@ -1,52 +1,89 @@
 use std::path::PathBuf;
 
+use beacon_core::fire_sale::{Outcome, Run as FireSaleRun};
 use beacon_core::layered::{DefaultCause, LayeredRun};
 use eframe::egui::{self, Color32, RichText};
 
 use crate::desktop::{ACCENT, ALERT, MUTED, utc};
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    #[default]
+    Layered,
+    FireSale,
+}
+
+impl Kind {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Layered => "Seniority clearing",
+            Self::FireSale => "Coupled fire sale",
+        }
+    }
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(untagged)]
+pub enum Report {
+    Layered(Box<LayeredRun>),
+    FireSale(Box<FireSaleRun>),
+}
+
 pub enum Action {
-    Run(Option<PathBuf>),
+    Run(Kind, Option<PathBuf>),
     Save(PathBuf),
 }
 
 #[derive(Default)]
 pub struct Panel {
-    pub run: Option<Box<LayeredRun>>,
+    pub run: Option<Report>,
+    kind: Kind,
     selected_layer: usize,
 }
 
 impl Panel {
-    pub fn show_run(&mut self, run: Box<LayeredRun>) {
+    pub fn show_run(&mut self, run: Report) {
         self.run = Some(run);
         self.selected_layer = 0;
     }
 
-    pub fn sidebar(&self, ui: &mut egui::Ui) -> Option<Action> {
-        ui.label(RichText::new("Seniority").size(18.0).strong());
+    pub fn sidebar(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        ui.label(RichText::new("Scenario models").size(18.0).strong());
         ui.add_space(9.0);
-        let example = egui::Button::new(
-            RichText::new("Run seniority example")
-                .strong()
-                .color(Color32::WHITE),
-        )
-        .fill(ACCENT);
+        let previous = self.kind;
+        egui::ComboBox::from_id_salt("scenario-kind")
+            .selected_text(self.kind.label())
+            .show_ui(ui, |ui| {
+                for kind in [Kind::Layered, Kind::FireSale] {
+                    ui.selectable_value(&mut self.kind, kind, kind.label());
+                }
+            });
+        if previous != self.kind {
+            self.run = None;
+        }
+        let (example_label, filename) = match self.kind {
+            Kind::Layered => ("Run seniority example", "BEACON Layered Result.json"),
+            Kind::FireSale => ("Run fire-sale example", "BEACON Fire Sale Result.json"),
+        };
+        let example =
+            egui::Button::new(RichText::new(example_label).strong().color(Color32::WHITE))
+                .fill(ACCENT);
         if ui.add(example).clicked() {
-            return Some(Action::Run(None));
+            return Some(Action::Run(self.kind, None));
         }
         if ui.button("Open scenario JSON…").clicked()
             && let Some(path) = rfd::FileDialog::new()
-                .set_title("Open layered scenario")
+                .set_title("Open scenario")
                 .add_filter("JSON scenario", &["json"])
                 .pick_file()
         {
-            return Some(Action::Run(Some(path)));
+            return Some(Action::Run(self.kind, Some(path)));
         }
         if self.run.is_some()
             && ui.button("Export JSON…").clicked()
             && let Some(path) = rfd::FileDialog::new()
-                .set_title("Save layered result")
-                .set_file_name("BEACON Layered Result.json")
+                .set_title("Save scenario result")
+                .set_file_name(filename)
                 .add_filter("JSON", &["json"])
                 .save_file()
         {
@@ -56,10 +93,20 @@ impl Panel {
     }
 
     pub fn workspace(&mut self, ui: &mut egui::Ui) {
-        let Some(run) = &self.run else {
-            ui.heading("Layered clearing");
-            ui.label("See how a shortfall moves through secured, margin and unsecured claims. Run the synthetic example or open a declared scenario.");
-            return;
+        let run = match &self.run {
+            Some(Report::Layered(run)) => run,
+            Some(Report::FireSale(run)) => {
+                fire_sale_result(ui, run, &mut self.selected_layer);
+                return;
+            }
+            None => {
+                ui.heading(self.kind.label());
+                ui.label(match self.kind {
+                    Kind::Layered => "Run the synthetic example to see how a shortfall moves through secured, margin and unsecured claims.",
+                    Kind::FireSale => "Run the synthetic example to see how forced sales change prices and clearing losses.",
+                });
+                return;
+            }
         };
         ui.label(
             RichText::new(run.inputs.data_kind.to_string())
@@ -186,4 +233,115 @@ fn table(
                     }
                 });
         });
+}
+
+fn fire_sale_result(ui: &mut egui::Ui, run: &FireSaleRun, selected_asset: &mut usize) {
+    let input = &run.inputs.network;
+    ui.label(
+        RichText::new(input.data_kind.to_string())
+            .color(ACCENT)
+            .strong(),
+    );
+    ui.heading(&input.title);
+    match &run.coupled.outcome {
+        Outcome::Converged => {
+            ui.colored_label(
+                ACCENT,
+                format!("Converged in {} rounds", run.coupled.rounds.len()),
+            );
+        }
+        Outcome::RoundLimit => {
+            ui.colored_label(ALERT, "The round limit was reached.");
+        }
+        Outcome::PriceFloor { asset, round } => {
+            ui.colored_label(
+                ALERT,
+                format!("{asset} reached the price floor in round {round}."),
+            );
+        }
+        Outcome::UnsettledClearing { round } => {
+            ui.colored_label(ALERT, format!("Clearing did not settle in round {round}."));
+        }
+    }
+    if let Some(terminal) = &run.coupled.terminal {
+        ui.label(
+            RichText::new(format!(
+                "Shortfall {:.2} {}",
+                terminal.clearing.total_shortfall, input.unit
+            ))
+            .size(27.0)
+            .strong(),
+        );
+    }
+    if let Some(terminal) = &run.zero_impact.terminal {
+        ui.label(format!(
+            "Zero-impact shortfall {:.2} {}",
+            terminal.clearing.total_shortfall, input.unit
+        ));
+    }
+    if let Some(feedback) = &run.feedback {
+        ui.label(format!(
+            "Additional shortfall from price impact {:.2} {}",
+            feedback.added_shortfall, input.unit
+        ));
+        if !feedback.additional_defaults.is_empty() {
+            ui.colored_label(
+                ALERT,
+                format!(
+                    "Additional defaults {}",
+                    feedback.additional_defaults.join(", ")
+                ),
+            );
+        }
+    }
+    ui.add_space(8.0);
+    egui::CollapsingHeader::new("Round evidence")
+        .default_open(true)
+        .show(ui, |ui| {
+            egui::ComboBox::from_id_salt("round-asset")
+                .selected_text(&run.inputs.assets[*selected_asset].id)
+                .show_ui(ui, |ui| {
+                    for (index, asset) in run.inputs.assets.iter().enumerate() {
+                        ui.selectable_value(selected_asset, index, &asset.id);
+                    }
+                });
+            table(
+                ui,
+                "fire-sale-path",
+                &[
+                    "Round",
+                    "Price",
+                    "Next price",
+                    "Units sold",
+                    "Total shortfall",
+                ],
+                run.coupled.rounds.len(),
+                |ui, i| {
+                    let round = &run.coupled.rounds[i];
+                    ui.monospace(round.number.to_string());
+                    amount(ui, round.prices[*selected_asset]);
+                    amount(ui, round.next_prices[*selected_asset]);
+                    amount(
+                        ui,
+                        round
+                            .sold_units
+                            .iter()
+                            .map(|held| held[*selected_asset])
+                            .sum(),
+                    );
+                    amount(ui, round.shortfall.iter().sum());
+                },
+            );
+        });
+    egui::CollapsingHeader::new("Fire-sale inputs and solver").show(ui, |ui| {
+        ui.label(&input.source);
+        ui.label(format!("Declared as-of time {}", utc(input.as_of)));
+        ui.label(&run.solver_version);
+        ui.label(format!(
+            "Tolerance {:.3e} · round cap {}",
+            run.settings.tolerance, run.settings.max_rounds
+        ));
+        ui.label("Input SHA-256");
+        ui.monospace(&run.input_digest);
+    });
 }

@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "network": {
+    "schema_version": 1,
+    "title": "Two-bank fire-sale exercise",
+    "source": "BEACON Rust synthetic exercise from the pinned hand calculation",
+    "data_kind": "synthetic",
+    "as_of": "2025-01-06T23:59:59Z",
+    "unit": "USD",
+    "endowments": [
+      {"institution": "A", "amount": 0},
+      {"institution": "B", "amount": 0}
+    ],
+    "layers": [
+      {"id": "interbank", "seniority": 0, "liabilities": [
+        {"debtor": "A", "creditor": "B", "amount": 150}
+      ]}
+    ]
+  },
+  "assets": [
+    {"id": "X", "initial_price": 10, "price_shock": 0, "price_impact": 0.5}
+  ],
+  "books": [
+    {
+      "institution": "A",
+      "initial_capital": 1000,
+      "margin": {"initial": 1, "sensitivity": 0, "reference_volatility": 0, "lower": 0.01, "upper": 1},
+      "holdings": [{"asset": "X", "units": 10}],
+      "liquidation_order": null
+    },
+    {
+      "institution": "B",
+      "initial_capital": 0,
+      "margin": {"initial": 1, "sensitivity": 0, "reference_volatility": 0, "lower": 0.01, "upper": 1},
+      "holdings": [{"asset": "X", "units": 0}],
+      "liquidation_order": null
+    }
+  ]
+}

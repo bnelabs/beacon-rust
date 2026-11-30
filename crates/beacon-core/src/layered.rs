@@ -53,7 +53,7 @@ impl Default for Settings {
 }
 
 impl Settings {
-    fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         if !self.absolute_tolerance.is_finite()
             || self.absolute_tolerance <= 0.0
             || !self.relative_tolerance.is_finite()
@@ -90,7 +90,7 @@ impl LayeredRun {
         settings.validate()?;
         input.normalize()?;
         let model = ClearingModel::new(&input)?;
-        let result = model.clear(&input, &settings);
+        let result = model.clear(&input, &settings, true);
         let input_digest = digest(&input)?;
         let scenario_digest = digest(&(SOLVER_VERSION, &input_digest, &settings))?;
         Ok(Self {
@@ -127,7 +127,7 @@ impl LayeredInput {
         ))?)
     }
 
-    fn normalize(&mut self) -> Result<()> {
+    pub(crate) fn normalize(&mut self) -> Result<()> {
         if self.schema_version != INPUT_VERSION {
             return Err(invalid(format!(
                 "Unsupported layered input schema version {}.",
@@ -271,7 +271,7 @@ struct SeniorityGroup {
     nominal: Vec<f64>,
 }
 
-struct ClearingModel {
+pub(crate) struct ClearingModel {
     count: usize,
     nominal: Vec<f64>,
     total_owed: Vec<f64>,
@@ -282,7 +282,7 @@ struct ClearingModel {
 }
 
 impl ClearingModel {
-    fn new(input: &LayeredInput) -> Result<Self> {
+    pub(crate) fn new(input: &LayeredInput) -> Result<Self> {
         let count = input.endowments.len();
         let max_slots = count
             .checked_mul(input.layers.len())
@@ -384,7 +384,31 @@ impl ClearingModel {
         }
     }
 
-    fn clear(&self, input: &LayeredInput, settings: &Settings) -> ResultSummary {
+    pub(crate) fn nominal_by_institution(&self) -> &[f64] {
+        &self.total_owed
+    }
+
+    pub(crate) fn set_external_assets(&mut self, assets: &[f64]) -> Result<()> {
+        if assets.len() != self.count
+            || assets
+                .iter()
+                .zip(&self.claims)
+                .any(|(cash, claims)| *cash < 0.0 || !(*cash + claims).is_finite())
+        {
+            return Err(invalid(
+                "The updated external assets exceed the clearing model's numeric range.",
+            ));
+        }
+        self.external_assets.copy_from_slice(assets);
+        Ok(())
+    }
+
+    pub(crate) fn clear(
+        &self,
+        input: &LayeredInput,
+        settings: &Settings,
+        include_layers: bool,
+    ) -> ResultSummary {
         let mut payments = self.nominal.clone();
         let mut next = vec![0.0; payments.len()];
         let mut receipts = vec![0.0; self.count];
@@ -445,56 +469,61 @@ impl ClearingModel {
             })
             .collect();
 
-        let mut indexed = self.edges.iter();
-        let layers = input
-            .layers
-            .iter()
-            .enumerate()
-            .map(|(layer_index, layer)| {
-                let offset = layer_index * self.count;
-                let payments_by_institution = input
-                    .endowments
-                    .iter()
-                    .enumerate()
-                    .map(|(i, row)| {
-                        let slot = offset + i;
-                        LayerPayment {
-                            institution: row.institution.clone(),
-                            nominal: self.nominal[slot],
-                            paid: payments[slot],
-                            residual: (payments[slot] - next[slot]).abs(),
-                            tolerance: settings.tolerance(self.nominal[slot]),
-                        }
-                    })
-                    .collect();
-                let liabilities = layer
-                    .liabilities
-                    .iter()
-                    .zip(indexed.by_ref())
-                    .map(|(edge, index)| {
-                        let paid = if edge.amount > 0.0 {
-                            edge.amount
-                                * (payments[index.debtor_slot] / self.nominal[index.debtor_slot])
-                        } else {
-                            0.0
-                        };
-                        LiabilityResult {
-                            debtor: edge.debtor.clone(),
-                            creditor: edge.creditor.clone(),
-                            nominal: edge.amount,
-                            paid,
-                            loss: edge.amount - paid,
-                        }
-                    })
-                    .collect();
-                LayerResult {
-                    id: layer.id.clone(),
-                    seniority: layer.seniority,
-                    payments: payments_by_institution,
-                    liabilities,
-                }
-            })
-            .collect();
+        let layers = if include_layers {
+            let mut indexed = self.edges.iter();
+            input
+                .layers
+                .iter()
+                .enumerate()
+                .map(|(layer_index, layer)| {
+                    let offset = layer_index * self.count;
+                    let payments_by_institution = input
+                        .endowments
+                        .iter()
+                        .enumerate()
+                        .map(|(i, row)| {
+                            let slot = offset + i;
+                            LayerPayment {
+                                institution: row.institution.clone(),
+                                nominal: self.nominal[slot],
+                                paid: payments[slot],
+                                residual: (payments[slot] - next[slot]).abs(),
+                                tolerance: settings.tolerance(self.nominal[slot]),
+                            }
+                        })
+                        .collect();
+                    let liabilities = layer
+                        .liabilities
+                        .iter()
+                        .zip(indexed.by_ref())
+                        .map(|(edge, index)| {
+                            let paid = if edge.amount > 0.0 {
+                                edge.amount
+                                    * (payments[index.debtor_slot]
+                                        / self.nominal[index.debtor_slot])
+                            } else {
+                                0.0
+                            };
+                            LiabilityResult {
+                                debtor: edge.debtor.clone(),
+                                creditor: edge.creditor.clone(),
+                                nominal: edge.amount,
+                                paid,
+                                loss: edge.amount - paid,
+                            }
+                        })
+                        .collect();
+                    LayerResult {
+                        id: layer.id.clone(),
+                        seniority: layer.seniority,
+                        payments: payments_by_institution,
+                        liabilities,
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
 
         ResultSummary {
             converged: self.within_tolerance(&payments, &next, settings),

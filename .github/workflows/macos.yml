@@ -49,16 +49,23 @@ jobs:
             https://raw.githubusercontent.com/bnelabs/beacon/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/risk/clearing.py \
             --output "$reference"
           printf '%s  %s\n' 7e561790993ea45818b38fe0b2a74531554f6a4c1de726eeb0fc832d76b21ae2 "$reference" | shasum -a 256 -c
+          risk_source=https://raw.githubusercontent.com/bnelabs/beacon/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/risk
+          for module in fire_sale.py liquidity_spiral.py; do
+            curl --fail --silent --show-error --location --retry 3 "$risk_source/$module" --output "$RUNNER_TEMP/$module"
+          done
+          printf '%s  %s\n' 13ad5cfd8baa162748c1af09dbbba806cd82ba9ec20cb0d7c81a6e1494d7db66 "$RUNNER_TEMP/fire_sale.py" | shasum -a 256 -c
+          printf '%s  %s\n' f7b8737a1b3d9c311b48daa4e6e7f186792531a2a9350baa7559e456ad7b1115 "$RUNNER_TEMP/liquidity_spiral.py" | shasum -a 256 -c
           python -m pip install --only-binary=:all: numpy==2.4.6
           fresh="$RUNNER_TEMP/beacon-unpacked"
           ditto -x -k dist/BEACON-macos-arm64.zip "$fresh"
           codesign --verify --strict "$fresh/BEACON.app"
           test -s "$fresh/BEACON.app/Contents/Resources/BEACON.icns"
-          python tests/verify_bundle.py "$fresh/BEACON.app" "$reference"
-      - name: Benchmark single-layer clearing
+          python tests/verify_bundle.py "$fresh/BEACON.app" "$reference" "$RUNNER_TEMP/fire_sale.py" "$RUNNER_TEMP/liquidity_spiral.py"
+      - name: Benchmark clearing and fire sales
         run: |
           cargo test -p beacon-core --locked --release benchmark_single_layer -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --test layered benchmark_three_layers -- --ignored --nocapture
+          cargo test -p beacon-core --locked --release --test fire_sale benchmark_coupled_fire_sale -- --ignored --nocapture
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: BEACON-macos-arm64

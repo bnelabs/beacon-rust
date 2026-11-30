@@ -2,7 +2,6 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use anyhow::Result;
-use beacon_core::layered::LayeredRun;
 use beacon_core::monitoring::{Feed, View};
 use beacon_core::{Assumptions, Clock, EXAMPLE_AFTER, EXAMPLE_BEFORE, Run, parse_cutoff};
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -94,7 +93,7 @@ enum Update {
         monitoring: Vec<View>,
     },
     Monitoring(Vec<View>),
-    Layered(Box<LayeredRun>),
+    Scenario(desktop_scenarios::Report),
     Notice(String),
     Imported {
         catalogue: Vec<(String, String)>,
@@ -183,13 +182,18 @@ impl Desktop {
 
     fn scenario_action(&mut self, ctx: &egui::Context, action: ScenarioAction) {
         match action {
-            ScenarioAction::Run(path) => {
+            ScenarioAction::Run(kind, path) => {
                 self.scenarios.run = None;
-                self.work(ctx, "Clearing the declared layers…", move || {
-                    Ok(Update::Layered(Box::new(scenarios::clear_layers(
-                        path.as_deref(),
-                        None,
-                    )?)))
+                self.work(ctx, "Running the declared scenario…", move || {
+                    let report = match kind {
+                        desktop_scenarios::Kind::Layered => desktop_scenarios::Report::Layered(
+                            Box::new(scenarios::clear_layers(path.as_deref(), None)?),
+                        ),
+                        desktop_scenarios::Kind::FireSale => desktop_scenarios::Report::FireSale(
+                            Box::new(scenarios::run_fire_sale(path.as_deref(), None)?),
+                        ),
+                    };
+                    Ok(Update::Scenario(report))
                 });
             }
             ScenarioAction::Save(path) => {
@@ -197,7 +201,7 @@ impl Desktop {
                     return;
                 };
                 self.work(ctx, "Writing replayable JSON…", move || {
-                    scenarios::save_layers(&run, &path)?;
+                    scenarios::save_result(&run, &path)?;
                     Ok(Update::Exported(path))
                 });
             }
@@ -609,7 +613,7 @@ impl eframe::App for Desktop {
                 self.monitor.update(monitoring);
             }
             Ok(Update::Monitoring(views)) => self.monitor.update(views),
-            Ok(Update::Layered(run)) => self.scenarios.show_run(run),
+            Ok(Update::Scenario(run)) => self.scenarios.show_run(run),
             Ok(Update::Notice(message)) => self.status = Some((false, message)),
             Ok(Update::Imported {
                 catalogue,

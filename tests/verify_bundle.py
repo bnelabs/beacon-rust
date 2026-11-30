@@ -8,12 +8,13 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import ModuleType
 
 import numpy as np
 
 
-def reference_kernel(path):
-    spec = importlib.util.spec_from_file_location("beacon_reference", path)
+def reference_module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
     kernel = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = kernel
     spec.loader.exec_module(kernel)
@@ -82,10 +83,50 @@ def compare_layered_reference(kernel, report):
     assert result["iterations"] == expected.iterations
 
 
-def main(app_path, kernel_path):
+def compare_fire_sale_reference(reference, report):
+    inputs = report["inputs"]
+    network = inputs["network"]
+    ids = [row["institution"] for row in network["endowments"]]
+    positions = {name: i for i, name in enumerate(ids)}
+    matrix = np.zeros((len(ids), len(ids)))
+    assert len(network["layers"]) == 1
+    for edge in network["layers"][0]["liabilities"]:
+        matrix[positions[edge["debtor"]], positions[edge["creditor"]]] = edge["amount"]
+    margins = [row["margin"] for row in inputs["books"]]
+    scenario = reference.FireSaleScenario(
+        institution_ids=ids,
+        asset_ids=[row["id"] for row in inputs["assets"]],
+        holdings=[[row["units"] for row in book["holdings"]] for book in inputs["books"]],
+        prices=[row["initial_price"] for row in inputs["assets"]],
+        capital=[row["initial_capital"] for row in inputs["books"]],
+        endowments=[row["amount"] for row in network["endowments"]],
+        liabilities=matrix,
+        margins=[row["initial"] for row in margins],
+        price_impacts=[row["price_impact"] for row in inputs["assets"]],
+        price_shock=[row["price_shock"] for row in inputs["assets"]],
+    )
+    expected = reference.solve_fire_sale(scenario)
+    assert expected.converged and report["coupled"]["outcome"]["status"] == "converged"
+    observed = report["coupled"]["rounds"]
+    np.testing.assert_allclose([row["prices"] for row in observed], [row.prices for row in expected.path])
+    np.testing.assert_allclose([row["shortfall"] for row in observed], [row.shortfall for row in expected.path])
+    np.testing.assert_allclose(
+        [row["proceeds"] for row in observed], [row.sold_value for row in expected.path]
+    )
+    assert report["coupled"]["terminal"]["clearing"]["total_shortfall"] == expected.final_total_shortfall
+    assert report["feedback"]["added_shortfall"] == expected.amplification.feedback_shortfall
+    assert report["feedback"]["added_capital_loss"] == expected.amplification.feedback_mark_to_market_loss
+
+
+def main(app_path, kernel_path, fire_sale_path, spiral_path):
     binary = app_path.resolve() / "Contents/MacOS/beacon"
     fixture = Path(__file__).resolve().parents[1] / "fixtures/three-bank"
-    kernel = reference_kernel(kernel_path)
+    package = ModuleType("beacon_reference")
+    package.__path__ = []
+    sys.modules[package.__name__] = package
+    kernel = reference_module(kernel_path, "beacon_reference.clearing")
+    reference_module(spiral_path, "beacon_reference.liquidity_spiral")
+    reference = reference_module(fire_sale_path, "beacon_reference.fire_sale")
 
     with TemporaryDirectory(prefix="beacon-bundle-") as temporary:
         root = Path(temporary)
@@ -183,6 +224,13 @@ def main(app_path, kernel_path):
         assert layered == command("scenario", "replay-layered", replay_file)
         capped = command("scenario", "layered", "--max-iterations", "1")
         assert not capped["result"]["converged"] and capped["result"]["residual_max_abs"] == 2
+        fire_sale = command("scenario", "fire-sale")
+        compare_fire_sale_reference(reference, fire_sale)
+        fire_sale_file = root / "fire-sale.json"
+        fire_sale_file.write_text(json.dumps(fire_sale))
+        assert fire_sale == command("scenario", "replay-fire-sale", fire_sale_file)
+        assert command("scenario", "fire-sale", "--max-rounds", "1")["coupled"]["outcome"]["status"] == "round_limit"
+        print("Coupled fire sale matched the pinned round path and zero-impact comparison.")
         print("Layered clearing matched BEACON 6.2.4 payments and default causes and replayed exactly.")
         print("Fresh bundle passed import, restart, vintage, idempotence, export, replay and 6.2.4 parity.")
         print("Synthetic vintages: shortfalls of USD 14 and USD 4, with zero residual.")

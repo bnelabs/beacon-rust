@@ -20,3 +20,9 @@ Reviewed revision `307915c` on 30 November 2026. **The layered slice passed.** T
 The native flow opened the labeled example, reported USD 12 total shortfall, and distinguished A's insolvency from B's transmitted illiquidity. The settlement details traced A's USD 2 margin payment to C. The native file panel exported JSON, and the bundled CLI reproduced it byte for byte with network access denied. The review instance was closed and its temporary bundle and data removed.
 
 The hosted three-layer benchmark used 200 institutions, 597 liabilities, and 31 certified scenario runs. The median was 664.625 µs and the maximum was 949.458 µs. The measured scope includes validation, clearing and result construction for the fixed fixture.
+
+## Fire-sale port
+
+The port compiles one layered network per scenario and reuses it across clearing rounds and the zero-impact comparison. Only the external assets change between rounds. The intermediate path records clearing and liquidation quantities without duplicating the complete edge report at every round. The terminal settlement, when present, includes the layer and liability detail.
+
+The price-floor path records the attempted price and the sale that led to it. The rounded iteration threshold uses both price movement and realised sale proceeds. Each intermediate clearing must pass its own residual check before it can drive the next round. The hosted review compares the two-bank price, shortfall and proceeds paths with the pinned engine. The fixture also supplies a hand-calculated zero-impact comparison and replay check. [Original fire-sale tests](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/tests/test_fire_sale.py)

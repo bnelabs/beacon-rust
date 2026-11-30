@@ -119,6 +119,15 @@ enum ScenarioCommand {
         #[arg(long)]
         max_iterations: Option<u32>,
     },
+    /// Run the coupled fire-sale model or its bundled hand-computed example.
+    FireSale {
+        #[arg(long, value_name = "FILE")]
+        input: Option<PathBuf>,
+        #[arg(long)]
+        max_rounds: Option<u32>,
+    },
+    /// Recompute and verify a fire-sale run from exported JSON.
+    ReplayFireSale { result: PathBuf },
     /// Recompute and verify a layered run from exported JSON.
     ReplayLayered { result: PathBuf },
 }
@@ -131,6 +140,12 @@ fn main() -> Result<()> {
                 input,
                 max_iterations,
             } => print_json(&scenarios::clear_layers(input.as_deref(), max_iterations)?),
+            ScenarioCommand::FireSale { input, max_rounds } => {
+                print_json(&scenarios::run_fire_sale(input.as_deref(), max_rounds)?)
+            }
+            ScenarioCommand::ReplayFireSale { result } => {
+                print_json(&scenarios::replay_fire_sale(&result)?)
+            }
             ScenarioCommand::ReplayLayered { result } => {
                 print_json(&scenarios::replay_layers(&result)?)
             }

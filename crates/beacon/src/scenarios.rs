@@ -23,7 +23,7 @@ pub fn replay_layers(path: &Path) -> Result<LayeredRun> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn save_layers(run: &LayeredRun, destination: &Path) -> Result<()> {
+pub fn save_result(run: &impl serde::Serialize, destination: &Path) -> Result<()> {
     use anyhow::Context;
     use std::io::Write;
 
@@ -39,4 +39,27 @@ pub fn save_layers(run: &LayeredRun, destination: &Path) -> Result<()> {
         .persist_noclobber(destination)
         .with_context(|| format!("Save a new result at {}", destination.display()))?;
     Ok(())
+}
+
+pub fn run_fire_sale(
+    input: Option<&Path>,
+    max_rounds: Option<u32>,
+) -> Result<beacon_core::fire_sale::Run> {
+    use beacon_core::fire_sale::{Inputs, Run, Settings};
+
+    let input = match input {
+        Some(path) => serde_json::from_slice(&read_bounded(path, 16 * 1024 * 1024)?)?,
+        None => Inputs::example()?,
+    };
+    let mut settings = Settings::default();
+    if let Some(limit) = max_rounds {
+        settings.max_rounds = limit;
+    }
+    Ok(Run::new(input, settings)?)
+}
+
+pub fn replay_fire_sale(path: &Path) -> Result<beacon_core::fire_sale::Run> {
+    let exported: beacon_core::fire_sale::Run =
+        serde_json::from_slice(&read_bounded(path, 256 * 1024 * 1024)?)?;
+    Ok(exported.replay()?)
 }
