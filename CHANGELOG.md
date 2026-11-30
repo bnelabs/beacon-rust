@@ -4,6 +4,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+### Added
+
+- A Mac companion for the browser app. A locally signed-in Codex CLI can run BEACON's clearing and fitting tools and return the calculation data alongside its explanation.
+
 ## [0.4.1] - 2026-11-30
 
 ### Fixed

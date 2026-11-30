@@ -102,6 +102,7 @@ jobs:
             "$RUNNER_TEMP/fire_sale.py" "$RUNNER_TEMP/liquidity_spiral.py" \
             "$RUNNER_TEMP/regulatory.py" "$RUNNER_TEMP/exceptions.py" "$RUNNER_TEMP/network_estimation.py" \
             "$RUNNER_TEMP/beacon-parquet-case/export.json"
+          python tests/verify_companion.py "$fresh/BEACON.app/Contents/MacOS/beacon"
       - name: Benchmark clearing, fire sales and price fitting
         if: runner.arch == 'ARM64'
         run: |

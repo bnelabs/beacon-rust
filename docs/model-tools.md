@@ -50,6 +50,20 @@ The five monitoring tools are `monitor_list`, `monitor_inspect`, `monitor_refres
 
 The setup contains the command and any local paths you selected. The assistant can call the defined BEACON tools, and its model provider can receive the returned summaries. The server uses only the paths declared at launch. [MCP protocol](https://modelcontextprotocol.io/specification/2026-07-28)
 
+## Use a signed-in CLI from the browser
+
+Use a current version of Google Chrome on the Mac where Codex is installed and signed in with ChatGPT. Open Terminal in the folder containing the unzipped BEACON 0.5.0 app. Run:
+
+```sh
+"$PWD/BEACON.app/Contents/MacOS/beacon" browser-companion
+```
+
+Open **Use Codex on this Mac** in the browser app's **Connections** tab. Enter the address and code from Terminal, select **Connect**, and allow local access if Chrome asks. Run a task such as “Run the March 2023 study with outside cash in France set to zero.” Expand **BEACON tool results** for the calculation and checksum. [Browser connections](https://bnelabs.github.io/beacon-rust/#connections) · [Chrome local access](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access)
+
+The companion listens on that Mac only. It shares the public study and built-in fitting data by default. To share a chosen workspace with Codex, launch the companion with `--db "/path/to/beacon.redb"`. To share fitting files, use `--sale-history` and optionally `--fire-sale-scenario`. Tasks and the tool results used to answer them go to your signed-in provider. Press **Control-C** in the Terminal window to stop the companion and expire the code.
+
+An iPhone or Android browser can use the browser's HTTPS connectors. Its local address points to the phone itself. Antigravity CLI, Claude Code and OpenCode can already call BEACON tools when started directly from the Mac using the [command-line assistant setup](#connect-a-command-line-assistant).
+
 ## Choose your own model provider
 
 Open **Connections** and choose OpenAI, Google Gemini, Hugging Face or an OpenAI-compatible server. Enter your key and select a model from the list or type its exact name. **List available models** retrieves the provider's names. **Save key in Keychain** stores your key locally for that address. For a custom server, use its HTTPS API address or an HTTP address on this Mac. [OpenAI model listing](https://developers.openai.com/api/reference/resources/models/methods/list) · [Google Gemini compatibility](https://ai.google.dev/gemini-api/docs/openai)

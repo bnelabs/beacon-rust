@@ -44,26 +44,7 @@ impl Harness {
     }
 
     pub(crate) fn setup(self, binary: &Path, tools: &Tools) -> Result<Setup> {
-        let binary = absolute_text(binary)?;
-        let mut args = Vec::new();
-        if let Some(workspace) = &tools.workspace {
-            args.extend(["--db".into(), absolute_text(workspace)?]);
-        }
-        args.push("mcp".into());
-        for (flag, path) in [
-            ("--sale-history", &tools.sale_history),
-            ("--fire-sale-scenario", &tools.fire_sale_scenario),
-        ] {
-            if let Some(path) = path {
-                args.extend([flag.into(), absolute_text(path)?]);
-            }
-        }
-        if let Some(scope) = &tools.monitoring {
-            args.extend(["--monitoring-db".into(), absolute_text(&scope.workspace)?]);
-            if scope.allow_changes {
-                args.push("--allow-monitoring-changes".into());
-            }
-        }
+        let (binary, args) = mcp_command(binary, tools)?;
 
         let (format, instructions, text) = match self {
             Self::Codex | Self::ClaudeCode => {
@@ -107,6 +88,30 @@ impl Harness {
             text,
         })
     }
+}
+
+pub(crate) fn mcp_command(binary: &Path, tools: &Tools) -> Result<(String, Vec<String>)> {
+    let binary = absolute_text(binary)?;
+    let mut args = Vec::new();
+    if let Some(workspace) = &tools.workspace {
+        args.extend(["--db".into(), absolute_text(workspace)?]);
+    }
+    args.push("mcp".into());
+    for (flag, path) in [
+        ("--sale-history", &tools.sale_history),
+        ("--fire-sale-scenario", &tools.fire_sale_scenario),
+    ] {
+        if let Some(path) = path {
+            args.extend([flag.into(), absolute_text(path)?]);
+        }
+    }
+    if let Some(scope) = &tools.monitoring {
+        args.extend(["--monitoring-db".into(), absolute_text(&scope.workspace)?]);
+        if scope.allow_changes {
+            args.push("--allow-monitoring-changes".into());
+        }
+    }
+    Ok((binary, args))
 }
 
 fn absolute_text(path: &Path) -> Result<String> {

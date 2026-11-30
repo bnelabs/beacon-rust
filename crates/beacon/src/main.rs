@@ -1,5 +1,6 @@
 mod assistant;
 mod backup;
+mod browser_companion;
 mod export;
 mod harness;
 mod jobs;
@@ -147,6 +148,20 @@ enum Command {
         fire_sale_scenario: Option<PathBuf>,
         #[command(flatten)]
         monitoring: MonitoringToolArgs,
+    },
+    /// Connect the browser workspace to a signed-in Codex CLI on this computer.
+    BrowserCompanion {
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+        /// Use this Codex executable. By default, use codex on PATH.
+        #[arg(long, default_value = "codex", value_name = "EXECUTABLE")]
+        codex: PathBuf,
+        /// A sale history the browser connection may use for fitting.
+        #[arg(long, value_name = "FILE")]
+        sale_history: Option<PathBuf>,
+        /// A fire-sale scenario the browser connection may run with the fit.
+        #[arg(long, value_name = "FILE")]
+        fire_sale_scenario: Option<PathBuf>,
     },
     /// Use a chosen inference provider to run BEACON tools.
     Assistant {
@@ -622,6 +637,21 @@ fn main() -> Result<()> {
             fire_sale_scenario,
             monitoring: monitoring.into_scope(),
         }),
+        Some(Command::BrowserCompanion {
+            port,
+            codex,
+            sale_history,
+            fire_sale_scenario,
+        }) => browser_companion::serve(
+            port,
+            codex,
+            model_tools::Tools {
+                workspace: args.db,
+                sale_history,
+                fire_sale_scenario,
+                monitoring: None,
+            },
+        ),
         Some(Command::Assistant { command }) => assistant_command(args.db, command),
         Some(Command::Legacy {
             command: LegacyCommand::Export { command },
@@ -767,6 +797,7 @@ fn main() -> Result<()> {
                     | Command::Study { .. }
                     | Command::Scenario { .. }
                     | Command::Mcp { .. }
+                    | Command::BrowserCompanion { .. }
                     | Command::Assistant { .. }
                     | Command::Models { .. }
                     | Command::Report { .. }

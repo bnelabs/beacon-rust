@@ -23,6 +23,8 @@ tempfile = "3.27"
 tokio = { version = "1", features = ["rt"] }
 ureq = { version = "3.5.2", default-features = false, features = ["native-tls"] }
 url = "2.5"
+tiny_http = "=0.12.0"
+getrandom = "=0.4.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 eframe = { version = "0.37", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links"] }
