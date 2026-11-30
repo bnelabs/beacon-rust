@@ -1,0 +1,55 @@
+mod clearing;
+mod ingest;
+mod model;
+mod vintage;
+
+pub use clearing::{
+    Assumptions, ClearingResult, EndowmentOverride, InstitutionResult, Run, Solver,
+};
+pub use ingest::Batch;
+pub use model::{DataKind, Manifest, Orientation, Unit};
+pub use vintage::{
+    Certificate, Clock, Dataset, EXAMPLE_AFTER, EXAMPLE_BEFORE, ImportSummary, Vintage,
+};
+
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{0}")]
+    Invalid(String),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+fn invalid(message: impl Into<String>) -> Error {
+    Error::Invalid(message.into())
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn digest(value: &impl Serialize) -> Result<String> {
+    Ok(sha256(&serde_json::to_vec(value)?))
+}
+
+/// A date means the entire UTC day. An instant must include its UTC offset.
+pub fn parse_cutoff(value: &str) -> Result<DateTime<Utc>> {
+    let value = value.trim();
+    if let Ok(date) = value.parse::<NaiveDate>() {
+        return Ok(date
+            .and_hms_nano_opt(23, 59, 59, 999_999_999)
+            .expect("end of UTC day")
+            .and_utc());
+    }
+    DateTime::parse_from_rfc3339(value)
+        .map(|instant| instant.to_utc())
+        .map_err(|_| {
+            invalid("Enter an as-of date (YYYY-MM-DD) or an RFC 3339 timestamp with offset.")
+        })
+}

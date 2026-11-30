@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "dataset_id": "three-bank-example",
+  "title": "Three-bank clearing example",
+  "data_kind": "synthetic",
+  "series": [
+    {
+      "provider": "BEACON",
+      "series_key": "EXAMPLE.SHORT_RATE",
+      "unit": "percent",
+      "cadence": "daily",
+      "source": "BEACON Rust synthetic fixture",
+      "terms": "Synthetic values created for this example"
+    },
+    {
+      "provider": "BEACON",
+      "series_key": "EXAMPLE.LIQUIDITY_GAP",
+      "unit": "percentage_points",
+      "cadence": "daily",
+      "source": "BEACON Rust synthetic fixture",
+      "terms": "Synthetic values created for this example"
+    }
+  ],
+  "network": {
+    "provider": "BEACON",
+    "network_key": "EXAMPLE.INTERBANK",
+    "unit": "USD",
+    "orientation": "debtor_to_creditor",
+    "institutions": ["A", "B", "C"],
+    "source": "BEACON Rust synthetic fixture",
+    "terms": "Fictional institutions and exposures created for this example"
+  }
+}

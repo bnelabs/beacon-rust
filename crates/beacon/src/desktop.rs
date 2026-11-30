@@ -1,0 +1,648 @@
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+
+use anyhow::Result;
+use beacon_core::{Assumptions, Clock, EXAMPLE_AFTER, EXAMPLE_BEFORE, Run};
+use chrono::{DateTime, SecondsFormat, Utc};
+use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
+
+use crate::export;
+use crate::store::Store;
+use crate::workflow::{Preview, Selection, parse_endowment, preview};
+
+const INK: Color32 = Color32::from_rgb(24, 39, 51);
+const MUTED: Color32 = Color32::from_rgb(78, 96, 108);
+const PAPER: Color32 = Color32::from_rgb(249, 249, 246);
+const SIDEBAR: Color32 = Color32::from_rgb(239, 243, 241);
+const ACCENT: Color32 = Color32::from_rgb(29, 96, 89);
+const ALERT: Color32 = Color32::from_rgb(150, 53, 35);
+
+pub fn launch(db: PathBuf) -> Result<()> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1150.0, 800.0])
+            .with_min_inner_size([800.0, 590.0]),
+        renderer: eframe::Renderer::Glow,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "BEACON",
+        options,
+        Box::new(move |context| {
+            let ctx = &context.egui_ctx;
+            style(ctx);
+            ctx.enable_accesskit();
+            let mut app = Desktop::new(db);
+            let path = app.db.clone();
+            app.work(ctx, "Opening local workspace…", move || {
+                Ok(Update::Catalogue(Store::open(&path)?.catalogue()?))
+            });
+            Ok(Box::new(app))
+        }),
+    )
+    .map_err(|error| anyhow::anyhow!("{error}"))
+}
+
+struct Desktop {
+    db: PathBuf,
+    catalogue: Vec<(String, String)>,
+    selected: Option<Selection>,
+    cutoff: String,
+    inspected: Option<Box<Preview>>,
+    run: Option<Box<Run>>,
+    edit_endowment: bool,
+    bank: String,
+    amount: String,
+    job: Option<Receiver<Result<Update>>>,
+    status: Option<(bool, String)>,
+}
+
+enum Update {
+    Catalogue(Vec<(String, String)>),
+    Imported {
+        catalogue: Vec<(String, String)>,
+        selected: Selection,
+        cutoff: String,
+        inspection: Box<Preview>,
+        message: String,
+    },
+    Inspected(Box<Preview>),
+    Cleared(Box<Run>),
+    Exported(PathBuf),
+}
+
+impl Desktop {
+    fn new(db: PathBuf) -> Self {
+        Self {
+            db,
+            catalogue: Vec::new(),
+            selected: None,
+            cutoff: today(),
+            inspected: None,
+            run: None,
+            edit_endowment: false,
+            bank: String::new(),
+            amount: "0".to_owned(),
+            job: None,
+            status: None,
+        }
+    }
+
+    fn work(
+        &mut self,
+        ctx: &egui::Context,
+        caption: &str,
+        operation: impl FnOnce() -> Result<Update> + Send + 'static,
+    ) {
+        let (sender, receiver) = mpsc::channel();
+        let ctx = ctx.clone();
+        self.status = Some((false, caption.to_owned()));
+        self.job = Some(receiver);
+        std::thread::spawn(move || {
+            let _ = sender.send(operation());
+            ctx.request_repaint();
+        });
+    }
+
+    fn inspect(&mut self, ctx: &egui::Context) {
+        let Some(selected) = self.selected.clone() else {
+            return;
+        };
+        let db = self.db.clone();
+        let cutoff = self.cutoff.clone();
+        self.run = None;
+        self.inspected = None;
+        self.work(ctx, "Certifying the selected vintage…", move || {
+            Ok(Update::Inspected(Box::new(preview(
+                &db, &selected, &cutoff,
+            )?)))
+        });
+    }
+
+    fn import(&mut self, ctx: &egui::Context, manifest: PathBuf) {
+        let db = self.db.clone();
+        self.work(ctx, "Validating and importing CSVs…", move || {
+            let (summary, catalogue) = {
+                let store = Store::open(&db)?;
+                (store.import(&manifest)?, store.catalogue()?)
+            };
+            let message = format!(
+                "Certified {} new observations and {} network editions. {} already present.",
+                summary.inserted_observations,
+                summary.inserted_network_editions,
+                summary.already_present,
+            );
+            let selected = Selection::Imported(summary.dataset_id);
+            let cutoff = today();
+            let inspection = Box::new(preview(&db, &selected, &cutoff)?);
+            Ok(Update::Imported {
+                catalogue,
+                selected,
+                cutoff,
+                inspection,
+                message,
+            })
+        });
+    }
+
+    fn clear(&mut self, ctx: &egui::Context) {
+        let Some(preview) = &self.inspected else {
+            return;
+        };
+        let inputs = preview.inputs.clone();
+        let override_text = self
+            .edit_endowment
+            .then(|| format!("{}={}", self.bank, self.amount.trim()));
+        self.run = None;
+        self.work(ctx, "Running Eisenberg–Noe clearing…", move || {
+            let assumptions = Assumptions {
+                endowment_override: override_text.as_deref().map(parse_endowment).transpose()?,
+            };
+            Ok(Update::Cleared(Box::new(Run::new(inputs, assumptions)?)))
+        });
+    }
+
+    fn export(&mut self, ctx: &egui::Context) {
+        let Some(run) = &self.run else { return };
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Create result folder")
+            .set_file_name("BEACON Result")
+            .save_file()
+        else {
+            return;
+        };
+        let run = run.clone();
+        self.work(ctx, "Writing JSON and CSV…", move || {
+            export::write(&run, &path)?;
+            Ok(Update::Exported(path))
+        });
+    }
+
+    fn reset_override(&mut self) {
+        self.edit_endowment = false;
+        self.bank.clear();
+        self.amount = "0".to_owned();
+    }
+
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let mut chosen = self.selected.clone();
+        let selected_name = match &chosen {
+            Some(Selection::Imported(id)) => self
+                .catalogue
+                .iter()
+                .find(|(candidate, _)| candidate == id)
+                .map_or(id.as_str(), |(_, title)| title.as_str()),
+            Some(Selection::Example) => "Three-bank example",
+            None => "Choose a dataset",
+        }
+        .to_owned();
+
+        ui.label(RichText::new("Data workspace").size(18.0).strong());
+        ui.add_space(9.0);
+        ui.label("Dataset");
+        egui::ComboBox::from_id_salt("dataset")
+            .width(ui.available_width() - 8.0)
+            .selected_text(selected_name)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut chosen, Some(Selection::Example), "Three-bank example");
+                for (id, title) in &self.catalogue {
+                    ui.selectable_value(&mut chosen, Some(Selection::Imported(id.clone())), title);
+                }
+            });
+
+        if ui.button("Import CSV dataset…").clicked()
+            && let Some(path) = rfd::FileDialog::new()
+                .set_title("Open dataset manifest")
+                .add_filter("JSON manifest", &["json"])
+                .pick_file()
+        {
+            self.import(&ctx, path);
+        }
+
+        if ui.button("Open three-bank example").clicked() {
+            chosen = Some(Selection::Example);
+            self.cutoff = EXAMPLE_BEFORE.to_owned();
+            self.selected = chosen.clone();
+            self.reset_override();
+            self.inspect(&ctx);
+        }
+        if chosen != self.selected {
+            self.cutoff = if chosen == Some(Selection::Example) {
+                EXAMPLE_BEFORE.to_owned()
+            } else {
+                today()
+            };
+            self.selected = chosen;
+            self.reset_override();
+            self.inspect(&ctx);
+        }
+
+        ui.add_space(16.0);
+        ui.separator();
+        ui.add_space(9.0);
+        ui.label(RichText::new("As of (UTC)").strong());
+        let cutoff = ui.add(
+            egui::TextEdit::singleline(&mut self.cutoff)
+                .font(TextStyle::Monospace)
+                .desired_width(f32::INFINITY)
+                .hint_text("YYYY-MM-DD"),
+        );
+        if cutoff.changed() {
+            self.inspected = None;
+            self.run = None;
+            self.status = None;
+        }
+        ui.label(
+            RichText::new("Date or timestamp with offset")
+                .small()
+                .color(MUTED),
+        );
+        let enter = cutoff.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if ui
+            .add_enabled(
+                self.selected.is_some(),
+                egui::Button::new("Inspect vintage"),
+            )
+            .clicked()
+            || (self.selected.is_some() && enter)
+        {
+            self.inspect(&ctx);
+        }
+        if self.selected == Some(Selection::Example) {
+            ui.add_space(8.0);
+            let before = ui.button("Before revision");
+            let after = ui.button("After revision");
+            if before.clicked() || after.clicked() {
+                self.cutoff = if before.clicked() {
+                    EXAMPLE_BEFORE
+                } else {
+                    EXAMPLE_AFTER
+                }
+                .to_owned();
+                self.inspect(&ctx);
+            }
+        }
+    }
+
+    fn workspace(&mut self, ui: &mut egui::Ui) {
+        let Some(inspection) = &self.inspected else {
+            ui.heading("Liquidity and clearing");
+            ui.label(if self.selected.is_some() {
+                "Inspect a vintage to see the records available at its cutoff."
+            } else {
+                "Import a CSV dataset or open the synthetic three-bank example."
+            });
+            return;
+        };
+        let input = &inspection.inputs;
+        ui.label(
+            RichText::new(input.manifest.data_kind.to_string())
+                .color(ACCENT)
+                .strong(),
+        );
+        ui.heading(&input.manifest.title);
+        ui.label(RichText::new(format!("As of {} UTC", utc(input.as_of))).color(MUTED));
+        ui.add_space(12.0);
+        ui.separator();
+        ui.add_space(8.0);
+        ui.label(RichText::new("Observations").size(19.0).strong());
+        if input.observations.is_empty() {
+            ui.label("No observations available at this cutoff.");
+        } else {
+            egui::ScrollArea::horizontal()
+                .id_salt("obs-scroll")
+                .show(ui, |ui| {
+                    egui::Grid::new("observations")
+                        .striped(true)
+                        .spacing([17.0, 8.0])
+                        .show(ui, |ui| {
+                            table_head(
+                                ui,
+                                &[
+                                    "Provider / series",
+                                    "Period",
+                                    "Rev.",
+                                    "Value",
+                                    "Published (UTC)",
+                                    "First seen (UTC)",
+                                ],
+                            );
+                            for obs in &input.observations {
+                                let row = &obs.data;
+                                ui.label(format!("{} / {}", row.provider, row.series_key));
+                                ui.monospace(row.period.to_string());
+                                ui.monospace(row.revision.to_string());
+                                ui.label(row.value.map_or_else(
+                                    || "Unavailable".into(),
+                                    |value| format!("{value} {}", row.unit),
+                                ));
+                                ui.monospace(published(row.published_at));
+                                ui.monospace(utc(obs.receipt.first_seen_at));
+                                ui.end_row();
+                            }
+                        });
+                });
+        }
+
+        ui.add_space(6.0);
+        egui::CollapsingHeader::new("Certification details").show(ui, |ui| {
+            ui.label(format!("Policy {}", inspection.certificate.policy_version));
+            if let Some(time) = inspection.certificate.certified_at {
+                ui.label(format!("Records last certified at {} UTC", utc(time)));
+            }
+            ui.label("Input SHA-256");
+            ui.monospace(&inspection.certificate.input_digest);
+            if input
+                .network
+                .as_ref()
+                .is_some_and(|row| row.receipt.clock == Clock::Simulated)
+            {
+                ui.label("The example uses simulated local receipt and certification times.");
+            }
+        });
+
+        ui.add_space(14.0);
+        ui.separator();
+        ui.add_space(8.0);
+        ui.label(RichText::new("Interbank clearing").size(19.0).strong());
+        let Some(edition) = &input.network else {
+            ui.label("No certified network was available at this cutoff.");
+            return;
+        };
+        let network = &input.manifest.network;
+        ui.label(format!(
+            "{} / {} · {} · revision {} · {}",
+            network.provider,
+            network.network_key,
+            edition.data.period,
+            edition.data.revision,
+            network.unit
+        ));
+        ui.label(
+            RichText::new(format!(
+                "Published {} · first seen {} (UTC)",
+                published(edition.data.published_at),
+                utc(edition.receipt.first_seen_at),
+            ))
+            .color(MUTED),
+        );
+        let ids = &network.institutions;
+        let mut changed = ui
+            .checkbox(
+                &mut self.edit_endowment,
+                "Override one institution’s endowment",
+            )
+            .changed();
+        if self.edit_endowment {
+            if self.bank.is_empty() {
+                self.bank = ids[0].clone();
+            }
+            ui.horizontal(|ui| {
+                let before = self.bank.clone();
+                egui::ComboBox::from_id_salt("bank")
+                    .selected_text(&self.bank)
+                    .show_ui(ui, |ui| {
+                        for id in ids {
+                            ui.selectable_value(&mut self.bank, id.clone(), id);
+                        }
+                    });
+                changed |= self.bank != before;
+                ui.label(format!("Endowment ({})", network.unit));
+                changed |= ui
+                    .add(egui::TextEdit::singleline(&mut self.amount).desired_width(85.0))
+                    .changed();
+            });
+        }
+        if changed {
+            self.run = None;
+        }
+        ui.add_space(8.0);
+        let mut clear = false;
+        let mut export = false;
+        ui.horizontal(|ui| {
+            clear = ui.button("Run clearing").clicked();
+            export = ui
+                .add_enabled(
+                    self.run.is_some(),
+                    egui::Button::new("Export JSON and CSV…"),
+                )
+                .clicked();
+        });
+        let ctx = ui.ctx().clone();
+        if clear {
+            self.clear(&ctx);
+        } else if export {
+            self.export(&ctx);
+        }
+        if let Some(run) = &self.run {
+            result_view(ui, run);
+        }
+    }
+}
+
+impl eframe::App for Desktop {
+    fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let Some(job) = &self.job else { return };
+        let update = match job.try_recv() {
+            Ok(update) => update,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                Err(anyhow::anyhow!("The operation stopped before completion."))
+            }
+        };
+        self.job = None;
+        self.status = None;
+        match update {
+            Ok(Update::Catalogue(catalogue)) => self.catalogue = catalogue,
+            Ok(Update::Imported {
+                catalogue,
+                selected,
+                cutoff,
+                inspection,
+                message,
+            }) => {
+                self.catalogue = catalogue;
+                self.selected = Some(selected);
+                self.cutoff = cutoff;
+                self.inspected = Some(inspection);
+                self.run = None;
+                self.reset_override();
+                self.status = Some((false, message));
+            }
+            Ok(Update::Inspected(inspection)) => self.inspected = Some(inspection),
+            Ok(Update::Cleared(run)) => self.run = Some(run),
+            Ok(Update::Exported(path)) => {
+                self.status = Some((false, format!("Exported {}", path.display())))
+            }
+            Err(error) => self.status = Some((true, format!("{error:#}"))),
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        egui::Panel::top("header")
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(INK)
+                    .inner_margin(egui::Margin::symmetric(20, 12)),
+            )
+            .show_inside(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("BEACON")
+                            .size(22.0)
+                            .strong()
+                            .color(Color32::WHITE),
+                    );
+                    ui.add_space(10.0);
+                    ui.label(
+                        RichText::new("Liquidity and clearing")
+                            .color(Color32::from_rgb(200, 218, 213)),
+                    );
+                });
+            });
+        if let Some((is_error, message)) = &self.status {
+            egui::Panel::bottom("status")
+                .resizable(false)
+                .frame(
+                    egui::Frame::new()
+                        .fill(SIDEBAR)
+                        .inner_margin(egui::Margin::symmetric(20, 9)),
+                )
+                .show_inside(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if self.job.is_some() {
+                            ui.spinner();
+                        }
+                        ui.label(RichText::new(message).color(if *is_error { ALERT } else { INK }));
+                    });
+                });
+        }
+        let active = self.job.is_none();
+        egui::Panel::left("data")
+            .resizable(false)
+            .exact_size(262.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(SIDEBAR)
+                    .inner_margin(egui::Margin::same(18)),
+            )
+            .show_inside(ui, |ui| {
+                ui.add_enabled_ui(active, |ui| self.sidebar(ui));
+            });
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(PAPER)
+                    .inner_margin(egui::Margin::same(24)),
+            )
+            .show_inside(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.add_enabled_ui(active && self.job.is_none(), |ui| self.workspace(ui));
+                    });
+            });
+    }
+}
+
+fn result_view(ui: &mut egui::Ui, run: &Run) {
+    let result = &run.result;
+    let unit = run.inputs.manifest.network.unit;
+    ui.add_space(13.0);
+    ui.label(
+        RichText::new(format!(
+            "Total shortfall {} {unit} · paid {} of {}",
+            result.total_shortfall, result.total_paid, result.total_nominal
+        ))
+        .size(17.0)
+        .strong(),
+    );
+    let (state, color) = if result.converged {
+        ("Converged", ACCENT)
+    } else {
+        ("Did not converge", ALERT)
+    };
+    ui.label(
+        RichText::new(format!(
+            "{state} in {} iterations · max residual {:.3e} {unit}",
+            result.iterations, result.residual_max_abs,
+        ))
+        .color(color),
+    );
+
+    egui::ScrollArea::horizontal()
+        .id_salt("result-scroll")
+        .show(ui, |ui| {
+            egui::Grid::new("payments")
+                .striped(true)
+                .spacing([19.0, 8.0])
+                .show(ui, |ui| {
+                    table_head(
+                        ui,
+                        &[
+                            "Institution",
+                            "Endowment",
+                            "Owes",
+                            "Pays",
+                            "Shortfall",
+                            "Status",
+                        ],
+                    );
+                    for row in &result.institutions {
+                        ui.label(&row.institution);
+                        ui.monospace(row.endowment.to_string());
+                        ui.monospace(row.nominal.to_string());
+                        ui.monospace(row.paid.to_string());
+                        ui.monospace(row.shortfall.to_string());
+                        if row.defaulted {
+                            ui.colored_label(ALERT, "Default");
+                        } else if row.nominal == 0.0 {
+                            ui.label("No liabilities");
+                        } else {
+                            ui.colored_label(ACCENT, "Paid in full");
+                        }
+                        ui.end_row();
+                    }
+                });
+        });
+}
+
+fn table_head(ui: &mut egui::Ui, entries: &[&str]) {
+    for heading in entries {
+        ui.label(RichText::new(*heading).small().strong().color(MUTED));
+    }
+    ui.end_row();
+}
+
+fn style(ctx: &egui::Context) {
+    ctx.set_visuals(egui::Visuals::light());
+    ctx.style_mut(|style| {
+        style
+            .text_styles
+            .insert(TextStyle::Body, FontId::proportional(14.0));
+        style
+            .text_styles
+            .insert(TextStyle::Button, FontId::proportional(14.0));
+        style
+            .text_styles
+            .insert(TextStyle::Heading, FontId::proportional(28.0));
+        style.visuals.override_text_color = Some(INK);
+        style.visuals.selection.bg_fill = Color32::from_rgb(191, 225, 213);
+        style.spacing.item_spacing = egui::vec2(8.0, 7.0);
+        style.spacing.button_padding = egui::vec2(9.0, 5.0);
+    });
+}
+
+fn today() -> String {
+    Utc::now().date_naive().to_string()
+}
+
+fn utc(time: DateTime<Utc>) -> String {
+    time.to_rfc3339_opts(SecondsFormat::AutoSi, true)
+}
+
+fn published(time: Option<DateTime<Utc>>) -> String {
+    time.map_or_else(|| "Unknown".to_owned(), utc)
+}

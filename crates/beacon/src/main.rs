@@ -1,0 +1,148 @@
+mod export;
+mod store;
+mod workflow;
+
+#[cfg(target_os = "macos")]
+mod desktop;
+
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use anyhow::Result;
+use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run};
+use clap::{Parser, Subcommand};
+use serde::Serialize;
+
+use crate::store::Store;
+use crate::workflow::{Selection, parse_endowment, preview};
+
+#[derive(Parser)]
+#[command(
+    version,
+    about = "Local CSV certification and interbank clearing. Launches the desktop with no command."
+)]
+struct Cli {
+    /// Path to the local dataset store.
+    #[arg(long, global = true, value_name = "FILE")]
+    db: Option<PathBuf>,
+
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Validate and import the CSV files beside a versioned manifest.
+    Import { manifest: PathBuf },
+    /// List imported dataset IDs and titles.
+    List,
+    /// Show and certify the vintage available at a UTC date or timestamp.
+    AsOf {
+        dataset: String,
+        #[arg(long)]
+        cutoff: String,
+    },
+    /// Clear a certified network from the selected vintage.
+    Run {
+        dataset: String,
+        #[arg(long)]
+        cutoff: String,
+        #[arg(long, value_name = "INSTITUTION=AMOUNT")]
+        endowment: Option<String>,
+        /// Create this folder and write result.json and result.csv.
+        #[arg(long, value_name = "NEW_FOLDER")]
+        output: Option<PathBuf>,
+    },
+    /// Run the bundled synthetic case with simulated first-seen times.
+    Demo {
+        #[arg(long, default_value = EXAMPLE_BEFORE)]
+        cutoff: String,
+        #[arg(long, value_name = "INSTITUTION=AMOUNT")]
+        endowment: Option<String>,
+        #[arg(long, value_name = "NEW_FOLDER")]
+        output: Option<PathBuf>,
+    },
+    /// Recompute and verify the result using only the exported JSON.
+    Replay { result: PathBuf },
+}
+
+fn main() -> Result<()> {
+    let args = Cli::parse();
+    match args.command {
+        Some(Command::Replay { result }) => print_json(&workflow::replay(&result)?),
+        Some(Command::Demo {
+            cutoff,
+            endowment,
+            output,
+        }) => run(
+            Path::new(""),
+            Selection::Example,
+            &cutoff,
+            endowment.as_deref(),
+            output.as_deref(),
+        ),
+        command => {
+            let db = match args.db {
+                Some(path) => path,
+                None => store::default_path()?,
+            };
+            match command {
+                Some(Command::Import { manifest }) => {
+                    print_json(&Store::open(&db)?.import(&manifest)?)
+                }
+                Some(Command::List) => print_json(&Store::open(&db)?.catalogue()?),
+                Some(Command::AsOf { dataset, cutoff }) => {
+                    print_json(&preview(&db, &Selection::Imported(dataset), &cutoff)?)
+                }
+                Some(Command::Run {
+                    dataset,
+                    cutoff,
+                    endowment,
+                    output,
+                }) => run(
+                    &db,
+                    Selection::Imported(dataset),
+                    &cutoff,
+                    endowment.as_deref(),
+                    output.as_deref(),
+                ),
+                None => launch(db),
+                Some(Command::Replay { .. } | Command::Demo { .. }) => unreachable!(),
+            }
+        }
+    }
+}
+
+fn run(
+    db: &Path,
+    selection: Selection,
+    cutoff: &str,
+    endowment: Option<&str>,
+    output: Option<&Path>,
+) -> Result<()> {
+    let assumptions = Assumptions {
+        endowment_override: endowment.map(parse_endowment).transpose()?,
+    };
+    let report = Run::new(preview(db, &selection, cutoff)?.inputs, assumptions)?;
+    if let Some(path) = output {
+        export::write(&report, path)?;
+    }
+    print_json(&report)
+}
+
+fn print_json(value: &impl Serialize) -> Result<()> {
+    let mut stdout = io::stdout().lock();
+    serde_json::to_writer_pretty(&mut stdout, value)?;
+    stdout.write_all(b"\n")?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn launch(db: PathBuf) -> Result<()> {
+    desktop::launch(db)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn launch(_: PathBuf) -> Result<()> {
+    anyhow::bail!("The native app requires macOS. Use --help for CLI commands.")
+}

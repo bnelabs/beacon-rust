@@ -1,0 +1,13 @@
+kind,period,revision,published_at,unit,debtor,creditor,institution,amount
+endowment,2024-12-31,1,2025-01-02T09:00:00Z,USD,,,A,1
+endowment,2024-12-31,1,2025-01-02T09:00:00Z,USD,,,B,0
+endowment,2024-12-31,1,2025-01-02T09:00:00Z,USD,,,C,6
+liability,2024-12-31,1,2025-01-02T09:00:00Z,USD,C,A,,10
+liability,2024-12-31,1,2025-01-02T09:00:00Z,USD,C,B,,5
+liability,2024-12-31,1,2025-01-02T09:00:00Z,USD,A,B,,10
+endowment,2024-12-31,2,2025-01-05T09:00:00Z,USD,,,A,1
+endowment,2024-12-31,2,2025-01-05T09:00:00Z,USD,,,B,0
+endowment,2024-12-31,2,2025-01-05T09:00:00Z,USD,,,C,12
+liability,2024-12-31,2,2025-01-05T09:00:00Z,USD,C,A,,10
+liability,2024-12-31,2,2025-01-05T09:00:00Z,USD,C,B,,5
+liability,2024-12-31,2,2025-01-05T09:00:00Z,USD,A,B,,10

@@ -1,0 +1,16 @@
+[workspace]
+members = ["crates/beacon-core", "crates/beacon"]
+default-members = ["crates/beacon"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[workspace.dependencies]
+chrono = { version = "0.4.45", features = ["serde"] }
+csv = "1.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
