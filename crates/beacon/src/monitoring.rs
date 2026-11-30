@@ -153,6 +153,34 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .call();
             Ok((response_body(call)?, None))
         }
+        Feed::BoeBankRate | Feed::BoeSonia => {
+            let from = window.from.format("%d/%b/%Y").to_string();
+            let through = window.through.format("%d/%b/%Y").to_string();
+            let call = agent
+                .get("https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp")
+                .query("csv.x", "yes")
+                .query("Datefrom", &from)
+                .query("Dateto", &through)
+                .query("SeriesCodes", feed.contract().series_key)
+                .query("CSVF", "TN")
+                .query("UsingCodes", "Y")
+                .query("VPD", "Y")
+                .call();
+            Ok((response_body(call)?, None))
+        }
+        Feed::BlsCpi => {
+            let payload = serde_json::json!({
+                "seriesid": [feed.contract().series_key],
+                "startyear": window.from.year().to_string(),
+                "endyear": window.through.year().to_string()
+            })
+            .to_string();
+            let call = agent
+                .post("https://api.bls.gov/publicAPI/v1/timeseries/data/")
+                .header("Content-Type", "application/json")
+                .send(payload.as_bytes());
+            Ok((response_body(call)?, None))
+        }
     }
 }
 

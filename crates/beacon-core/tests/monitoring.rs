@@ -13,6 +13,14 @@ const NYFED_SOFR: &str = r#"{"refRates":[
   {"effectiveDate":"2025-01-07","type":"SOFR","percentRate":3.12,"percentPercentile99":3.21},
   {"effectiveDate":"2025-01-08","type":"SOFR","percentRate":3.13,"percentPercentile99":3.24}
 ]}"#;
+const BOE: &str = "DATE,IUDSOIA\r\n07 Jan 2025,3.1254\r\n08 Jan 2025,3.1302\r\n";
+const CPI: &str = r#"{"status":"REQUEST_SUCCEEDED","Results":{"series":[{
+  "seriesID":"CUUR0000SA0","data":[
+    {"year":"2025","period":"M03","value":"319.1","footnotes":[{}]},
+    {"year":"2025","period":"M02","value":"-","footnotes":[{"code":"X","text":"Synthetic missing month"}]},
+    {"year":"2025","period":"M01","value":"316.1","footnotes":[{}]}
+  ]
+}]}}"#;
 
 fn date(value: &str) -> DateTime<Utc> {
     parse_cutoff(value).unwrap()
@@ -98,6 +106,73 @@ fn new_york_fed_keeps_the_central_rate_and_upper_percentile_separate() {
     let missing = NYFED_SOFR.replace("percentPercentile99", "unused");
     assert!(ProviderBatch::parse(Feed::NyFedSofr99, window(), missing.as_bytes(), None).is_err());
     assert!(ProviderBatch::parse(Feed::NyFedEffr, window(), NYFED_SOFR.as_bytes(), None).is_err());
+}
+
+#[test]
+fn bank_of_england_keeps_policy_and_overnight_rates_separate() {
+    let bank_rate = BOE.replace("IUDSOIA", "IUDBEDR").replace("3.1302", "3.15");
+    for (feed, raw, expected) in [
+        (Feed::BoeBankRate, bank_rate.as_str(), 3.15),
+        (Feed::BoeSonia, BOE, 3.1302),
+    ] {
+        let mut history = MonitorHistory::new(feed);
+        assert_eq!(
+            record(&mut history, batch(feed, raw), "2025-01-13"),
+            Some(2)
+        );
+        let view = history.as_of(date("2025-01-14")).unwrap();
+        let observed = &view.observations.last().unwrap().observation;
+        assert_eq!(observed.series_key, feed.contract().series_key);
+        assert_eq!(observed.unit, Unit::Percent);
+        assert_eq!(observed.value, Some(expected));
+        assert_eq!(observed.published_at, None);
+    }
+    assert!(ProviderBatch::parse(Feed::BoeBankRate, window(), BOE.as_bytes(), None).is_err());
+    let extra = BOE.replace("DATE,IUDSOIA", "DATE,IUDSOIA,unit");
+    assert!(ProviderBatch::parse(Feed::BoeSonia, window(), extra.as_bytes(), None).is_err());
+}
+
+#[test]
+fn consumer_prices_keep_month_ends_missing_values_units_and_receipts() {
+    let feed = Feed::BlsCpi;
+    let window = Window {
+        from: date("2025-01-15").date_naive(),
+        through: date("2025-03-25").date_naive(),
+    };
+    let parse = |body: &str| ProviderBatch::parse(feed, window, body.as_bytes(), None);
+    let mut history = MonitorHistory::new(feed);
+    assert_eq!(
+        record(&mut history, parse(CPI).unwrap(), "2025-03-25"),
+        Some(2)
+    );
+    assert!(
+        history
+            .as_of(date("2025-03-24"))
+            .unwrap()
+            .observations
+            .is_empty()
+    );
+    let view = history.as_of(date("2025-03-25")).unwrap();
+    let rows: Vec<_> = view
+        .observations
+        .iter()
+        .map(|record| &record.observation)
+        .collect();
+    assert_eq!(rows[0].period, date("2025-01-31").date_naive());
+    assert_eq!(rows[0].unit, Unit::Index1982To1984);
+    assert_eq!(rows[0].value, Some(316.1));
+    assert_eq!(rows[1].period, date("2025-02-28").date_naive());
+    assert_eq!(rows[1].value, None);
+    assert_eq!(rows[0].published_at, None);
+    for changed in [
+        CPI.replace("CUUR0000SA0", "CUSR0000SA0"),
+        CPI.replace("M02", "M13"),
+        CPI.replace("M02", "M01"),
+        CPI.replace("2025", "2026"),
+        CPI.replace("316.1", "0"),
+    ] {
+        assert!(parse(&changed).is_err());
+    }
 }
 
 #[test]

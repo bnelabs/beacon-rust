@@ -24,6 +24,9 @@ pub enum Feed {
     NyFedSofr99,
     NyFedEffr,
     NyFedObfr,
+    BoeBankRate,
+    BoeSonia,
+    BlsCpi,
 }
 
 #[derive(Debug, Serialize)]
@@ -55,7 +58,7 @@ impl Contract {
     }
 }
 
-const CONTRACTS: [Contract; 8] = [
+const CONTRACTS: [Contract; Feed::ALL.len()] = [
     Contract {
         id: "fred-rrp",
         title: "Overnight reverse repos",
@@ -136,7 +139,58 @@ const CONTRACTS: [Contract; 8] = [
         "OBFR/percentRate",
         "https://www.newyorkfed.org/markets/reference-rates/obfr",
     ),
+    boe(
+        "boe-bank-rate",
+        "UK policy rate (Bank Rate)",
+        "IUDBEDR",
+        "https://www.bankofengland.co.uk/boeapps/database/Bank-Rate.asp",
+        "Bank of England · Open Government Licence v3.0",
+    ),
+    boe(
+        "boe-sonia",
+        "UK overnight funding rate (SONIA)",
+        "IUDSOIA",
+        "https://www.bankofengland.co.uk/statistics/details/further-details-about-wholesale-interbank-sterling-market-data",
+        "SONIA and/or SONIA Compounded Index data licensed under the Open Government Licence v3.0 and copyright the Governor and Company of the Bank of England. The trade marks “Bank of England” and “SONIA” are registered trade marks of the Bank of England.",
+    ),
+    Contract {
+        id: "bls-cpi",
+        title: "US consumer price index (CPI)",
+        provider: "BLS",
+        series_key: "CUUR0000SA0",
+        unit: Unit::Index1982To1984,
+        cadence: Cadence::Monthly,
+        citation: "U.S. Bureau of Labor Statistics",
+        source_url: "https://www.bls.gov/cpi/factsheets/cpi-series-ids.htm",
+        terms_url: "https://www.bls.gov/developers/termsOfService.htm",
+        fresh_days: 65,
+        initial_days: 730,
+        overlap_days: 90,
+    },
 ];
+
+const fn boe(
+    id: &'static str,
+    title: &'static str,
+    series_key: &'static str,
+    source_url: &'static str,
+    citation: &'static str,
+) -> Contract {
+    Contract {
+        id,
+        title,
+        provider: "Bank of England",
+        series_key,
+        unit: Unit::Percent,
+        cadence: Cadence::Daily,
+        citation,
+        source_url,
+        terms_url: "https://www.bankofengland.co.uk/legal",
+        fresh_days: 7,
+        initial_days: 45,
+        overlap_days: 14,
+    }
+}
 
 const fn nyfed(
     id: &'static str,
@@ -161,7 +215,7 @@ const fn nyfed(
 }
 
 impl Feed {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 11] = [
         Self::FredRrp,
         Self::EcbEstr,
         Self::BisCreditRatio,
@@ -170,6 +224,9 @@ impl Feed {
         Self::NyFedSofr99,
         Self::NyFedEffr,
         Self::NyFedObfr,
+        Self::BoeBankRate,
+        Self::BoeSonia,
+        Self::BlsCpi,
     ];
 
     pub fn contract(self) -> &'static Contract {

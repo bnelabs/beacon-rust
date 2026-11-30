@@ -15,6 +15,7 @@ pub enum Action {
 pub struct Panel {
     views: Vec<View>,
     cutoff: String,
+    search: String,
     key: String,
     rules: [ThresholdEdit; Feed::ALL.len()],
     input_error: Option<&'static str>,
@@ -127,9 +128,33 @@ impl Panel {
             ui.colored_label(ALERT, message);
         }
         ui.add_space(9.0);
+        let filter = ui.label("Find a rate or indicator");
+        ui.add(
+            egui::TextEdit::singleline(&mut self.search)
+                .desired_width(310.0)
+                .hint_text("Name, provider, or series code"),
+        )
+        .labelled_by(filter.id);
+        let search = self.search.trim().to_lowercase();
 
         let mut action = None;
+        let mut visible = 0;
         for ((feed, view), edit) in Feed::ALL.into_iter().zip(&self.views).zip(&mut self.rules) {
+            if !search.is_empty() {
+                let contract = view.contract;
+                let description = format!(
+                    "{} {} {} {}",
+                    contract.title, contract.provider, contract.series_key, contract.id
+                )
+                .to_lowercase();
+                if !search
+                    .split_whitespace()
+                    .all(|word| description.contains(word))
+                {
+                    continue;
+                }
+            }
+            visible += 1;
             if let Some(result) = series_card(ui, feed, view, edit) {
                 match result {
                     Ok(Action::Refresh(Some(feed))) => {
@@ -141,6 +166,9 @@ impl Panel {
                 }
             }
             ui.add_space(7.0);
+        }
+        if visible == 0 && !search.is_empty() {
+            ui.label("No matching series. Try a shorter name or another code.");
         }
         if action.is_some() {
             self.input_error = None;
@@ -167,6 +195,9 @@ fn series_card(
             });
             if feed == Feed::FredRrp {
             ui.label(RichText::new("This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.").small().color(MUTED));
+            }
+            if feed == Feed::BlsCpi {
+                ui.label(RichText::new("1982–84 = 100 · Before seasonal adjustment").small().color(MUTED));
             }
             let latest = view.observations.iter().rev().find_map(|record| {
                 let observation = &record.observation;
@@ -213,6 +244,9 @@ fn series_card(
                 Feed::NyFedSofr99 => "SOFR percentile details",
                 Feed::NyFedEffr => "Federal funds rate details",
                 Feed::NyFedObfr => "Bank funding rate details",
+                Feed::BoeBankRate => "UK policy rate details",
+                Feed::BoeSonia => "UK overnight rate details",
+                Feed::BlsCpi => "Consumer price index details",
             };
             egui::CollapsingHeader::new(details_label)
                 .id_salt(view.contract.id)
@@ -259,6 +293,7 @@ fn display_unit(unit: Unit) -> &'static str {
         Unit::PercentOfGdp => "% of GDP",
         Unit::PercentagePoints => "pp",
         Unit::UsdBillions => "USD bn",
+        Unit::Index1982To1984 => "index points",
         other => other.as_str(),
     }
 }

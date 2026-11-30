@@ -36,6 +36,8 @@ pub enum Unit {
     BasisPoints,
     Ratio,
     Index,
+    #[serde(rename = "index_1982_84")]
+    Index1982To1984,
     Count,
     #[serde(rename = "USD")]
     Usd,
@@ -65,6 +67,7 @@ impl Unit {
             Self::BasisPoints => "basis_points",
             Self::Ratio => "ratio",
             Self::Index => "index",
+            Self::Index1982To1984 => "index_1982_84",
             Self::Count => "count",
             Self::Usd => "USD",
             Self::Eur => "EUR",

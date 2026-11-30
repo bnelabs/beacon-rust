@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
 use serde::{Deserialize, de::DeserializeOwned};
 
 use super::{Feed, ResponseEvidence, Window};
@@ -33,6 +33,8 @@ impl ProviderBatch {
             Feed::NyFedSofr | Feed::NyFedSofr99 | Feed::NyFedEffr | Feed::NyFedObfr => {
                 parse_nyfed(feed, body)?
             }
+            Feed::BoeBankRate | Feed::BoeSonia => parse_boe(feed, body)?,
+            Feed::BlsCpi => parse_bls(feed, window, body)?,
         };
         if raw.is_empty() {
             return Err(invalid("The provider response contains no observations."));
@@ -71,6 +73,121 @@ impl ProviderBatch {
             },
         })
     }
+}
+
+fn parse_boe(feed: Feed, body: &[u8]) -> Result<Vec<RawObservation>> {
+    let mut reader = csv::ReaderBuilder::new()
+        .trim(csv::Trim::All)
+        .from_reader(body);
+    let headers = reader
+        .headers()
+        .map_err(|_| invalid("The Bank of England CSV could not be read."))?;
+    if !headers.iter().eq(["DATE", feed.contract().series_key]) {
+        return Err(invalid(
+            "The Bank of England CSV returned a different series.",
+        ));
+    }
+    reader
+        .records()
+        .map(|row| {
+            let row = row.map_err(|_| invalid("A Bank of England CSV row could not be read."))?;
+            let period = NaiveDate::parse_from_str(&row[0], "%d %b %Y")
+                .map_err(|_| invalid("A Bank of England observation has an invalid date."))?;
+            Ok(RawObservation {
+                period,
+                value: value(&row[1])?,
+                published_at: None,
+            })
+        })
+        .collect()
+}
+
+#[derive(Deserialize)]
+struct BlsResponse {
+    status: String,
+    #[serde(rename = "Results")]
+    results: BlsResults,
+}
+
+#[derive(Deserialize)]
+struct BlsResults {
+    series: Vec<BlsSeries>,
+}
+
+#[derive(Deserialize)]
+struct BlsSeries {
+    #[serde(rename = "seriesID")]
+    series_id: String,
+    data: Vec<BlsRow>,
+}
+
+#[derive(Deserialize)]
+struct BlsRow {
+    year: String,
+    period: String,
+    value: String,
+}
+
+fn parse_bls(feed: Feed, window: Window, body: &[u8]) -> Result<Vec<RawObservation>> {
+    let response: BlsResponse = serde_json::from_slice(body)
+        .map_err(|_| invalid("The Bureau of Labor Statistics response could not be read."))?;
+    if response.status != "REQUEST_SUCCEEDED" {
+        return Err(invalid(
+            "The Bureau of Labor Statistics did not return the requested data.",
+        ));
+    }
+    let [series] = response.results.series.as_slice() else {
+        return Err(invalid(
+            "The Bureau of Labor Statistics returned an unexpected number of series.",
+        ));
+    };
+    if series.series_id != feed.contract().series_key {
+        return Err(invalid(
+            "The Bureau of Labor Statistics returned a different consumer price series.",
+        ));
+    }
+    let mut rows = Vec::new();
+    for row in &series.data {
+        let period = bls_month_end(&row.year, &row.period).ok_or_else(|| {
+            invalid("The consumer price response contains an invalid monthly period.")
+        })?;
+        if !(window.from.year()..=window.through.year()).contains(&period.year()) {
+            return Err(invalid(
+                "The consumer price response contains an unrequested year.",
+            ));
+        }
+        // The API selects whole years. Only the requested dates enter the cache.
+        if !(window.from..=window.through).contains(&period) {
+            continue;
+        }
+        let measure = if row.value == "-" {
+            None
+        } else {
+            Some(
+                value(&row.value)?
+                    .filter(|amount| *amount > 0.0)
+                    .ok_or_else(|| {
+                        invalid("A consumer price observation has an invalid index value.")
+                    })?,
+            )
+        };
+        rows.push(RawObservation {
+            period,
+            value: measure,
+            published_at: None,
+        });
+    }
+    Ok(rows)
+}
+
+fn bls_month_end(year: &str, month_code: &str) -> Option<NaiveDate> {
+    let month = month_code.strip_prefix('M')?;
+    if year.len() != 4 || month.len() != 2 {
+        return None;
+    }
+    NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, 1)?
+        .checked_add_months(Months::new(1))?
+        .pred_opt()
 }
 
 #[derive(Deserialize)]
