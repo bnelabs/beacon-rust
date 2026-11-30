@@ -80,7 +80,7 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
             listed = send("tools/list", {}, 2)["result"]["tools"]
             assert {tool["name"] for tool in listed} == {
                 "list_datasets", "inspect_cutoff", "run_clearing", "describe_models",
-                "fit_sale_impact", "run_fitted_fire_sale",
+                "fit_sale_impact", "run_fitted_fire_sale", "fit_liquidity", "replay_liquidity",
                 "monitor_list", "monitor_inspect", "monitor_refresh", "monitor_schedule",
                 "monitor_threshold",
             }
@@ -132,6 +132,12 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
             else:
                 assert call("monitor_refresh", scope, 16)["isError"]
                 assert call("monitor_schedule", {**scope, "every_hours": 6}, 17)["isError"]
+            funding_model = call("describe_models", {"id": "funding-neighbors"}, 18)["structuredContent"]["models"]
+            assert len(funding_model) == 1 and funding_model[0]["availability"] == "fit_locally"
+            denied = call("fit_liquidity", {"from": "2018-04-03", "through": "2019-09-17", "markets": ["us"]}, 19)
+            assert denied["isError"] and "public funding permission" in denied["content"][0]["text"]
+            denied = call("replay_liquidity", {"day": "2019-09-17"}, 20)
+            assert denied["isError"] and "saved liquidity report" in denied["content"][0]["text"]
         finally:
             client.stdin.close()
             try:
