@@ -93,6 +93,8 @@ impl Part {
         if self.from < self.source.market().first_day()
             || self.through < self.from
             || self.from.year() != self.through.year()
+            || (self.source == Source::UsSecured
+                && self.from.month0() / 6 != self.through.month0() / 6)
         {
             return Err(invalid(
                 "A funding data request must cover part of one supported calendar year.",
@@ -170,14 +172,37 @@ pub fn plan(selection: &Selection) -> Result<Vec<Request>> {
         for year in start.year()..=selection.through.year() {
             let from = start.max(date(year, 1, 1));
             let through = selection.through.min(date(year, 12, 31));
-            requests.extend(sources.map(|source| {
-                Part {
-                    source,
-                    from,
-                    through,
+            for source in sources {
+                // The secured endpoint includes auxiliary series and caps a response at 1,000 rows.
+                let midyear = date(year, 6, 30);
+                if source == Source::UsSecured && from <= midyear && through > midyear {
+                    requests.push(
+                        Part {
+                            source,
+                            from,
+                            through: midyear,
+                        }
+                        .request(),
+                    );
+                    requests.push(
+                        Part {
+                            source,
+                            from: date(year, 7, 1),
+                            through,
+                        }
+                        .request(),
+                    );
+                } else {
+                    requests.push(
+                        Part {
+                            source,
+                            from,
+                            through,
+                        }
+                        .request(),
+                    );
                 }
-                .request()
-            }));
+            }
         }
     }
     if requests.is_empty() {
@@ -310,6 +335,9 @@ fn parse_nyfed(source: Source, raw: &[u8]) -> Result<Vec<Observation>> {
     use Signal::{Effr, EffrTail, Obfr, Sofr, SofrTail, SofrVolume, Tgcr};
     let response: NyFedResponse = serde_json::from_slice(raw)
         .map_err(|_| invalid("The New York Fed response has an unexpected rate or date format."))?;
+    if source == Source::UsSecured && response.ref_rates.len() >= 1_000 {
+        return Err(invalid("The New York Fed response reached its row limit."));
+    }
     let mut observed_keys = BTreeSet::new();
     let mut observations = Vec::new();
     for row in response.ref_rates {

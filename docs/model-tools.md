@@ -98,3 +98,15 @@ The WebAssembly app uses the companion on the same machine for browser pairing. 
 | Run and fit models from a local assistant | Check each client's setup format, tool discovery, selected data scope, replies to out-of-scope calls and exact replay. Verify local protocol calls and record any account-dependent checks separately. |
 | Choose an inference provider | Let the user choose their own provider, model and key. Verify model selection and a full tool call with a simulated provider, then verify a live account when the user enables it. Prompt and job limits should be visible. Store credentials in macOS Keychain. |
 | Review the native workflow | Check keyboard navigation, clear labels, and readable result and progress views on Apple Silicon. Show a quiet activity indicator when duration is unknown and a count when the app can measure progress. [Apple progress guidance](https://developer.apple.com/design/human-interface-guidelines/progress-indicators) |
+
+## Inspect liquidity with a local assistant
+
+Add `--allow-public-funding` to the BEACON MCP command in your client's configuration. The `fit_liquidity` tool downloads only the official New York Fed and ECB history for the selected dates and markets. Ask for a particular date to receive the score and funding signals with the historical comparisons. Use `us` and `euro_area` as the market names.
+
+For offline work, give the command `--funding-report funding-report.json`. The `replay_liquidity` tool checks that specific saved report and returns its coverage, historical checks and any selected trading date.
+
+```sh
+beacon mcp --allow-public-funding --funding-report funding-report.json
+```
+
+The full portable report is available through `beacon liquidity fit` or **Export result** in the workbench. [Model and source review](reviews/liquidity-stress.md)
