@@ -42,6 +42,10 @@ On 17 September 2019, secured overnight borrowing was 295 basis points above the
 
 The public app collected the official history through 2024 on an M1 Air and reopened the saved result after a fresh Chrome launch. With networking disabled, it reproduced the 17 September 2019 alert and its signal values. The hosted browser suite checked desktop Chromium, iPhone-profile WebKit and Pixel-profile Chromium. It also verified that a downloaded report can reopen the map offline. [Public workbench](https://bnelabs.github.io/beacon-rust/#liquidity) · [Browser checks and deployment](https://github.com/bnelabs/beacon-rust/actions/runs/46501155901)
 
+## Apple Silicon verification
+
+The hosted arm64 run for 0.7.0 passed Rust checks, the original BEACON numerical comparisons and the solver benchmarks. A fresh package passed its archive checksum and signature checks on the M1 Air. The CLI replayed the browser report for all 2,364 market sessions with networking disabled, and its result matched field for field. A local assistant tool reproduced the September 2019 alert offline from the selected report. It refused a new collection without permission. After the permission was granted, it collected the official US and euro-area data for the selected week in March 2023. The startup probe reached the first usable frame in 451 milliseconds and used 171 MiB of settled idle memory before closing. [Hosted macOS build](https://github.com/bnelabs/beacon-rust/actions/runs/46500479066) · [Apple Silicon release](https://github.com/bnelabs/beacon-rust/releases/tag/v0.7.0)
+
 ## Data and model review to extend coverage
 
 - Capture each release as it arrives with its market session, provider publication time when available, and local receipt time. This lets the same backtest check the information available at an exact past date.
