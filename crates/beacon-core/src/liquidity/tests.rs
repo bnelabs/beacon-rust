@@ -10,11 +10,11 @@ fn provider_parts_pin_period_and_identity() {
         markets: vec![market],
     };
     let requests = plan(&selection).unwrap();
-    assert_eq!(requests.len(), 4);
+    assert_eq!(requests.len(), 5);
     assert!(
         requests[0]
             .url
-            .ends_with("startDate=04/03/2018&endDate=12/31/2018&type=all")
+            .ends_with("startDate=04/03/2018&endDate=06/30/2018&type=all")
     );
     let raw = br#"{"refRates":[{"effectiveDate":"2018-04-03","type":"SOFR","percentRate":2,"percentPercentile25":1.5,"percentPercentile99":3,"volumeInBillions":10}]}"#;
     let batch = Batch::collect(requests[0].part, raw, Utc::now()).unwrap();

@@ -407,6 +407,10 @@
             <progress id="liquidity-progress" aria-label="Funding data collected" hidden></progress>
             <p id="liquidity-status" class="status" role="status"></p>
             <details>
+              <summary>Open a saved funding report</summary>
+              <label>Funding report (JSON) <input type="file" accept=".json" id="liquidity-file"></label>
+            </details>
+            <details>
               <summary>Method and model card</summary>
               <p>The model checks how far a day is from eight similar days in earlier market history (nearest neighbors). It uses 252 earlier sessions to learn typical conditions and another 60 earlier sessions to set the alert level.</p>
               <p>The New York Fed and European Central Bank provide the source data. The calculation runs on your device. Historical data may include later corrections.</p>
@@ -559,6 +563,12 @@
                 <button>Verify and replay</button>
               </form>
               <p id="replay-status" class="status" role="status"></p>
+              <details id="archived-monthly" hidden>
+                <summary>Archived monthly reports</summary>
+                <label>Saved report <select id="archived-monthly-pick"></select></label>
+                <button id="archived-monthly-export" type="button">Verify and export</button>
+              </details>
+
             </section>
           </section>
           <aside aria-labelledby="storage-title">

@@ -19,6 +19,7 @@ import { calculate, calculationInputs, toolJson } from "./calculation-tools.js";
 const get = (id) => document.getElementById(id);
 const { run } = connectEngine();
 const reports = new Map();
+let monthlyArchives = [];
 let workspaceId = "default";
 let intendedFeed;
 
@@ -245,6 +246,10 @@ async function loadWorkspace(selectedDataset) {
   const picker = get("workspace-picker");
   picker.replaceChildren(...all.map(({ id, title }) => new Option(title, id, false, id === workspaceId)));
   const dataset = get("dataset");
+  monthlyArchives = current?.monthly_fits ?? [];
+  get("archived-monthly").hidden = monthlyArchives.length === 0;
+  get("archived-monthly-pick").replaceChildren(...monthlyArchives.map((report, index) =>
+    new Option((report.input.series.name ?? report.input.series.series_key ?? "Monthly series") + " · " + report.train_through, String(index))));
   const available = current?.state.datasets ?? [];
   const selected = selectedDataset ?? (available.length === 1 ? available[0].manifest.dataset_id : "");
   dataset.replaceChildren(new Option("Choose a dataset", ""), ...available.map(({ manifest }) =>
@@ -533,6 +538,16 @@ get("restore-form").addEventListener("submit", (event) => {
     await loadWorkspace();
     return "Backup verified and opened as a separate workspace.";
   }, event.submitter);
+});
+
+get("archived-monthly-export").addEventListener("click", (event) => {
+  const report = monthlyArchives[Number(get("archived-monthly-pick").value)];
+  if (!report) return;
+  void perform("replay-status", "Checking the archived monthly result…", async () => {
+    const checked = await run({ action: "replay_monthly_fit", report });
+    download("beacon-archived-monthly-fit.json", JSON.stringify(checked), "application/json");
+    return "Archived report verified.";
+  }, event.currentTarget);
 });
 
 get("replay-form").addEventListener("submit", (event) => {

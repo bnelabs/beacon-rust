@@ -53,7 +53,7 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
     await page.getByRole("heading", { name: "Liquidity stress", exact: true }).waitFor();
     assert.equal(requests.length, 0);
     await collectFunding(page);
-    assert.equal(requests.length, 12);
+    assert.equal(requests.length, 14);
     assert.equal(new Set(requests.map(({ pathname }) => pathname)).size, 4);
     await page.getByLabel("Market date").fill(stressDay);
     const cards = page.locator("#liquidity-day-results article");
@@ -69,7 +69,7 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
     ]);
     const fit = JSON.parse(await readFile(await exported.path(), "utf8"));
     assert.equal(fit.recipe, "funding-neighbors-1.0.0");
-    assert.equal(fit.input.batches.length, 12);
+    assert.equal(fit.input.batches.length, 14);
     assert.equal(fit.markets[0].features.length, 6);
     assert.equal(fit.markets[1].features.length, 5);
     for (const market of fit.markets) {
@@ -84,7 +84,12 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
     await page.getByRole("heading", { name: "Funding stress map" }).waitFor();
     await page.getByLabel("Market date").fill(stressDay);
     await cards.nth(0).getByText("Unusual", { exact: true }).waitFor();
-    assert.equal(requests.length, 12);
+    assert.equal(requests.length, 14);
+    await page.getByText("Open a saved funding report", { exact: true }).click();
+    await page.getByLabel("Funding report (JSON)").setInputFiles({
+      name: "funding-report.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fit)),
+    });
+    await page.getByText("Verified. The report reproduced on this device.").waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

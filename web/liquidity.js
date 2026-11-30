@@ -141,9 +141,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   function setDay(value) {
     calendar.value = value;
     if (!report) return;
-    const firstAfter = dates.findIndex((date) => date > value);
     get("previous").disabled = !dates.some((date) => date < value);
-    get("next").disabled = firstAfter === -1;
+    get("next").disabled = !dates.some((date) => date > value);
     get("calendar").textContent = value ? "Trading date " + value + ". Map locations represent whole markets."
       : "Choose a trading date.";
     rows = report.markets.map((result) => ({
@@ -230,6 +229,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     running = operation;
     revision++;
     submit.disabled = true;
+    get("file").disabled = true;
     submit.textContent = "Working…";
     get("stop").hidden = false;
     indicator.hidden = false;
@@ -280,8 +280,40 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
         running = undefined;
         submit.disabled = false;
         submit.textContent = "Collect and train";
+        get("file").disabled = false;
         indicator.hidden = true;
         get("stop").hidden = true;
+      }
+    }
+  });
+
+  get("file").addEventListener("change", async ({ target }) => {
+    const file = target.files[0];
+    target.value = "";
+    if (!file || running) return;
+    const workspace = currentWorkspace();
+    const operation = new AbortController();
+    running = operation;
+    revision++;
+    submit.disabled = true;
+    target.disabled = true;
+    status("Verifying and replaying the funding report…");
+    try {
+      if (file.size > 32 * 1024 * 1024) throw new Error("Choose a funding report no larger than 32 MiB.");
+      const saved = JSON.parse(await file.text());
+      const checked = await run({ action: "replay_liquidity", report: saved });
+      operation.signal.throwIfAborted();
+      if (currentWorkspace() !== workspace) return;
+      render(checked);
+      status("Verified. The report reproduced on this device.");
+      await updateWorkspace(workspace, (_state, record) => { record.liquidity_report = checked; });
+    } catch (error) {
+      if (!operation.signal.aborted && currentWorkspace() === workspace) status(error.message, true);
+    } finally {
+      if (running === operation) {
+        target.disabled = false;
+        running = undefined;
+        submit.disabled = false;
       }
     }
   });
@@ -297,8 +329,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
 
   async function open() {
     const workspace = currentWorkspace();
-    const opening = ++revision;
     if (running || report) return;
+    const opening = ++revision;
     try {
       const { liquidity_report } = await readWorkspace(workspace);
       if (liquidity_report && currentWorkspace() === workspace && opening === revision) {
@@ -321,16 +353,15 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       rows = [];
       output.hidden = true;
       status("");
-      if (["#training", "#liquidity"].includes(location.hash)) {
-        if (running) {
-          running = undefined;
-          submit.disabled = false;
-          submit.textContent = "Collect and train";
-          indicator.hidden = true;
-          get("stop").hidden = true;
-        }
-        void open();
+      if (running) {
+        running = undefined;
+        submit.disabled = false;
+        submit.textContent = "Collect and train";
+        get("file").disabled = false;
+        indicator.hidden = true;
+        get("stop").hidden = true;
       }
+      if (["#training", "#liquidity"].includes(location.hash)) void open();
     },
   };
 }
