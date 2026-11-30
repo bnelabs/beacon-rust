@@ -114,6 +114,22 @@ pub fn dispatch(request_json: &str) -> std::result::Result<String, JsValue> {
     execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }
 
+/// Certify file bytes using the same parser and receipt rules as the Mac importer.
+#[wasm_bindgen]
+pub fn import_csv(
+    manifest: &[u8],
+    observations: &[u8],
+    exposures: &[u8],
+    previous_json: &str,
+) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let batch = Batch::parse(manifest, observations, exposures)?;
+        let previous = serde_json::from_str(previous_json)?;
+        Ok(serde_json::to_string(&import_batch(batch, previous)?)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
 /// Replays a clearing report before rendering it with the same templates as macOS.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
@@ -210,9 +226,7 @@ fn run(request: Request) -> Result<Value> {
                 observations.as_bytes(),
                 exposures.as_bytes(),
             )?;
-            let received = Utc::now();
-            let (dataset, summary) = Dataset::import(previous, batch, received, received)?;
-            json!({"dataset": dataset, "summary": summary})
+            import_batch(batch, previous)?
         }
         Request::Inspect { dataset, cutoff } => {
             let inputs = dataset.as_of(parse_cutoff(&cutoff)?);
@@ -292,6 +306,12 @@ fn run(request: Request) -> Result<Value> {
             serde_json::to_value(locations)?
         }
     })
+}
+
+fn import_batch(batch: Batch, previous: Option<Dataset>) -> Result<Value> {
+    let received = Utc::now();
+    let (dataset, summary) = Dataset::import(previous, batch, received, received)?;
+    Ok(json!({"dataset": dataset, "summary": summary}))
 }
 
 impl Scenario {

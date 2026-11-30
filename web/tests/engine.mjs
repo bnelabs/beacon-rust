@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatch, finish_monitor, finish_releases, import_archive, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
+import { dispatch, finish_monitor, finish_releases, import_archive, import_csv, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
 
 initSync({ module: readFileSync(new URL("../../dist/site/pkg/beacon_wasm_bg.wasm", import.meta.url)) });
 const run = (request) => JSON.parse(dispatch(JSON.stringify(request)));
@@ -31,6 +31,10 @@ test("the real BIS case reuses the certified input and replays exactly", () => {
 test("an import keeps exact local receipt semantics and makes portable backups", () => {
   const request = { action: "import", manifest: file("manifest.json"), observations: file("observations.csv"), exposures: file("exposures.csv") };
   const first = run(request);
+  const encoded = [request.manifest, request.observations, request.exposures].map((text) => new TextEncoder().encode(text));
+  const withBom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), encoded[1]]);
+  const exact = JSON.parse(import_csv(encoded[0], withBom, encoded[2], "null"));
+  assert.equal(exact.dataset.observations[0].receipt.raw_files.observations_sha256, createHash("sha256").update(withBom).digest("hex"));
   assert.equal(first.summary.inserted_network_editions, 1);
   assert.equal(run({ ...request, previous: first.dataset }).summary.already_present, 2);
   assert.equal(run({ action: "inspect", dataset: first.dataset, cutoff: "2023-03-31" }).inputs.network, null);

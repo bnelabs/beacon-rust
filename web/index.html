@@ -106,6 +106,16 @@
               <label>Exposures <input id="exposures" type="file" accept=".csv,text/csv" required></label>
               <button class="primary">Check and import</button>
             </form>
+            <details class="remote-import">
+              <summary>Import from a web source</summary>
+              <p>Use addresses that let this browser read the three dataset files.</p>
+              <form id="remote-import">
+                <label>Dataset settings URL <input id="manifest-url" type="url" autocomplete="off" required></label>
+                <label>Observations URL <input id="observations-url" type="url" autocomplete="off" required></label>
+                <label>Exposures URL <input id="exposures-url" type="url" autocomplete="off" required></label>
+                <button>Fetch and check files</button>
+              </form>
+            </details>
             <p id="import-status" class="status" role="status"></p>
             <section class="result" aria-labelledby="dataset-title">
               <h2 id="dataset-title">What was known by</h2>
@@ -124,15 +134,11 @@
                 </div>
               </form>
               <p id="data-status" class="status" role="status"></p>
-              <section id="data-result" hidden>
-                <h2>Payments</h2><p id="data-total"></p>
-                <div id="data-table" class="table-wrap"></div>
-                <div class="actions">
-                  <button type="button" data-download="data:json">Save JSON</button>
-                  <button type="button" data-download="data:csv">Save CSV</button>
-                  <button type="button" data-download="data:pdf">Save PDF</button>
-                  <button type="button" data-download="data:xlsx">Save workbook</button>
-                </div>
+              <section id="data-evidence" class="result" hidden aria-labelledby="data-evidence-title">
+                <h2 id="data-evidence-title">Available records</h2>
+                <p id="records-description"></p>
+                <details id="records-observations"><summary>Observations and receipts</summary><div id="observation-records"></div></details>
+                <details id="records-network"><summary>Payment network and receipts</summary><div id="network-records"></div></details>
                 <details id="data-map">
                   <summary>Exposure map</summary>
                   <div class="map-controls">
@@ -144,13 +150,23 @@
                   <p class="map-evidence quiet"></p>
                 </details>
               </section>
+              <section id="data-result" hidden>
+                <h2>Payments</h2><p id="data-total"></p>
+                <div id="data-table" class="table-wrap"></div>
+                <div class="actions">
+                  <button type="button" data-download="data:json">Save JSON</button>
+                  <button type="button" data-download="data:csv">Save CSV</button>
+                  <button type="button" data-download="data:pdf">Save PDF</button>
+                  <button type="button" data-download="data:xlsx">Save workbook</button>
+                </div>
+              </section>
             </section>
           </section>
           <aside aria-labelledby="data-detail-title">
             <h2 id="data-detail-title">Dataset guide</h2>
             <p>Use the same settings file for later revisions. BEACON checks the declared identity, dates, currency and who owes whom.</p>
             <p>To explore the workflow first, open the <a href="#study">March 2023 banking study</a>.</p>
-            <a href="https://github.com/bnelabs/beacon-rust/tree/codex/browser-wasm/examples/bis-march-2023">Use the study’s CSV files</a>
+            <a href="https://github.com/bnelabs/beacon-rust/releases/latest/download/BIS-March-2023-study.zip">Download the study files</a>
             <details>
               <summary>Verification details</summary>
               <div id="data-proof"><p>Inspect a dataset to read its cutoff and receipt.</p></div>

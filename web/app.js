@@ -1,4 +1,4 @@
-import { readWorkspace, saveWorkspace, workspaces } from "./workspace.js";
+import { readWorkspace, saveWorkspace, updateWorkspace, workspaces } from "./workspace.js";
 import { monitoring } from "./monitor.js";
 import { connectEngine } from "./client.js";
 import { jobQueue } from "./jobs.js";
@@ -7,6 +7,8 @@ import { networkPanel } from "./network.js";
 import { assistantConnections } from "./assistant.js";
 import { scenarioResult } from "./scenario-results.js";
 import { releaseHistory } from "./releases.js";
+import { providerBytes } from "./provider.js";
+import { recordsView } from "./records.js";
 
 const get = (id) => document.getElementById(id);
 const { run } = connectEngine();
@@ -223,8 +225,7 @@ get("cutoff").value = new Date().toISOString().slice(0, 10);
 void loadWorkspace().catch((error) => status("workspace-status", error.message, true));
 get("workspace-picker").addEventListener("change", async ({ target }) => {
   workspaceId = target.value;
-  get("data-result").hidden = true;
-  reports.delete("data");
+  clearDataView();
   monitor.clear();
   releases.clear();
   void archives.open();
@@ -232,32 +233,80 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   try { await loadWorkspace(); } catch (error) { status("workspace-status", error.message, true); }
 });
 
-get("import-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  void perform("import-status", "Checking the three files…", async () => {
-    const [manifest, observations, exposures, workspace] = await Promise.all([
-      fileText("manifest"), fileText("observations"), fileText("exposures"), readWorkspace(workspaceId),
-    ]);
-    const id = JSON.parse(manifest).dataset_id;
-    const previous = workspace.state.datasets.find((dataset) => dataset.manifest.dataset_id === id);
-    const { dataset, summary } = await run({ action: "import", manifest, observations, exposures, previous });
-    workspace.state.datasets = workspace.state.datasets.filter((item) => item.manifest.dataset_id !== id);
-    workspace.state.datasets.push(dataset);
-    await saveWorkspace(workspace);
+const datasetFiles = ["manifest", "observations", "exposures"];
+
+async function saveDataset(workspace, [manifest, observations, exposures]) {
+  let document;
+  try { document = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifest)); }
+  catch { throw new Error("The dataset settings must be valid UTF-8 JSON."); }
+  const id = document?.dataset_id;
+  if (typeof id !== "string" || !id) throw new Error("The dataset settings need a dataset ID.");
+  const summary = await updateWorkspace(workspace, async (state) => {
+    const index = state.datasets.findIndex((dataset) => dataset.manifest.dataset_id === id);
+    const previous = state.datasets[index] ?? null;
+    const result = await run({ action: "import_csv", manifest, observations, exposures, previous });
+    if (index < 0) state.datasets.push(result.dataset);
+    else state.datasets[index] = result.dataset;
+    return result.summary;
+  });
+  if (workspace === workspaceId) {
     await loadWorkspace(id);
+    clearDataView();
     return "Checked and saved " + summary.inserted_observations + " observations and "
       + summary.inserted_network_editions + " network versions. " + summary.already_present + " already saved.";
+  }
+}
+
+get("import-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const workspace = workspaceId;
+  void perform("import-status", "Checking the three files…", async () => {
+    const files = datasetFiles.map((id) => get(id).files[0]);
+    if (files.some((file) => !file || file.size > 32 * 1024 * 1024)) {
+      throw new Error("Choose all three files. Each can be up to 32 MiB.");
+    }
+    const parts = await Promise.all(files.map(async (file) => new Uint8Array(await file.arrayBuffer())));
+    return saveDataset(workspace, parts);
   }, event.submitter);
 });
+
+get("remote-import").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const workspace = workspaceId;
+  void perform("import-status", "Fetching and checking the three files…", async () => {
+    const addresses = datasetFiles.map((id) => {
+      const address = new URL(get(id + "-url").value.trim());
+      if (address.protocol !== "https:" || address.username || address.password) {
+        throw new Error("Use an HTTPS address with no username or password in it.");
+      }
+      return address;
+    });
+    const parts = [];
+    for (const address of addresses) parts.push(await providerBytes(address, { limit: 32 * 1024 * 1024 }));
+    return saveDataset(workspace, parts);
+  }, event.submitter);
+});
+
+function clearDataView() {
+  get("data-evidence").hidden = true;
+  get("data-result").hidden = true;
+  get("data-proof").replaceChildren(element("p", "Inspect a dataset to read its cutoff and receipt."));
+  get("data-status").textContent = "";
+  reports.delete("data");
+}
+
+get("dataset").addEventListener("change", clearDataView);
 
 get("dataset-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const action = event.submitter?.value ?? "inspect";
-  get("data-result").hidden = true;
-  reports.delete("data");
+  const requestedWorkspace = workspaceId;
+  const selectedDataset = get("dataset").value;
+  const cutoff = get("cutoff").value;
+  clearDataView();
   void perform("data-status", "Checking the data at this cutoff…", async () => {
-    const workspace = await readWorkspace(workspaceId);
-    const dataset = workspace.state.datasets.find((item) => item.manifest.dataset_id === get("dataset").value);
+    const workspace = await readWorkspace(requestedWorkspace);
+    const dataset = workspace.state.datasets.find((item) => item.manifest.dataset_id === selectedDataset);
     if (!dataset) throw new Error("Choose a saved dataset first.");
     const institution = get("override-bank").value.trim();
     const cash = get("override-cash");
@@ -266,15 +315,16 @@ get("dataset-form").addEventListener("submit", (event) => {
     }
     const starting_cash = institution ? { institution, amount: cash.valueAsNumber } : null;
     if (action === "queue") {
-      await queue.add(workspace.id, { dataset, cutoff: get("cutoff").value, starting_cash });
-      location.hash = "jobs";
+      await queue.add(workspace.id, { dataset, cutoff, starting_cash });
+      if (workspace.id === workspaceId) location.hash = "jobs";
       return "Clearing job saved.";
     }
     const report = await run(action === "inspect"
-      ? { action, dataset, cutoff: get("cutoff").value }
-      : { action, dataset, cutoff: get("cutoff").value, starting_cash });
-    showProof("data-proof", report);
+      ? { action, dataset, cutoff }
+      : { action, dataset, cutoff, starting_cash });
+    if (workspace.id !== workspaceId || selectedDataset !== get("dataset").value) return;
     if (!report.result) {
+      showDataEvidence(report);
       const count = report.inputs.observations.length;
       return count + " observations available. " + (report.inputs.network
         ? report.inputs.network.data.liabilities.length + " exposure links are available."
@@ -293,13 +343,18 @@ function mapInput(report) {
   };
 }
 
+function showDataEvidence(report) {
+  showProof("data-proof", report);
+  recordsView(report.inputs);
+  if (report.inputs.network) dataMap.update(mapInput(report));
+}
+
 function showDataResult(report) {
   reports.set("data", report);
   get("data-result").hidden = false;
   get("data-total").textContent = money(report.result.total_shortfall, false) + " " + report.inputs.manifest.network.unit + " unpaid";
   payments("data-table", report, false);
-  showProof("data-proof", report);
-  dataMap.update(mapInput(report));
+  showDataEvidence(report);
 }
 
 async function loadModels() {
@@ -415,6 +470,7 @@ get("restore-form").addEventListener("submit", (event) => {
     const title = "Restored workspace " + archive.created_at.slice(0, 10);
     await saveWorkspace({ id, title, revision: 0, state: archive.state });
     workspaceId = id;
+    clearDataView();
     monitor.clear();
     releases.clear();
     void archives.open();

@@ -84,7 +84,7 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
     await importDataset(page);
     await page.locator("#cutoff").fill("2023-03-31");
     await page.getByRole("button", { name: "Inspect data" }).click();
-    await page.getByText(/No certified payment network was available/).waitFor();
+    await page.locator("#data-status").filter({ hasText: /No certified payment network was available/ }).waitFor();
     await page.getByRole("link", { name: "Workspaces" }).click();
     await page.getByText("The browser has saved the app for offline use.").waitFor();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
@@ -285,6 +285,46 @@ test("custom price history and original 6.2.4 files work through the browser con
     await page.locator("#archive-list summary").first().click();
     await page.getByRole("button", { name: "Inspect snapshot" }).click();
     await page.locator("#archive-list pre").filter({ hasText: '"available": true' }).waitFor();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("imports a chosen HTTPS source and shows the individual certified records", { timeout: 60_000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1440, height: 1070 } });
+    await context.route("https://data.example/finance/*", async (route) => {
+      const filename = new URL(route.request().url()).pathname.split("/").at(-1);
+      assert.ok(datasetFiles.some(([, expected]) => expected === filename));
+      assert.equal(route.request().headers().authorization, undefined);
+      await route.fulfill({ path: "examples/bis-march-2023/" + filename, headers: { "Access-Control-Allow-Origin": origin } });
+    });
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.getByText("Import from a web source", { exact: true }).click();
+    for (const [input, filename] of datasetFiles) {
+      await page.locator("#" + input + "-url").fill("https://data.example/finance/" + filename);
+    }
+    await page.getByRole("button", { name: "Fetch and check files" }).click();
+    await page.getByText(/Checked and saved 1 observations and 1 network versions/).waitFor();
+    await page.getByRole("button", { name: "Inspect data", exact: true }).click();
+    await page.getByRole("heading", { name: "Available records" }).waitFor();
+    await page.getByText("Observations and receipts", { exact: true }).click();
+    const observed = page.getByRole("region", { name: "Source observations" });
+    await observed.getByText("BIS · CBS.BANK_CLAIMS.SELECTED_10", { exact: true }).waitFor();
+    assert.equal(await observed.getByText("Unknown", { exact: true }).count(), 1);
+    await page.getByText("Payment network and receipts", { exact: true }).click();
+    const claims = page.getByRole("region", { name: "Who owes whom (USD)" });
+    assert.equal(await claims.locator("tbody tr").count(), 50);
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    assert.equal(await claims.locator("tbody tr").count(), 40);
+    await page.getByText("Payment network and receipts", { exact: true }).click();
+    await page.getByText("Observations and receipts", { exact: true }).click();
+    await page.getByText("Import from a web source", { exact: true }).click();
+    await page.getByRole("button", { name: "Run clearing", exact: true }).click();
+    await page.getByText("0 USD unpaid", { exact: true }).waitFor();
+    await page.screenshot({ path: "dist/browser-review/workspace-desktop.png", fullPage: true });
   } finally {
     await browser.close();
   }
