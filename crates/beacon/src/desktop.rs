@@ -20,10 +20,13 @@ pub(crate) const ACCENT: Color32 = Color32::from_rgb(29, 96, 89);
 pub(crate) const ALERT: Color32 = Color32::from_rgb(150, 53, 35);
 
 pub fn launch(db: PathBuf) -> Result<()> {
+    let mark =
+        eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/beacon-mark.png"))?;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1150.0, 800.0])
-            .with_min_inner_size([800.0, 590.0]),
+            .with_min_inner_size([800.0, 590.0])
+            .with_icon(mark.clone()),
         renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
@@ -34,7 +37,15 @@ pub fn launch(db: PathBuf) -> Result<()> {
             let ctx = &context.egui_ctx;
             style(ctx);
             ctx.enable_accesskit();
-            let mut app = Desktop::new(db);
+            let logo = ctx.load_texture(
+                "BEACON mark",
+                egui::ColorImage::from_rgba_unmultiplied(
+                    [mark.width as usize, mark.height as usize],
+                    &mark.rgba,
+                ),
+                egui::TextureOptions::LINEAR,
+            );
+            let mut app = Desktop::new(db, logo);
             let path = app.db.clone();
             app.work(ctx, "Opening local workspace…", move || {
                 let catalogue = Store::open(&path)?.catalogue()?;
@@ -57,6 +68,7 @@ enum Page {
 }
 
 struct Desktop {
+    logo: egui::TextureHandle,
     page: Page,
     monitor: desktop_monitor::Panel,
     db: PathBuf,
@@ -92,8 +104,9 @@ enum Update {
 }
 
 impl Desktop {
-    fn new(db: PathBuf) -> Self {
+    fn new(db: PathBuf, logo: egui::TextureHandle) -> Self {
         Self {
+            logo,
             page: Page::Clearing,
             monitor: desktop_monitor::Panel::default(),
             db,
@@ -345,7 +358,11 @@ impl Desktop {
 
     fn workspace(&mut self, ui: &mut egui::Ui) {
         let Some(inspection) = &self.inspected else {
-            ui.heading("Choose a dataset");
+            ui.heading(if self.selected.is_some() {
+                "Inspect the selected dataset"
+            } else {
+                "Interbank clearing"
+            });
             ui.label(if self.selected.is_some() {
                 "Inspect a vintage to see the records available at its cutoff."
             } else {
@@ -598,6 +615,7 @@ impl eframe::App for Desktop {
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
+                    ui.image((self.logo.id(), egui::vec2(30.0, 30.0)));
                     ui.label(
                         RichText::new("BEACON")
                             .size(22.0)

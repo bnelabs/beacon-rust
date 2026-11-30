@@ -34,7 +34,7 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --workspace --locked
+          cargo test --workspace --locked --release
       - name: Package the app
         run: |
           cargo build --release --locked -p beacon
@@ -53,7 +53,8 @@ jobs:
           fresh="$RUNNER_TEMP/beacon-unpacked"
           ditto -x -k dist/BEACON-macos-arm64.zip "$fresh"
           codesign --verify --strict "$fresh/BEACON.app"
-          python scripts/verify_bundle.py "$fresh/BEACON.app" "$reference"
+          test -s "$fresh/BEACON.app/Contents/Resources/BEACON.icns"
+          python tests/verify_bundle.py "$fresh/BEACON.app" "$reference"
       - name: Benchmark single-layer clearing
         run: |
           cargo test -p beacon-core --locked --release benchmark_single_layer -- --ignored --nocapture

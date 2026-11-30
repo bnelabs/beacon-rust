@@ -14,6 +14,12 @@ The migration baseline is BEACON 6.2.4 at `2a7c4896cbcb3d2a79b79118d3e76038d3ae5
 
 The original adapter registry covers CSV, FRED, ECB, BIS, NY Fed, FDIC, IMF, World Bank, CFTC, BoE, SEC EDGAR, ECB Banking, AI4Risk, Yahoo Finance, Alpha Vantage, FMP, Kaggle and Custom API. The first live pass covers FRED, ECB and BIS. The coverage review records the current contract, access conditions, supported grain and runtime evidence for each remaining adapter. [Adapter registry](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/plugins/__init__.py#L33-L87)
 
+## Process review method
+
+For each migrated feature, trace the pinned entry points, inputs and units, provider or storage dependencies, outputs, and failure behavior. Record the specific operator outcome and the evidence that it worked in the original. Choose **retain**, **improve**, or **rewrite** based on fitness for the native workflow. Document the reason and compare the result against a pinned case or independent calculation. A redesign retains the operator outcome and makes any changed assumptions, quality rules or limitations visible in the review.
+
+Production code uses Rust, C or C++. Python supports tests and comparisons with the original reference. The reviews distinguish behavior observed in the native bundle, fixture coverage, and live or credentialed coverage that remains open. [Offline and monitoring reviews](milestone-reviews.md)
+
 ## Desktop experience
 
 Use a small set of destinations for the running workflows. Keep the overview focused on data status and the next action. A first-time user can open the labeled example, see a result in its units, and find the original records and export from the same screen. Clear empty, unavailable and stale states explain which action is available.

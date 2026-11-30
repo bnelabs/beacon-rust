@@ -21,3 +21,11 @@ Reviewed revision `2a2ed02` on 30 November 2026. **Accepted.** Monitoring can ad
 - The native JSON export replayed exactly with network access denied. The CSV listed the three institutions and carried the same input digest as the JSON certificate.
 - The hosted single-layer benchmark used 200 institutions and 199 liabilities across 31 solver runs. Median runtime was 135.792 µs and maximum runtime was 494.167 µs. The multi-layer target is reviewed in Milestone 3.
 - The reviewed artifact is an ad hoc signed development bundle. Cold-start and settled idle memory measurements remain open for release verification.
+
+The [offline process review](reviews/offline.md) traces the original import, vintage, clearing and export paths and records the changes made for native delivery.
+
+## Milestone 2
+
+The first four contracts passed fixture and persistence tests. Native probes verified the ECB rate and two separate BIS histories. The authenticated FRED path remains open. The [monitoring process review](reviews/monitoring.md) records the reference behavior, what changed, and the desktop usability findings.
+
+Builds and benchmarks run on hosted CI. Native review uses an isolated local directory. Close review instances and remove temporary bundles and check output when each review ends.

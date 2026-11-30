@@ -2,7 +2,7 @@
 
 Open **Monitoring** and select **Refresh sources** to fetch from the configured providers. The native app opens the last verified records from its local store. It contacts a provider during an explicit refresh. If a provider fails or changes its metadata, the card shows the failed check and keeps the prior verified data.
 
-A card shows its latest available value, units, period, and freshness. **Series details** shows source and terms, the full series identity, observations and revision numbers, the certificate, and a local threshold rule. Enter an exact UTC cutoff to inspect an earlier vintage. Provider checks show the latest connection attempt alongside the historical view. A rule is evaluated when the latest visible record has a value within the freshness window.
+A card shows its latest available value, units, period, and freshness. Each card’s details show source and terms, the full series identity, observations and revision numbers, the certificate, and a local threshold rule. Enter an exact UTC cutoff to inspect an earlier vintage. Provider checks show the latest connection attempt alongside the historical view. A rule is evaluated when the latest visible record has a value within the freshness window.
 
 ## Pinned feeds
 

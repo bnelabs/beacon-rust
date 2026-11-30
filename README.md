@@ -1,6 +1,10 @@
+<img src="assets/beacon-mark.png" alt="BEACON Rust logo" width="84">
+
 # BEACON Rust
 
-An offline Apple Silicon app for certifying local datasets, inspecting their vintages, and running reproducible interbank clearing. The app and CLI share one Rust workflow and a local redb store. The bundle runs on macOS 15 or later and uses the macOS window and file picker.
+> **Work in progress (WIP).** BEACON Rust is migrating the BEACON 6.2.4 workflows in reviewed milestones. See the [current milestone reviews](docs/milestone-reviews.md) and [capability parity ledger](docs/capability-parity.md).
+
+An offline Apple Silicon app for certifying local datasets, inspecting their vintages, and running reproducible interbank clearing. The app and CLI share one Rust workflow and a local redb store. Python is used by the test harness for comparison with the pinned reference. The bundle runs on macOS 15 or later and uses the macOS window and file picker.
 
 ## Try the three-bank example
 

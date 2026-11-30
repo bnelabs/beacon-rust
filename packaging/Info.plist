@@ -5,6 +5,7 @@
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleDisplayName</key><string>BEACON</string>
     <key>CFBundleExecutable</key><string>beacon</string>
+    <key>CFBundleIconFile</key><string>BEACON.icns</string>
     <key>CFBundleIdentifier</key><string>com.bnelabs.beacon-rust</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>BEACON</string>

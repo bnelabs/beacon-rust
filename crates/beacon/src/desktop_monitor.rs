@@ -54,7 +54,13 @@ impl Panel {
     pub fn sidebar(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         ui.label(RichText::new("Data sources").size(18.0).strong());
         ui.add_space(9.0);
-        if ui.button("Refresh sources").clicked() {
+        let refresh = egui::Button::new(
+            RichText::new("Refresh sources")
+                .strong()
+                .color(Color32::WHITE),
+        )
+        .fill(ACCENT);
+        if ui.add(refresh).clicked() {
             self.cutoff.clear();
             return Some(Action::Refresh(None));
         }
@@ -71,7 +77,12 @@ impl Panel {
                 .desired_width(f32::INFINITY)
                 .hint_text("Now or YYYY-MM-DD"),
         );
-        if ui.button("Inspect vintage").clicked()
+        ui.label(
+            RichText::new("Date or exact UTC timestamp")
+                .small()
+                .color(MUTED),
+        );
+        if ui.button("View as of").clicked()
             || (cutoff.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)))
         {
             return Some(Action::Inspect(self.cutoff.clone()));
@@ -101,7 +112,13 @@ impl Panel {
     pub fn workspace(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         ui.heading("Liquidity monitor");
         if let Some(view) = self.views.first() {
-            ui.label(RichText::new(format!("As of {}", utc(view.cutoff))).color(MUTED));
+            ui.label(
+                RichText::new(format!(
+                    "As of {} UTC",
+                    view.cutoff.format("%d %b %Y, %H:%M")
+                ))
+                .color(MUTED),
+            );
         }
         if let Some(message) = self.input_error {
             ui.colored_label(ALERT, message);
@@ -138,7 +155,7 @@ fn series_card(
     let mut action = None;
     egui::Frame::new().fill(Color32::WHITE)
         .stroke(egui::Stroke::new(1.0, Color32::from_rgb(218, 225, 221)))
-        .corner_radius(8).inner_margin(egui::Margin::same(15))
+        .corner_radius(8).inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -153,21 +170,24 @@ fn series_card(
                 observation.value.map(|value| (observation.period, value))
             });
             if let Some((period, value)) = latest {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{value} {}", display_unit(view.contract.unit))).size(27.0).strong().color(INK));
-                    ui.label(RichText::new(period.to_string()).color(MUTED));
+                let decimals = match view.contract.unit {
+                    Unit::PercentOfGdp | Unit::PercentagePoints => 2,
+                    _ => 3,
+                };
+                let (condition, color) = match view.freshness {
+                    Freshness::Fresh => ("Fresh", ACCENT),
+                    Freshness::Stale => ("Stale", ALERT),
+                    Freshness::Unavailable => ("Unavailable", MUTED),
+                };
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(format!("{value:.decimals$} {}", display_unit(view.contract.unit))).size(25.0).strong().color(INK))
+                        .on_hover_text(format!("{value} {}", display_unit(view.contract.unit)));
+                    ui.label(RichText::new(period.format("%d %b %Y").to_string()).color(MUTED));
+                    ui.colored_label(color, condition);
                 });
                 trend(ui, view);
             } else {
                 ui.label("No verified observations at this cutoff.");
-            }
-            let (condition, color) = match view.freshness {
-                Freshness::Fresh => ("Fresh", ACCENT),
-                Freshness::Stale => ("Stale", ALERT),
-                Freshness::Unavailable => ("", MUTED),
-            };
-            if !condition.is_empty() {
-                ui.colored_label(color, condition);
             }
             if let Some(check) = &view.latest_refresh {
                 match check.health {
@@ -181,7 +201,13 @@ fn series_card(
                 ui.colored_label(ALERT, "Local threshold reached");
             }
 
-            egui::CollapsingHeader::new("Series details")
+            let details_label = match feed {
+                Feed::FredRrp => "Reverse repo details",
+                Feed::EcbEstr => "€STR details",
+                Feed::BisCreditRatio => "Credit ratio details",
+                Feed::BisCreditGap => "Credit gap details",
+            };
+            egui::CollapsingHeader::new(details_label)
                 .id_salt(view.contract.id)
                 .show(ui, |ui| {
                     details(ui, view);
@@ -199,7 +225,7 @@ fn series_card(
                             });
                         ui.add(egui::TextEdit::singleline(&mut edit.amount).desired_width(74.0).hint_text("Value"));
                         ui.label(display_unit(view.contract.unit));
-                        if ui.button("Set").clicked() {
+                        if ui.button("Set alert").clicked() {
                             action = Some(edit.amount.trim().parse::<f64>()
                                 .map(|amount| Action::ChangeThreshold(feed, Some(Threshold { direction: edit.direction, amount })))
                                 .map_err(|_| "Enter a numeric threshold in the series unit."));
@@ -245,8 +271,11 @@ fn details(ui: &mut egui::Ui, view: &View) {
         ui.label(format!("Certificate {}", view.policy_version));
         ui.monospace(digest);
     }
-    ui.label(RichText::new(contract.source_url).small().color(MUTED));
-    ui.label(RichText::new(contract.terms_url).small().color(MUTED));
+    ui.label(format!("Exact cutoff {}", utc(view.cutoff)));
+    ui.horizontal_wrapped(|ui| {
+        ui.hyperlink_to("Provider series", contract.source_url);
+        ui.hyperlink_to("Provider terms", contract.terms_url);
+    });
     egui::ScrollArea::both()
         .id_salt((contract.id, "history"))
         .max_height(188.0)
@@ -308,7 +337,7 @@ fn trend(ui: &mut egui::Ui, view: &View) {
         return;
     }
     let (bounds, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width().min(360.0), 27.0),
+        egui::vec2(ui.available_width().min(360.0), 22.0),
         egui::Sense::hover(),
     );
     let bounds = bounds.shrink(2.0);
