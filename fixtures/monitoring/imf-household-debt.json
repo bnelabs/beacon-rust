@@ -1,0 +1,27 @@
+{
+  "indicators": {
+    "HH_ALL": {
+      "label": "Household debt, all instruments",
+      "description": "Total stock of debt liabilities issued by households, including all debt instruments, as a share of GDP.",
+      "source": "Global Debt Database (Sep 2025)",
+      "unit": "Percent of GDP",
+      "dataset": "GDD",
+      "projection-year": 2024,
+      "last-modified": "2025-09-16 01:34:27"
+    }
+  },
+  "values": {
+    "HH_ALL": {
+      "USA": {
+        "2020": 80.205946,
+        "2021": 79.138256,
+        "2022": 76.645729,
+        "2023": 73.873465,
+        "2024": 71.399727
+      },
+      "GBR": {
+        "2023": 82.939674
+      }
+    }
+  }
+}

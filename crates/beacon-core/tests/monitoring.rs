@@ -526,3 +526,126 @@ fn threshold_checks_typed_values_only_while_the_latest_input_is_fresh() {
             .is_err()
     );
 }
+
+#[test]
+fn cftc_treasury_reports_keep_the_contract_category_sign_and_position_date() {
+    let source = include_str!("../../../fixtures/monitoring/cftc-treasury.json");
+    let feed = Feed::CftcTreasuryNetShort;
+    let window = Window {
+        from: date("2026-11-03").date_naive(),
+        through: date("2026-11-17").date_naive(),
+    };
+    let request = public_request(feed, window).unwrap();
+    assert!(request.url.ends_with("/resource/gpe5-46if.json"));
+    assert_eq!(request.parameters["$limit"], "64");
+    assert_eq!(
+        request.parameters["$where"],
+        "cftc_contract_market_code='043602' AND report_date_as_yyyy_mm_dd between '2026-11-03T00:00:00' and '2026-11-17T23:59:59'"
+    );
+    let parse = |raw: &str| ProviderBatch::parse(feed, window, raw.as_bytes(), None);
+    let mut history = MonitorHistory::new(feed);
+    assert_eq!(
+        record(&mut history, parse(source).unwrap(), "2026-11-20"),
+        Some(3)
+    );
+    let view = history.as_of(date("2026-11-20")).unwrap();
+    let latest = &view.observations.last().unwrap().observation;
+    assert_eq!(latest.period, window.through);
+    assert_eq!(latest.value, Some(2_482_443.0));
+    assert_eq!(latest.unit, Unit::Contracts);
+    assert_eq!(latest.published_at, None);
+    assert_eq!(view.freshness, Freshness::Fresh);
+    assert!(
+        history
+            .as_of(date("2026-11-19"))
+            .unwrap()
+            .observations
+            .is_empty()
+    );
+
+    let previous_header = source.replace("UST 10Y NOTE", "10-YEAR U.S. TREASURY NOTES");
+    assert!(parse(&previous_header).is_ok());
+    for bad in [
+        source.replace("043602", "043601"),
+        source.replace("CHICAGO BOARD OF TRADE", "OTHER EXCHANGE"),
+        source.replace("261117043602F", "261117043602C"),
+        source.replace("261117043602F", "261116043602F"),
+        source.replace("2026-11-17T00", "2026-11-17T10"),
+        source.replace("3022168", "999999999"),
+        source.replace("539725", "-1"),
+        source.replace("3022168", "3022168.1"),
+    ] {
+        assert!(parse(&bad).is_err());
+    }
+    let mut repeated: Vec<serde_json::Value> = serde_json::from_str(source).unwrap();
+    repeated.push(repeated[0].clone());
+    assert!(parse(&serde_json::to_string(&repeated).unwrap()).is_err());
+    repeated.resize(64, repeated[0].clone());
+    let capped = parse(&serde_json::to_string(&repeated).unwrap()).unwrap_err();
+    assert!(capped.to_string().contains("row limit"));
+
+    let net_long = source.replace("539725", "3500000");
+    assert_eq!(
+        record(&mut history, parse(&net_long).unwrap(), "2026-11-21"),
+        Some(1)
+    );
+    let revised = history.as_of(date("2026-11-21")).unwrap();
+    assert_eq!(
+        revised.observations.last().unwrap().observation.value,
+        Some(-477_832.0)
+    );
+    assert_eq!(revised.observations.last().unwrap().observation.revision, 2);
+}
+
+#[test]
+fn imf_debt_uses_only_historical_us_years_in_the_requested_window() {
+    let source = include_str!("../../../fixtures/monitoring/imf-household-debt.json");
+    let feed = Feed::ImfUsHouseholdDebt;
+    let window = Window {
+        from: date("2021-12-31").date_naive(),
+        through: date("2026-11-30").date_naive(),
+    };
+    let request = public_request(feed, window).unwrap();
+    assert!(request.url.ends_with("/api/v2/HH_ALL"));
+    assert!(request.parameters.is_empty());
+    let parse = |raw: &str| ProviderBatch::parse(feed, window, raw.as_bytes(), None);
+    let mut history = MonitorHistory::new(feed);
+    assert_eq!(
+        record(&mut history, parse(source).unwrap(), "2026-11-30"),
+        Some(3)
+    );
+    let view = history.as_of(date("2026-11-30")).unwrap();
+    assert_eq!(view.observations[0].observation.period, window.from);
+    let latest = &view.observations.last().unwrap().observation;
+    assert_eq!(latest.period, date("2023-12-31").date_naive());
+    assert_eq!(latest.value, Some(73.873465));
+    assert_eq!(latest.unit, Unit::PercentOfGdp);
+    assert_eq!(latest.published_at, None);
+    assert_eq!(view.freshness, Freshness::Stale);
+    assert!(
+        history
+            .as_of(date("2026-11-29"))
+            .unwrap()
+            .observations
+            .is_empty()
+    );
+    for bad in [
+        source.replace("HH_ALL", "NFC_ALL"),
+        source.replace("Percent of GDP", "Billions of dollars"),
+        source.replace("Global Debt Database", "World Economic Outlook"),
+        source.replace("\"GDD\"", "\"WEO\""),
+        source.replace("\"USA\"", "\"CAN\""),
+        source.replace("\"2022\"", "\"2023\""),
+        source.replace("73.873465", "-1"),
+        source.replace("\"projection-year\": 2024", "\"projection-year\": \"2024\""),
+    ] {
+        assert!(parse(&bad).is_err());
+    }
+    let missing = source.replace("73.873465", "null");
+    assert_eq!(
+        record(&mut history, parse(&missing).unwrap(), "2026-12-01"),
+        Some(1)
+    );
+    let revised = history.as_of(date("2026-12-01")).unwrap();
+    assert_eq!(revised.observations.last().unwrap().observation.value, None);
+}

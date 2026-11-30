@@ -33,6 +33,8 @@ pub enum Feed {
     BlsCpi,
     FdicChaseDeposits,
     WorldBankUsBankCredit,
+    CftcTreasuryNetShort,
+    ImfUsHouseholdDebt,
 }
 
 #[derive(Debug, Serialize)]
@@ -201,6 +203,34 @@ const CONTRACTS: [Contract; Feed::ALL.len()] = [
         initial_days: 3660,
         overlap_days: 730,
     },
+    Contract {
+        id: "cftc-treasury-net-short",
+        title: "10-year Treasury futures net short",
+        provider: "CFTC",
+        series_key: "TFF:FUTURES_ONLY/043602/LEVERAGED_MONEY/SHORT_MINUS_LONG",
+        unit: Unit::Contracts,
+        cadence: Cadence::Irregular,
+        citation: "Commodity Futures Trading Commission · Leveraged funds · Short minus long",
+        source_url: "https://publicreportinghub.cftc.gov/Commitments-of-Traders/TFF-Futures-Only/gpe5-46if",
+        terms_url: "https://www.cftc.gov/WebPolicy/index.htm",
+        fresh_days: 14,
+        initial_days: 120,
+        overlap_days: 28,
+    },
+    Contract {
+        id: "imf-us-household-debt",
+        title: "US household debt",
+        provider: "IMF",
+        series_key: "GDD:HH_ALL/USA",
+        unit: Unit::PercentOfGdp,
+        cadence: Cadence::Annual,
+        citation: "International Monetary Fund · Global Debt Database · Historical household debt",
+        source_url: "https://www.imf.org/external/datamapper/HH_ALL@GDD/USA",
+        terms_url: "https://www.imf.org/en/About/copyright-and-terms",
+        fresh_days: 900,
+        initial_days: 3660,
+        overlap_days: 730,
+    },
 ];
 
 const fn boe(
@@ -249,7 +279,7 @@ const fn nyfed(
 }
 
 impl Feed {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::FredRrp,
         Self::EcbEstr,
         Self::BisCreditRatio,
@@ -263,6 +293,8 @@ impl Feed {
         Self::BlsCpi,
         Self::FdicChaseDeposits,
         Self::WorldBankUsBankCredit,
+        Self::CftcTreasuryNetShort,
+        Self::ImfUsHouseholdDebt,
     ];
 
     pub fn contract(self) -> &'static Contract {

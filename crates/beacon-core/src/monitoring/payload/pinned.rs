@@ -4,7 +4,7 @@ use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Feed, RawObservation, Window};
+use super::{Feed, RawObservation, Window, cftc, imf};
 use crate::{Result, invalid};
 
 const FDIC_CERT: u32 = 628;
@@ -51,6 +51,8 @@ pub fn public_request(feed: Feed, window: Window) -> Option<PublicRequest> {
             .into_iter()
             .collect(),
         }),
+        Feed::CftcTreasuryNetShort => Some(cftc::treasury_request(window)),
+        Feed::ImfUsHouseholdDebt => Some(imf::household_debt_request()),
         _ => None,
     }
 }
