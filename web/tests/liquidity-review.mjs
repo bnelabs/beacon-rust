@@ -6,27 +6,43 @@ import { collect_liquidity, dispatch, initSync } from "../../dist/site/pkg/beaco
 initSync({ module: readFileSync(new URL("../../dist/site/pkg/beacon_wasm_bg.wasm", import.meta.url)) });
 const run = (request) => JSON.parse(dispatch(JSON.stringify(request)));
 const selection = { from: "2018-04-03", through: "2024-12-31", markets: ["us", "euro_area"] };
+const stressDay = "2019-09-17";
 const requests = run({ action: "liquidity_plan", selection });
+const collectionStarted = performance.now();
+let alternativeSecured;
 const batches = requests.map(({ part, url, accept, max_bytes }) => {
   try {
     const response = execFileSync("curl", [
       "--fail", "--silent", "--show-error", "--retry", "1", "--max-time", "18",
       "--max-filesize", String(max_bytes), "--header", "Accept: " + accept, url,
     ], { maxBuffer: max_bytes });
-    return JSON.parse(collect_liquidity(JSON.stringify(part), response));
+    const batch = JSON.parse(collect_liquidity(JSON.stringify(part), response));
+    if (part.source === "us_secured" && part.from <= stressDay && part.through >= stressDay) {
+      const alternative = JSON.parse(response);
+      const secured = alternative.refRates.find(({ type, effectiveDate }) => type === "SOFR" && effectiveDate === stressDay);
+      assert.ok(typeof secured.volumeInBillions === "number" && secured.volumeInBillions > 0);
+      secured.volumeInBillions *= 2;
+      alternativeSecured = JSON.parse(collect_liquidity(JSON.stringify(part), Buffer.from(JSON.stringify(alternative))));
+    }
+    return batch;
   } catch (error) {
     throw new Error(part.source + " " + part.from + " to " + part.through + ". " + String(error?.stderr || error?.message || error), { cause: error });
   }
 });
+const collection_ms = Math.round(performance.now() - collectionStarted);
+const fitStarted = performance.now();
 const report = run({ action: "fit_liquidity", input: { selection, batches } });
+const fit_ms = Math.round(performance.now() - fitStarted);
+const replayStarted = performance.now();
 assert.deepEqual(run({ action: "replay_liquidity", report }), report);
+const replay_ms = Math.round(performance.now() - replayStarted);
 const [us, euro] = report.markets;
 assert.equal(us.market, "us");
 assert.equal(euro.market, "euro_area");
 assert.ok(us.sessions.length > 1_000);
 assert.ok(euro.sessions.length > 700);
 assert.ok(report.input.batches.every(({ observations }) => observations.length > 0));
-const repo = us.sessions.find(({ day }) => day === "2019-09-17");
+const repo = us.sessions.find(({ day }) => day === stressDay);
 assert.equal(repo.values[0], 295);
 assert.equal(repo.alert, true);
 const explanation = run({ action: "explain_liquidity", input: report.input, market: "us", day: repo.day });
@@ -37,8 +53,20 @@ assert.equal(explanation.signal_count, 6);
 assert.equal(explanation.neighbors.length, 8);
 assert.ok(explanation.neighbors.every(({ day }) => day >= explanation.training_from && day <= explanation.training_through));
 assert.ok(explanation.training_through < explanation.threshold_from && explanation.threshold_through < explanation.day);
+assert.ok(alternativeSecured, "Expected the official secured response containing the repo shock");
+const counterfactual = run({
+  action: "explain_liquidity", input: {
+    selection,
+    batches: batches.map((batch) => batch.part.source === alternativeSecured.part.source
+      && batch.part.from === alternativeSecured.part.from ? alternativeSecured : batch),
+  }, market: "us", day: stressDay,
+});
+assert.equal(counterfactual.alert_above, explanation.alert_above);
+assert.notEqual(counterfactual.score, explanation.score, "Changing trading volume alone must change the score");
 const evidence = {
   recipe: report.recipe, input_sha256: report.input_sha256, selection,
+  timing_ms: { collection: collection_ms, fit: fit_ms, replay: replay_ms },
+  volume_check: { day: stressDay, score: explanation.score, doubled_volume_score: counterfactual.score },
   source_batches: batches.map(({ part, retrieved_at, raw_sha256, observations }) =>
     ({ part, retrieved_at, raw_sha256, fields: observations.length })),
   markets: report.markets.map(({ market, source_fields, withheld_fields, excluded, sessions }) => ({
@@ -52,4 +80,7 @@ const evidence = {
 };
 mkdirSync("dist/liquidity-review", { recursive: true });
 writeFileSync("dist/liquidity-review/evidence.json", JSON.stringify(evidence, null, 2) + "\n");
-console.log(JSON.stringify({ markets: evidence.markets, episodes: evidence.episodes, repo_2019_09_17: explanation }, null, 2));
+console.log(JSON.stringify({
+  markets: evidence.markets, episodes: evidence.episodes, repo_2019_09_17: explanation,
+  timing_ms: evidence.timing_ms, volume_check: evidence.volume_check,
+}, null, 2));
