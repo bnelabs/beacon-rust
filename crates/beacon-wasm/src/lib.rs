@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use beacon_core::forecast::training;
 use beacon_core::{
     Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, calibration, estimation,
-    fire_sale, forecast, funding, layered, liquidity, parse_cutoff, regulatory, study,
+    filings, fire_sale, forecast, funding, layered, liquidity, parse_cutoff, regulatory, study,
 };
 use chrono::{Datelike, Utc};
 use serde::Deserialize;
@@ -104,6 +104,11 @@ enum Request {
     Monitor(Box<monitor::Request>),
     Releases {
         history: Option<beacon_core::news::History>,
+        cutoff: Option<String>,
+    },
+    Filings {
+        history: Option<filings::History>,
+        company: Option<String>,
         cutoff: Option<String>,
     },
     Queue(Box<queue::Command>),
@@ -220,6 +225,40 @@ pub fn finish_releases(
         let added = history.accept(rss::parse(body)?, seen)?;
         Ok(serde_json::to_string(&json!({
             "history": history, "added": added, "hosted_retrieved_at": hosted_retrieved_at,
+        }))?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FilingImport {
+    history: Option<filings::History>,
+    company: Option<String>,
+    older_file: Option<String>,
+}
+
+#[wasm_bindgen]
+pub fn import_filings(options: &str, bytes: &[u8]) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let options: FilingImport = serde_json::from_str(options)?;
+        let mut history = options.history.unwrap_or_default();
+        let company = options.company.as_deref().map(str::parse).transpose()?;
+        let seen = Utc::now();
+        let imported = if let Some(file) = options.older_file {
+            history.import_older(
+                company.context("Choose the company for this older file.")?,
+                &file,
+                bytes,
+                filings::Origin::ImportedFile,
+                seen,
+            )?
+        } else {
+            history.import_recent(bytes, company, filings::Origin::ImportedFile, seen)?
+        };
+        let view = history.as_of(Some(imported.company), seen);
+        Ok(serde_json::to_string(&json!({
+            "history": history, "imported": imported, "view": view,
         }))?)
     };
     execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
@@ -353,6 +392,19 @@ fn run(request: Request) -> Result<Value> {
                 .transpose()?
                 .unwrap_or_else(Utc::now);
             serde_json::to_value(history.unwrap_or_default().as_of(at))?
+        }
+        Request::Filings {
+            history,
+            company,
+            cutoff,
+        } => {
+            let company = company.as_deref().map(str::parse).transpose()?;
+            let at = cutoff
+                .as_deref()
+                .map(parse_cutoff)
+                .transpose()?
+                .unwrap_or_else(Utc::now);
+            serde_json::to_value(history.unwrap_or_default().as_of(company, at))?
         }
         Request::Queue(command) => queue::run(*command)?,
         Request::InspectLegacy { snapshot, cutoff } => {

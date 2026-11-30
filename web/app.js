@@ -7,6 +7,7 @@ import { networkPanel } from "./network.js";
 import { assistantConnections } from "./assistant.js";
 import { scenarioResult } from "./scenario-results.js";
 import { releaseHistory } from "./releases.js";
+import { filingHistory } from "./filings.js";
 import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
 import { forecastChecks } from "./forecast.js";
@@ -27,6 +28,7 @@ const pages = Array.from(document.querySelectorAll("main > section"));
 const monitor = monitoring({ run, currentWorkspace: () => workspaceId, perform, status });
 const sources = sourceCatalogue({ run, perform, currentWorkspace: () => workspaceId, useBIS, openFeed, importRemote });
 const releases = releaseHistory({ run, currentWorkspace: () => workspaceId, perform });
+const filings = filingHistory({ run, currentWorkspace: () => workspaceId, perform });
 const queue = jobQueue({ run, currentWorkspace: () => workspaceId, perform, status, showResult: showDataResult });
 const archives = legacyArchives({ run, currentWorkspace: () => workspaceId, perform, download });
 const dataMap = networkPanel(get("data-map"), run);
@@ -54,6 +56,7 @@ function navigate() {
     void monitor.open(feed);
   }
   if (page.id === "releases") void releases.open();
+  if (page.id === "filings") void filings.open();
   if (page.id === "jobs") void queue.open();
   if (page.id === "liquidity") void liquidity.open();
   if (page.id === "workspace") void archives.open();
@@ -264,10 +267,12 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   clearDataView();
   monitor.clear();
   releases.clear();
+  filings.clear();
   liquidity.clear();
   void archives.open();
   assistant.clear();
   try { await loadWorkspace(); } catch (error) { status("workspace-status", error.message, true); }
+  if (location.hash === "#filings") void filings.open();
 });
 
 const datasetFiles = ["manifest", "observations", "exposures"];
@@ -532,6 +537,7 @@ get("restore-form").addEventListener("submit", (event) => {
     clearDataView();
     monitor.clear();
     releases.clear();
+    filings.clear();
     liquidity.clear();
     void archives.open();
     assistant.clear();

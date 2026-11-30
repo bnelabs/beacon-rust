@@ -7,7 +7,7 @@ import { chromium, devices, webkit } from "playwright";
 import { mockFunding, selection as fundingSelection, stressDay } from "./liquidity-fixture.mjs";
 
 const root = resolve("dist/site");
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/manifest+json" };
 let serviceWorkerRevision = false;
 const server = createServer(async (request, response) => {
   const pathname = new URL(request.url, "http://127.0.0.1").pathname;
@@ -30,6 +30,40 @@ after(() => server.close());
 const origin = "http://127.0.0.1:" + server.address().port;
 const url = origin + "/beacon-rust/";
 const datasetFiles = [["manifest", "manifest.json"], ["observations", "observations.csv"], ["exposures", "exposures.csv"]];
+
+test("official corporate filings import once and reopen at the correct cutoff offline", { timeout: 60_000 }, async () => {
+  const browser = await webkit.launch();
+  try {
+    const context = await browser.newContext(devices["iPhone 15"]);
+    const page = await context.newPage();
+    await page.goto(url + "#sources");
+    await page.getByRole("link", { name: "Open company filings" }).click();
+    await page.getByRole("heading", { name: "SEC company filings", exact: true }).waitFor();
+    await page.getByLabel("Company ID (CIK)").fill("19617");
+    assert.equal(await page.getByRole("link", { name: "Open official company JSON" }).getAttribute("href"),
+      "https://data.sec.gov/submissions/CIK0000019617.json");
+    await page.getByRole("button", { name: "Open JPMorgan filing excerpt" }).click();
+    await page.getByText("Saved 3 new or updated filings.", { exact: true }).waitFor();
+    const latest = page.getByRole("link", { name: "10-Q filed 2026-11-03" });
+    assert.ok((await latest.getAttribute("href")).endsWith("0001628280-26-069523-index.htm"));
+    assert.match(await page.locator("#filings-list li").first().textContent(), /Period ended 2026-09-30/);
+    await page.getByLabel("EDGAR JSON file").setInputFiles("fixtures/filings/jpm-filings-excerpt.json");
+    await page.getByRole("button", { name: "Check and save filings" }).click();
+    await page.getByText("Saved 0 new or updated filings.", { exact: true }).waitFor();
+    await page.getByText("The browser has saved the app for offline use.").waitFor();
+    await page.close();
+    await context.setOffline(true);
+    const offline = await context.newPage();
+    await offline.goto(url + "#filings");
+    await offline.getByRole("link", { name: "10-Q filed 2026-11-03" }).waitFor();
+    await offline.getByLabel("What was known by").fill("2026-11-10");
+    await offline.getByRole("button", { name: "Show saved filings" }).click();
+    await offline.getByText("No filings were available by this cutoff.", { exact: true }).waitFor();
+    assert.equal(await offline.locator("#filings-list li").count(), 0);
+  } finally {
+    await browser.close();
+  }
+});
 
 async function collectFunding(page) {
   await page.getByLabel("Collect from").fill(fundingSelection.from);

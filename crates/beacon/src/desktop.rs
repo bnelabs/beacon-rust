@@ -15,6 +15,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 
 use crate::desktop_assistant::{self, Action as AssistantAction};
+use crate::desktop_filings::{self, Action as FilingAction};
 use crate::desktop_jobs::{self, Action as JobAction};
 use crate::desktop_models::{self, Action as ModelsAction};
 use crate::desktop_monitor::{self, Action};
@@ -26,7 +27,7 @@ use crate::desktop_storage::{self, Action as StorageAction};
 use crate::store::ArchivedJobSummary;
 use crate::store::Store;
 use crate::workflow::{Preview, Selection, parse_endowment, preview};
-use crate::{backup, export, jobs, legacy, monitoring, news, scenarios};
+use crate::{backup, export, filings, jobs, legacy, monitoring, news, scenarios};
 
 pub(crate) const INK: Color32 = Color32::from_rgb(24, 39, 51);
 pub(crate) const MUTED: Color32 = Color32::from_rgb(78, 96, 108);
@@ -102,6 +103,7 @@ enum MonitorTab {
     Rates,
     Alerts,
     News,
+    Filings,
 }
 
 struct Desktop {
@@ -114,6 +116,7 @@ struct Desktop {
     monitor_poll_at: Instant,
     monitor_modified: Option<SystemTime>,
     news: desktop_news::Panel,
+    filings: desktop_filings::Panel,
     scenarios: desktop_scenarios::Panel,
     models: desktop_models::Panel,
     network_map: desktop_network::Panel,
@@ -144,6 +147,7 @@ enum Update {
         catalogue: Vec<(String, String)>,
         monitoring: Vec<View>,
         news: beacon_core::news::View,
+        filings: Box<beacon_core::filings::View>,
         legacy: Vec<legacy::Summary>,
         exposure_sources: Vec<String>,
         archived_jobs: Vec<ArchivedJobSummary>,
@@ -153,6 +157,10 @@ enum Update {
     News {
         view: beacon_core::news::View,
         added: Option<usize>,
+    },
+    Filings {
+        view: Box<beacon_core::filings::View>,
+        imported: Option<usize>,
     },
     Scenario(desktop_scenarios::Report),
     Notice(String),
@@ -227,6 +235,7 @@ impl Desktop {
             monitor_poll_at: Instant::now(),
             monitor_modified: None,
             news: desktop_news::Panel::default(),
+            filings: desktop_filings::Panel::default(),
             scenarios: desktop_scenarios::Panel::default(),
             models: desktop_models::Panel::default(),
             network_map: desktop_network::Panel::default(),
@@ -277,12 +286,13 @@ impl Desktop {
             };
             let monitoring = monitoring::views(&path, &Feed::ALL, Utc::now())?;
             let legacy = legacy::list(&path)?;
-            let (exposure_sources, archived_jobs, news) = {
+            let (exposure_sources, archived_jobs, news, filings) = {
                 let store = Store::open(&path)?;
                 (
                     store.legacy_exposure_sources()?,
                     store.archived_jobs()?,
                     store.news()?.as_of(Utc::now()),
+                    store.filings()?.as_of(None, Utc::now()),
                 )
             };
             let queue = jobs::list(&path)?;
@@ -291,6 +301,7 @@ impl Desktop {
                 catalogue,
                 monitoring,
                 news,
+                filings: Box::new(filings),
                 legacy,
                 exposure_sources,
                 archived_jobs,
@@ -705,6 +716,50 @@ impl Desktop {
         });
     }
 
+    fn filing_action(&mut self, ctx: &egui::Context, action: FilingAction) {
+        let workspace = self.db.clone();
+        match action {
+            FilingAction::Inspect { company, cutoff } => {
+                self.work(ctx, "Reading saved filings…", move || {
+                    let company = if company.trim().is_empty() {
+                        None
+                    } else {
+                        Some(company.parse()?)
+                    };
+                    let view = filings::status(&workspace, company, monitor_cutoff(&cutoff)?)?;
+                    Ok(Update::Filings {
+                        view: Box::new(view),
+                        imported: None,
+                    })
+                });
+            }
+            FilingAction::Import { older } => {
+                let Some(path) = rfd::FileDialog::new()
+                    .add_filter("EDGAR JSON", &["json"])
+                    .pick_file()
+                else {
+                    return;
+                };
+                self.work(ctx, "Checking the EDGAR file…", move || {
+                    let result = filings::import(&workspace, &path, older, older.is_some())?;
+                    Ok(Update::Filings {
+                        view: Box::new(result.view),
+                        imported: Some(result.imported.added_or_revised),
+                    })
+                });
+            }
+            FilingAction::Refresh { company, older } => {
+                self.work(ctx, "Checking SEC EDGAR…", move || {
+                    let result = filings::refresh(&workspace, company, older.as_deref())?;
+                    Ok(Update::Filings {
+                        view: Box::new(result.view),
+                        imported: Some(result.imported.added_or_revised),
+                    })
+                });
+            }
+        }
+    }
+
     fn monitor_sidebar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         ui.selectable_value(
@@ -714,6 +769,11 @@ impl Desktop {
         );
         ui.selectable_value(&mut self.monitor_tab, MonitorTab::Alerts, "Alert history");
         ui.selectable_value(&mut self.monitor_tab, MonitorTab::News, "News and releases");
+        ui.selectable_value(
+            &mut self.monitor_tab,
+            MonitorTab::Filings,
+            "Company filings",
+        );
         if let Some(worker) = &self.refresh_worker
             && worker.workspace == self.db
         {
@@ -735,6 +795,11 @@ impl Desktop {
             MonitorTab::News => {
                 if let Some(action) = self.news.sidebar(ui) {
                     self.news_action(&ctx, action);
+                }
+            }
+            MonitorTab::Filings => {
+                if let Some(action) = self.filings.sidebar(ui) {
+                    self.filing_action(&ctx, action);
                 }
             }
         }
@@ -1480,6 +1545,7 @@ impl eframe::App for Desktop {
                 catalogue,
                 monitoring,
                 news,
+                filings,
                 legacy,
                 exposure_sources,
                 archived_jobs,
@@ -1495,6 +1561,8 @@ impl eframe::App for Desktop {
                 self.monitor.update(monitoring);
                 self.news = desktop_news::Panel::default();
                 self.news.update(news, true);
+                self.filings = desktop_filings::Panel::default();
+                self.filings.update(*filings, true);
                 self.selected = None;
                 self.cutoff = today();
                 self.inspected = None;
@@ -1521,6 +1589,17 @@ impl eframe::App for Desktop {
                         0 => "The Federal Reserve feed has no new or updated headlines.".to_owned(),
                         1 => "Saved one new or updated headline.".to_owned(),
                         _ => format!("Saved {count} new or updated headlines."),
+                    };
+                    self.status = Some((false, message));
+                }
+            }
+            Ok(Update::Filings { view, imported }) => {
+                self.filings.update(*view, imported.is_some());
+                if let Some(count) = imported {
+                    let message = match count {
+                        0 => "The checked file has no new or updated filings.".to_owned(),
+                        1 => "Saved one new or updated filing.".to_owned(),
+                        _ => format!("Saved {count} new or updated filings."),
                     };
                     self.status = Some((false, message));
                 }
@@ -1793,6 +1872,11 @@ impl eframe::App for Desktop {
                                 }
                                 MonitorTab::Alerts => self.monitor.alert_history(ui),
                                 MonitorTab::News => self.news.workspace(ui),
+                                MonitorTab::Filings => {
+                                    if let Some(action) = self.filings.workspace(ui) {
+                                        self.filing_action(&ui.ctx().clone(), action);
+                                    }
+                                }
                             },
                         });
                     });

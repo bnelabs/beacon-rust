@@ -210,6 +210,10 @@
                 <div><h3>US monetary policy releases</h3><p>Read Federal Reserve announcements with their publication date and when BEACON received them.</p><small>Federal Reserve Board · Headlines</small></div>
                 <div class="source-controls"><a href="#releases">Open releases</a></div>
               </li>
+              <li>
+                <div><h3>SEC company filings</h3><p>Import annual, quarterly and event reports and keep their receipt dates for later review.</p><small>SEC EDGAR · No key required</small></div>
+                <div class="source-controls"><a href="#filings">Open company filings</a></div>
+              </li>
             </ul>
             <p id="sources-bis-status" class="status" role="status"></p>
             <section class="result" aria-labelledby="sources-official-title">
@@ -323,11 +327,55 @@
             <h2 id="release-source-title">Source</h2>
             <p>Federal Reserve Board · Monetary policy. The public site provides a recent copy of the official feed. This workspace records when you collect it.</p>
             <a href="https://www.federalreserve.gov/feeds/feeds.htm">Federal Reserve Board feeds</a>
+            <p><a href="#filings">Open SEC company filings</a></p>
             <details>
               <summary>Import a saved feed</summary>
               <label>RSS file <input id="releases-file" type="file" accept=".xml,.rss"></label>
               <button id="releases-import" type="button">Check and save releases</button>
             </details>
+          </aside>
+        </div>
+      </section>
+      <section id="filings" hidden>
+        <header class="section-head">
+          <h1>SEC company filings</h1>
+          <p>Read annual, quarterly and event reports, including amendments. Each record links back to EDGAR.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="filings-title">
+            <h2 id="filings-title">Saved filings</h2>
+            <form id="filings-form">
+              <label>Saved company <select id="filings-picker"><option value="">Choose a saved company</option></select></label>
+              <label>What was known by <input id="filings-cutoff" type="text" placeholder="Now or YYYY-MM-DD UTC"></label>
+              <button>Show saved filings</button>
+            </form>
+            <p id="filings-summary" class="quiet"></p>
+            <p id="filings-status" class="status" role="status"></p>
+            <ul id="filings-list" class="release-list"></ul>
+            <button id="filings-more" type="button" hidden>Show more filings</button>
+            <details id="filings-archives" hidden>
+              <summary>Older filing files listed by EDGAR</summary>
+              <ul id="filings-archive-list" class="release-list"></ul>
+            </details>
+          </section>
+          <aside aria-labelledby="filings-source-title">
+            <h2 id="filings-source-title">Get filings from EDGAR</h2>
+            <p><a href="https://www.sec.gov/edgar/search/">Find the company and its SEC identifier</a>. Enter the ID to open the official JSON, then save it and import it here.</p>
+            <label>Company ID (CIK) <input id="filings-company" type="text" inputmode="numeric" maxlength="10" placeholder="For example, 19617"></label>
+            <a id="filings-download" hidden>Open official company JSON</a>
+            <form id="filings-import-form">
+              <label>File type
+                <select id="filings-kind">
+                  <option value="recent">Company submissions</option>
+                  <option value="older">Older filings file</option>
+                </select>
+              </label>
+              <label>EDGAR JSON file <input id="filings-file" type="file" accept=".json,application/json" required></label>
+              <button class="primary">Check and save filings</button>
+            </form>
+            <p class="quiet">Keep an older file’s original name. Load its company submissions first.</p>
+            <button id="filings-example" type="button">Open JPMorgan filing excerpt</button>
+            <p class="quiet">Three published filings from the SEC indexes. <a href="https://github.com/bnelabs/beacon-rust/blob/main/fixtures/filings/README.md">Source records</a></p>
           </aside>
         </div>
       </section>

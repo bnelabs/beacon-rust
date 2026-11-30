@@ -2,6 +2,7 @@ pub mod backup;
 pub mod calibration;
 mod clearing;
 pub mod estimation;
+pub mod filings;
 pub mod fire_sale;
 pub mod forecast;
 pub mod funding;
