@@ -8,7 +8,7 @@ use beacon_core::primary_credit::{
     self, Archive, CALENDAR_URL, Calendar, MAX_ARCHIVE_BYTES, MAX_CALENDAR_BYTES, MAX_HTML_BYTES,
     Release,
 };
-use chrono::{NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
 use ureq::Agent;
 
@@ -66,12 +66,18 @@ pub(crate) fn collect(mut archive: Archive, dates: &[NaiveDate]) -> Result<Archi
     );
     let agent = provider_agent();
     for date in days {
-        archive.insert(fetch_release(&agent, date)?)?;
+        archive.insert(fetch_release(&agent, date, |bytes, date, receipt| {
+            Release::from_html(bytes, Some(date), receipt)
+        })?)?;
     }
     Ok(archive)
 }
 
-fn fetch_release(agent: &Agent, date: NaiveDate) -> Result<Release> {
+fn fetch_release(
+    agent: &Agent,
+    date: NaiveDate,
+    parse: impl FnOnce(&[u8], NaiveDate, DateTime<Utc>) -> beacon_core::Result<Release>,
+) -> Result<Release> {
     let response = agent
         .get(&primary_credit::release_url(date))
         .header("Accept", "text/html")
@@ -79,8 +85,7 @@ fn fetch_release(agent: &Agent, date: NaiveDate) -> Result<Release> {
     let bytes = response_body_limited(response, MAX_HTML_BYTES as u64)
         .map_err(|(_, message)| anyhow::anyhow!(message))
         .with_context(|| format!("Collect the Fed release dated {date}"))?;
-    Release::from_html(&bytes, Some(date), Utc::now())
-        .with_context(|| format!("Read the Fed release dated {date}"))
+    parse(&bytes, date, Utc::now()).with_context(|| format!("Read the Fed release dated {date}"))
 }
 
 #[derive(Serialize)]
@@ -115,7 +120,7 @@ pub(crate) fn collect_range(
     let known: BTreeSet<_> = archive
         .releases
         .iter()
-        .map(|item| item.released_on)
+        .map(|item| item.calendar_date.unwrap_or(item.released_on))
         .collect();
     let mut previous_request: Option<Instant> = None;
     let mut previously_saved = 0;
@@ -129,7 +134,7 @@ pub(crate) fn collect_range(
                 thread::sleep(RELEASE_REQUEST_INTERVAL.saturating_sub(time.elapsed()));
             }
             previous_request = Some(Instant::now());
-            match fetch_release(&agent, date)
+            match fetch_release(&agent, date, Release::from_calendar_html)
                 .and_then(|release| archive.insert(release).map_err(Into::into))
             {
                 Ok(()) => added += 1,

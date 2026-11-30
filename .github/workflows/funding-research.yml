@@ -11,6 +11,10 @@ on:
         description: Fit and verify the frozen weekly comparison
         type: boolean
         default: false
+      refresh_collection:
+        description: Check dates missing from the previous collection
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -48,6 +52,16 @@ jobs:
           gh run download "$RUN_ID" --name fed-funding-research --dir dist/fed-funding-research
           test -s dist/fed-funding-research/fed-primary-credit.json
           test -s dist/fed-funding-research/collection.json
+      - name: Resolve missing release dates
+        if: inputs.release_collection_run != '' && inputs.refresh_collection
+        run: |
+          target/release/beacon fed-borrowing collect-range --from 2018-04-03 --through 2026-10-31 \
+            --archive dist/fed-funding-research/fed-primary-credit.json \
+            --output "$RUNNER_TEMP/updated-fed-credit.json" > "$RUNNER_TEMP/updated-collection.json"
+          mv "$RUNNER_TEMP/updated-fed-credit.json" dist/fed-funding-research/fed-primary-credit.json
+          mv "$RUNNER_TEMP/updated-collection.json" dist/fed-funding-research/collection.json
+          jq '{releases, input_sha256, dates:(.collection.calendar.release_dates|length), unavailable:.collection.unavailable}' \
+            dist/fed-funding-research/collection.json
       - name: Compare the four methods on the archived release weeks
         if: inputs.compare
         run: |

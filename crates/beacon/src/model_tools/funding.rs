@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, ensure};
+use beacon_core::liquidity::weekly;
 use beacon_core::liquidity::{Market, Report, Selection, explain};
 use beacon_core::{parse_cutoff, primary_credit::Clock};
 use chrono::NaiveDate;
@@ -45,6 +46,13 @@ pub(crate) struct InspectFedBorrowing {
     local_receipt: Option<bool>,
     /// Use the archive selected at launch instead of the built-in March 2023 data.
     use_selected_archive: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CompareWeeklyLiquidity {
+    /// Optional Wednesday to inspect in YYYY-MM-DD.
+    week: Option<String>,
 }
 
 impl Tools {
@@ -101,6 +109,31 @@ impl Tools {
             "latest": view.releases.first(),
             "visible_releases": view.releases.len(),
             "weekly_change_usd_millions": view.weekly_change_usd_millions
+        }))
+    }
+
+    pub(crate) fn compare_weekly_liquidity(&self, args: CompareWeeklyLiquidity) -> Result<Value> {
+        let funding_file = self
+            .funding_report
+            .as_deref()
+            .context("Choose a saved liquidity report (--funding-report).")?;
+        let borrowing_file = self
+            .fed_borrowing_archive
+            .as_deref()
+            .context("Choose a dated Fed borrowing archive (--fed-borrowing-archive).")?;
+        let week = args.week.as_deref().map(date).transpose()?;
+        let funding = liquidity::replay(funding_file)?.input;
+        let borrowing = fed_borrowing::open(borrowing_file)?;
+        let report = weekly::Report::run(weekly::Input { funding, borrowing })?;
+        Ok(json!({
+            "recipe": report.recipe,
+            "input_sha256": report.input_sha256,
+            "scored_weeks": report.weeks.len(),
+            "unavailable_weeks": report.unavailable.len(),
+            "periods": report.periods,
+            "episodes": report.episodes,
+            "selected_week": week.and_then(|day| report.weeks.iter().find(|week| week.wednesday == day)),
+            "selected_unavailable_week": week.and_then(|day| report.unavailable.iter().find(|week| week.wednesday == day)),
         }))
     }
 }

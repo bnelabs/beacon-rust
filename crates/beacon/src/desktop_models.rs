@@ -49,6 +49,11 @@ impl Panel {
         {
             return Some(Action::Liquidity);
         }
+        if card.id == "weekly-us-funding"
+            && ui.add(primary_button("Open funding workbench")).clicked()
+        {
+            return Some(Action::Liquidity);
+        }
         if card.id == "price-impact" {
             ui.horizontal_wrapped(|ui| {
                 if ui.add(primary_button("Open price fitting")).clicked() {

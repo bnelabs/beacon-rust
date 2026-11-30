@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use beacon_core::liquidity::weekly::{self, Method};
 use beacon_core::liquidity::{
     ExclusionReason, Explanation, Market, MarketResult, Report, Selection, Session,
 };
@@ -22,6 +23,8 @@ pub(crate) struct Panel {
     day: String,
     report: Option<Arc<Report>>,
     explanation: Option<Explanation>,
+    weekly_review: Option<Arc<weekly::Report>>,
+    weekly_date: String,
     credit: Arc<Archive>,
     credit_cutoff: String,
     credit_local: bool,
@@ -34,6 +37,9 @@ pub(crate) enum Action {
     Open(PathBuf),
     Export(Arc<Report>, PathBuf),
     Explain(Arc<Report>, Market, NaiveDate),
+    CompareWeekly(Arc<Report>, Arc<Archive>),
+    OpenWeekly(PathBuf),
+    ExportWeekly(Arc<weekly::Report>, PathBuf),
     SampleCredit(Arc<Archive>),
     CollectCredit(Arc<Archive>, Vec<NaiveDate>),
     ImportCredit(Arc<Archive>, Vec<PathBuf>),
@@ -51,6 +57,8 @@ impl Default for Panel {
             day: String::new(),
             report: None,
             explanation: None,
+            weekly_review: None,
+            weekly_date: String::new(),
             credit: Arc::default(),
             credit_cutoff: Utc::now().date_naive().to_string(),
             credit_local: false,
@@ -82,6 +90,15 @@ fn day(market: &MarketResult, date: NaiveDate) -> Option<&Session> {
         .map(|index| &market.sessions[index])
 }
 
+fn weekly_method(method: Method) -> &'static str {
+    match method {
+        Method::RepoRate => "Repo-rate rule",
+        Method::FedBorrowing => "Fed borrowing rule",
+        Method::FundingMarkets => "Funding markets",
+        Method::JointFunding => "Markets and Fed borrowing",
+    }
+}
+
 impl Panel {
     pub(crate) fn show_report(&mut self, report: Arc<Report>) {
         let selection = &report.input.selection;
@@ -107,6 +124,15 @@ impl Panel {
     pub(crate) fn show_credit(&mut self, archive: Arc<Archive>) {
         self.credit_cutoff = Utc::now().date_naive().to_string();
         self.credit = archive;
+    }
+
+    pub(crate) fn show_weekly(&mut self, report: Arc<weekly::Report>) {
+        self.weekly_date = report
+            .weeks
+            .last()
+            .map(|week| week.wednesday.to_string())
+            .unwrap_or_default();
+        self.weekly_review = Some(report);
     }
 
     pub(crate) fn sidebar(&mut self, ui: &mut egui::Ui) -> Option<Action> {
@@ -178,6 +204,13 @@ impl Panel {
         ui.label(RichText::new("The detector compares combinations of rates, trading volumes and other funding data with similar earlier sessions.").small().color(MUTED));
         if let Some(action) = ui
             .collapsing("Fed borrowing archive", |ui| self.credit_panel(ui))
+            .body_returned
+            .flatten()
+        {
+            return Some(action);
+        }
+        if let Some(action) = ui
+            .collapsing("Weekly US funding comparison", |ui| self.weekly_panel(ui))
             .body_returned
             .flatten()
         {
@@ -308,9 +341,157 @@ impl Panel {
         None
     }
 
+    fn weekly_panel(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        ui.label("Compare four ways of detecting unusual US funding weeks. Each check uses earlier weeks and the Fed balances available by that date.");
+        ui.label("Collect US funding data or open a funding report. Add the historical Fed releases in the archive panel. Allow at least 18 months of earlier weeks.");
+        let selected = self.report.as_ref().filter(|report| {
+            report.input.selection.markets.contains(&Market::Us) && !self.credit.releases.is_empty()
+        });
+        let mut action = None;
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    selected.is_some(),
+                    egui::Button::new("Compare weekly methods"),
+                )
+                .clicked()
+                && let Some(funding) = selected
+            {
+                action = Some(Action::CompareWeekly(
+                    Arc::clone(funding),
+                    Arc::clone(&self.credit),
+                ));
+            }
+            if ui.button("Open weekly report…").clicked()
+                && let Some(file) = rfd::FileDialog::new()
+                    .add_filter("Weekly report (JSON)", &["json"])
+                    .pick_file()
+            {
+                action = Some(Action::OpenWeekly(file));
+            }
+        });
+        if action.is_some() {
+            return action;
+        }
+        let report = self.weekly_review.as_ref()?;
+        ui.label(format!(
+            "{} weeks scored · {} weeks unavailable",
+            report.weeks.len(),
+            report.unavailable.len()
+        ));
+        if ui.button("Export weekly report…").clicked()
+            && let Some(file) = rfd::FileDialog::new()
+                .add_filter("Weekly report (JSON)", &["json"])
+                .set_file_name("BEACON-weekly-funding.json")
+                .save_file()
+        {
+            return Some(Action::ExportWeekly(Arc::clone(report), file));
+        }
+        for period in report
+            .periods
+            .iter()
+            .chain(&report.episodes)
+            .filter(|window| window.eligible > 0)
+        {
+            ui.collapsing(
+                format!(
+                    "{} · {} of {} weeks scored",
+                    period.label, period.scored, period.eligible
+                ),
+                |ui| {
+                    for method in &period.methods {
+                        let text = format!(
+                            "{} · {} weeks flagged",
+                            weekly_method(method.method),
+                            method.weeks_alerted
+                        );
+                        if let Some(first) = method.first_alert {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(&text);
+                                if ui
+                                    .button(format!("First flag {}", first.date_naive()))
+                                    .clicked()
+                                    && let Some(found) =
+                                        report.weeks.iter().find(|week| week.checked_at == first)
+                                {
+                                    self.weekly_date = found.wednesday.to_string();
+                                }
+                            });
+                        } else {
+                            ui.label(text);
+                        }
+                    }
+                    if let Some(source) = &period.source {
+                        ui.hyperlink_to("Published review", source);
+                    }
+                },
+            );
+        }
+        if !report.weeks.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Week ending Wednesday");
+                ui.add(egui::TextEdit::singleline(&mut self.weekly_date).desired_width(110.0));
+            });
+            if let Ok(day) = self.weekly_date.parse::<NaiveDate>()
+                && let Some(week) = report.weeks.iter().find(|week| week.wednesday == day)
+            {
+                ui.label(format!(
+                    "Checked {} · {} complete trading days",
+                    week.checked_at,
+                    week.market_days.len()
+                ));
+                ui.label(format!(
+                    "Fed borrowing changed by {:+} million US dollars. Public by {}.",
+                    week.borrowing.week_change_usd_millions, week.borrowing.public_by
+                ));
+                let joint = week
+                    .scores
+                    .iter()
+                    .find(|score| score.method == Method::JointFunding);
+                desktop_network::funding_map(
+                    ui,
+                    std::iter::once((
+                        name(Market::Us),
+                        position(Market::Us),
+                        joint.map(|score| score.alert),
+                    )),
+                );
+                for score in &week.scores {
+                    ui.label(format!(
+                        "{} · {} · {:.3} with alert above {:.3}",
+                        weekly_method(score.method),
+                        if score.alert {
+                            "Flagged"
+                        } else {
+                            "Within range"
+                        },
+                        score.score,
+                        score.alert_above
+                    ));
+                }
+                ui.collapsing("Inputs and earlier dates", |ui| {
+                    ui.label(format!(
+                        "Fitting {} to {} · Setting alert level {} to {}",
+                        week.training_from,
+                        week.training_through,
+                        week.calibration_from,
+                        week.calibration_through
+                    ));
+                    for (feature, value) in report.features.iter().zip(&week.values) {
+                        ui.label(format!("{} · {:.4} {}", feature.label, value, feature.unit));
+                    }
+                });
+            } else {
+                ui.label("No scored week matches that date.");
+            }
+        }
+        None
+    }
+
     fn credit_panel(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         ui.label("See how much banks borrowed through the Fed’s primary credit program and when the Wednesday balance was released.");
         ui.hyperlink_to("Browse Federal Reserve releases", ARCHIVE_URL);
+        ui.hyperlink_to("Download 2018–2026 Fed borrowing history", "https://raw.githubusercontent.com/bnelabs/beacon-rust/main/fixtures/primary-credit/fed-2018-2026.json");
         let mut action = None;
         ui.horizontal_wrapped(|ui| {
             if ui.button("Add March 2023 releases").clicked() {
@@ -422,7 +603,15 @@ impl Panel {
                 if let Some(published) = release.published_at {
                     ui.label(format!("Published {}", published));
                 } else {
-                    ui.label(format!("Release dated {}. Counted as public by {} because no release time was printed.", release.released_on, latest.public_by));
+                    let basis = if release.clock_note.is_some() {
+                        "The printed release clock is uncertain."
+                    } else {
+                        "The release gives a date only."
+                    };
+                    ui.label(format!(
+                        "Release dated {}. {basis} Counted as public by {}.",
+                        release.released_on, latest.public_by
+                    ));
                 }
                 ui.hyperlink_to("View the original release", &latest.source_url);
                 ui.collapsing(

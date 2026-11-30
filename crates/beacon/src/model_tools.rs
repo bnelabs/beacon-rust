@@ -1,7 +1,9 @@
 mod funding;
 mod monitoring;
 
-pub(crate) use funding::{FitLiquidity, InspectFedBorrowing, InspectLiquidity};
+pub(crate) use funding::{
+    CompareWeeklyLiquidity, FitLiquidity, InspectFedBorrowing, InspectLiquidity,
+};
 
 use std::path::{Path, PathBuf};
 

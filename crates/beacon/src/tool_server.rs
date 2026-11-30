@@ -12,8 +12,8 @@ use serde_json::Value;
 use tokio::sync::Semaphore;
 
 use crate::model_tools::{
-    self, ClearingArgs, FitLiquidity, InspectFedBorrowing, InspectFeed, InspectLiquidity,
-    ModelArgs, RefreshFeed, SalesArgs, ScheduleFeed, ThresholdFeed, Tools,
+    self, ClearingArgs, CompareWeeklyLiquidity, FitLiquidity, InspectFedBorrowing, InspectFeed,
+    InspectLiquidity, ModelArgs, RefreshFeed, SalesArgs, ScheduleFeed, ThresholdFeed, Tools,
 };
 
 #[derive(Clone)]
@@ -177,6 +177,18 @@ impl Server {
         Parameters(args): Parameters<InspectLiquidity>,
     ) -> Result<CallToolResult, ErrorData> {
         self.calculate(|tools| tools.replay_liquidity(args)).await
+    }
+
+    #[tool(
+        description = "Compare four weekly US funding methods offline. Uses a funding report and Fed borrowing archive selected when starting the connection. Optionally inspect a Wednesday.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn compare_weekly_liquidity(
+        &self,
+        Parameters(args): Parameters<CompareWeeklyLiquidity>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.compare_weekly_liquidity(args))
+            .await
     }
 
     #[tool(

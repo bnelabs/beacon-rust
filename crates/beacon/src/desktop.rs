@@ -203,6 +203,7 @@ enum Update {
     AssistantResult(Box<crate::assistant::Report>),
     SavedModel(Box<beacon_core::calibration::Report>),
     LiquidityReport(Arc<beacon_core::liquidity::Report>),
+    WeeklyFunding(Arc<beacon_core::liquidity::weekly::Report>),
     LiquidityExplanation(beacon_core::liquidity::Explanation),
     CreditArchive(Arc<beacon_core::primary_credit::Archive>),
 }
@@ -938,6 +939,31 @@ impl Desktop {
                     ))
                 },
             ),
+            desktop_liquidity::Action::CompareWeekly(funding, archive) => self.work(
+                ctx,
+                "Comparing four methods on the same weeks…",
+                move || {
+                    use beacon_core::liquidity::weekly::{Input, Report};
+                    let input = Input {
+                        funding: funding.input.clone(),
+                        borrowing: (*archive).clone(),
+                    };
+                    Ok(Update::WeeklyFunding(Arc::new(Report::run(input)?)))
+                },
+            ),
+            desktop_liquidity::Action::OpenWeekly(path) => {
+                self.work(ctx, "Rebuilding the saved weekly report…", move || {
+                    Ok(Update::WeeklyFunding(Arc::new(
+                        crate::liquidity::replay_weekly(&path)?,
+                    )))
+                })
+            }
+            desktop_liquidity::Action::ExportWeekly(report, path) => {
+                self.work(ctx, "Saving the weekly funding report…", move || {
+                    crate::export::write_json(&*report, &path)?;
+                    Ok(Update::Exported(path))
+                })
+            }
             desktop_liquidity::Action::SampleCredit(archive) => self.work(
                 ctx,
                 "Checking the archived March 2023 releases…",
@@ -1796,6 +1822,16 @@ impl eframe::App for Desktop {
             Ok(Update::LiquidityReport(report)) => {
                 self.liquidity.show_report(report);
                 self.status = Some((false, "Funding report checked.".to_owned()));
+            }
+            Ok(Update::WeeklyFunding(report)) => {
+                self.status = Some((
+                    false,
+                    format!(
+                        "Compared four methods across {} scored weeks.",
+                        report.weeks.len()
+                    ),
+                ));
+                self.liquidity.show_weekly(report);
             }
             Ok(Update::LiquidityExplanation(explanation)) => {
                 self.liquidity.show_explanation(explanation);

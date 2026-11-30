@@ -50,6 +50,8 @@ The five monitoring tools are `monitor_list`, `monitor_inspect`, `monitor_refres
 
 Call `inspect_fed_borrowing` with a cutoff to check the built-in March 2023 releases. To inspect your own archive, launch `beacon mcp --fed-borrowing-archive ARCHIVE.json` and ask the tool to use the selected archive. With a saved funding report, `replay_liquidity` includes the nearest earlier sessions when you give it a scored trading date.
 
+Give the local tool both `--funding-report` and `--fed-borrowing-archive` to run `compare_weekly_liquidity` offline. Provide a Wednesday to see all four scores, the Fed release time and the earlier fitting windows. The tool reports unavailable dates when a score could not be calculated. [Weekly comparison protocol](reviews/weekly-funding-protocol.md)
+
 The setup contains the command and any local paths you selected. The assistant can call the defined BEACON tools, and its model provider can receive the returned summaries. The server uses only the paths declared at launch. [MCP protocol](https://modelcontextprotocol.io/specification/2026-07-28)
 
 ## Use a signed-in CLI from the browser

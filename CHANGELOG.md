@@ -4,6 +4,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-01
+
+### Added
+
+- Collect an archive of primary credit from a selected range of official Fed release dates. The archive retains original publication times, receipts and missing releases.
+- Compare four weekly US funding methods on the same dates. Inspect the two models' alerts and the simpler rules, see which weeks could be scored, and replay the report offline.
+
 ## [0.10.0] - 2026-12-01
 
 ### Added
