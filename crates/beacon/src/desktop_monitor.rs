@@ -1,0 +1,339 @@
+use beacon_core::Unit;
+use beacon_core::monitoring::{Direction, Feed, Freshness, Health, Threshold, View};
+use eframe::egui::{self, Color32, RichText};
+
+use crate::desktop::{ACCENT, ALERT, INK, MUTED, utc};
+
+pub enum Action {
+    Inspect(String),
+    Refresh(Option<Feed>),
+    ChangeThreshold(Feed, Option<Threshold>),
+    SaveFredKey(String),
+}
+
+#[derive(Default)]
+pub struct Panel {
+    views: Vec<View>,
+    cutoff: String,
+    key: String,
+    rules: [ThresholdEdit; 4],
+    input_error: Option<&'static str>,
+}
+
+struct ThresholdEdit {
+    direction: Direction,
+    amount: String,
+}
+
+impl Default for ThresholdEdit {
+    fn default() -> Self {
+        Self {
+            direction: Direction::AtOrAbove,
+            amount: String::new(),
+        }
+    }
+}
+
+impl Panel {
+    pub fn cutoff_text(&self) -> String {
+        self.cutoff.clone()
+    }
+
+    pub fn update(&mut self, views: Vec<View>) {
+        for (edit, view) in self.rules.iter_mut().zip(&views) {
+            *edit = view
+                .threshold
+                .map_or_else(ThresholdEdit::default, |rule| ThresholdEdit {
+                    direction: rule.direction,
+                    amount: rule.amount.to_string(),
+                });
+        }
+        self.views = views;
+    }
+
+    pub fn sidebar(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        ui.label(RichText::new("Data sources").size(18.0).strong());
+        ui.add_space(9.0);
+        if ui.button("Refresh sources").clicked() {
+            self.cutoff.clear();
+            return Some(Action::Refresh(None));
+        }
+        ui.label(
+            RichText::new("Refresh connects to the listed providers.")
+                .small()
+                .color(MUTED),
+        );
+        ui.add_space(12.0);
+        ui.separator();
+        ui.label(RichText::new("As of (UTC)").strong());
+        let cutoff = ui.add(
+            egui::TextEdit::singleline(&mut self.cutoff)
+                .desired_width(f32::INFINITY)
+                .hint_text("Now or YYYY-MM-DD"),
+        );
+        if ui.button("Inspect vintage").clicked()
+            || (cutoff.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)))
+        {
+            return Some(Action::Inspect(self.cutoff.clone()));
+        }
+        ui.add_space(12.0);
+        let mut action = None;
+        egui::CollapsingHeader::new("FRED API key").show(ui, |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.key)
+                    .password(true)
+                    .desired_width(f32::INFINITY)
+                    .hint_text("Enter your FRED key"),
+            );
+            if ui
+                .add_enabled(
+                    !self.key.trim().is_empty(),
+                    egui::Button::new("Save to Keychain"),
+                )
+                .clicked()
+            {
+                action = Some(Action::SaveFredKey(std::mem::take(&mut self.key)));
+            }
+        });
+        action
+    }
+
+    pub fn workspace(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        ui.heading("Liquidity monitor");
+        if let Some(view) = self.views.first() {
+            ui.label(RichText::new(format!("As of {}", utc(view.cutoff))).color(MUTED));
+        }
+        if let Some(message) = self.input_error {
+            ui.colored_label(ALERT, message);
+        }
+        ui.add_space(9.0);
+
+        let mut action = None;
+        for ((feed, view), edit) in Feed::ALL.into_iter().zip(&self.views).zip(&mut self.rules) {
+            if let Some(result) = series_card(ui, feed, view, edit) {
+                match result {
+                    Ok(Action::Refresh(Some(feed))) => {
+                        self.cutoff.clear();
+                        action = Some(Action::Refresh(Some(feed)));
+                    }
+                    Ok(action_value) => action = Some(action_value),
+                    Err(message) => self.input_error = Some(message),
+                }
+            }
+            ui.add_space(7.0);
+        }
+        if action.is_some() {
+            self.input_error = None;
+        }
+        action
+    }
+}
+
+fn series_card(
+    ui: &mut egui::Ui,
+    feed: Feed,
+    view: &View,
+    edit: &mut ThresholdEdit,
+) -> Option<Result<Action, &'static str>> {
+    let mut action = None;
+    egui::Frame::new().fill(Color32::WHITE)
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(218, 225, 221)))
+        .corner_radius(8).inner_margin(egui::Margin::same(15))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(view.contract.title).size(20.0).strong());
+                ui.label(RichText::new(view.contract.provider).small().color(MUTED));
+            });
+            if feed == Feed::FredRrp {
+            ui.label(RichText::new("This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.").small().color(MUTED));
+            }
+            let latest = view.observations.iter().rev().find_map(|record| {
+                let observation = &record.observation;
+                observation.value.map(|value| (observation.period, value))
+            });
+            if let Some((period, value)) = latest {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("{value} {}", display_unit(view.contract.unit))).size(27.0).strong().color(INK));
+                    ui.label(RichText::new(period.to_string()).color(MUTED));
+                });
+                trend(ui, view);
+            } else {
+                ui.label("No verified observations at this cutoff.");
+            }
+            let (condition, color) = match view.freshness {
+                Freshness::Fresh => ("Fresh", ACCENT),
+                Freshness::Stale => ("Stale", ALERT),
+                Freshness::Unavailable => ("", MUTED),
+            };
+            if !condition.is_empty() {
+                ui.colored_label(color, condition);
+            }
+            if let Some(check) = &view.latest_refresh {
+                match check.health {
+                    Health::Available => {}
+                    Health::CredentialsRequired | Health::Unavailable | Health::Rejected => {
+                        ui.label(RichText::new(&check.detail).color(ALERT));
+                    }
+                };
+            }
+            if view.threshold_met == Some(true) {
+                ui.colored_label(ALERT, "Local threshold reached");
+            }
+
+            egui::CollapsingHeader::new("Series details")
+                .id_salt(view.contract.id)
+                .show(ui, |ui| {
+                    details(ui, view);
+                    if ui.button("Refresh this series").clicked() {
+                        action = Some(Ok(Action::Refresh(Some(feed))));
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Local threshold");
+                        egui::ComboBox::from_id_salt((view.contract.id, "threshold"))
+                            .selected_text(direction_label(edit.direction))
+                            .show_ui(ui, |ui| {
+                                for direction in [Direction::AtOrAbove, Direction::AtOrBelow] {
+                                    ui.selectable_value(&mut edit.direction, direction, direction_label(direction));
+                                }
+                            });
+                        ui.add(egui::TextEdit::singleline(&mut edit.amount).desired_width(74.0).hint_text("Value"));
+                        ui.label(display_unit(view.contract.unit));
+                        if ui.button("Set").clicked() {
+                            action = Some(edit.amount.trim().parse::<f64>()
+                                .map(|amount| Action::ChangeThreshold(feed, Some(Threshold { direction: edit.direction, amount })))
+                                .map_err(|_| "Enter a numeric threshold in the series unit."));
+                        }
+                        if ui.add_enabled(view.threshold.is_some(), egui::Button::new("Remove")).clicked() {
+                            action = Some(Ok(Action::ChangeThreshold(feed, None)));
+                        }
+                    });
+                });
+        });
+    action
+}
+
+fn direction_label(direction: Direction) -> &'static str {
+    match direction {
+        Direction::AtOrAbove => "At or above",
+        Direction::AtOrBelow => "At or below",
+    }
+}
+
+fn display_unit(unit: Unit) -> &'static str {
+    match unit {
+        Unit::Percent => "%",
+        Unit::PercentOfGdp => "% of GDP",
+        Unit::PercentagePoints => "pp",
+        Unit::UsdBillions => "USD bn",
+        other => other.as_str(),
+    }
+}
+
+fn details(ui: &mut egui::Ui, view: &View) {
+    let contract = view.contract;
+    ui.label(contract.citation);
+    ui.monospace(contract.series_key);
+    ui.label(format!(
+        "Freshness window {} calendar days",
+        contract.fresh_days
+    ));
+    if let Some(check) = &view.latest_refresh {
+        ui.label(format!("Last refresh attempt {}", utc(check.finished_at)));
+    }
+    if let Some(digest) = &view.input_digest {
+        ui.label(format!("Certificate {}", view.policy_version));
+        ui.monospace(digest);
+    }
+    ui.label(RichText::new(contract.source_url).small().color(MUTED));
+    ui.label(RichText::new(contract.terms_url).small().color(MUTED));
+    egui::ScrollArea::both()
+        .id_salt((contract.id, "history"))
+        .max_height(188.0)
+        .show_rows(ui, 19.0, view.observations.len() + 1, |ui, range| {
+            egui::Grid::new((contract.id, "observations"))
+                .striped(true)
+                .show(ui, |ui| {
+                    for index in range {
+                        if index == 0 {
+                            for name in [
+                                "Period",
+                                "Value",
+                                "Rev.",
+                                "Published",
+                                "First seen (UTC)",
+                                "Certified (UTC)",
+                            ] {
+                                ui.label(RichText::new(name).small().strong());
+                            }
+                        } else {
+                            let row = &view.observations[view.observations.len() - index];
+                            let observation = &row.observation;
+                            ui.monospace(observation.period.to_string());
+                            ui.label(observation.value.map_or_else(
+                                || "Unavailable".to_owned(),
+                                |value| value.to_string(),
+                            ));
+                            ui.monospace(observation.revision.to_string());
+                            ui.label(
+                                observation
+                                    .published_at
+                                    .map_or_else(|| "Unknown".to_owned(), utc),
+                            );
+                            ui.monospace(utc(row.first_seen_at));
+                            ui.monospace(utc(row.certified_at));
+                        }
+                        ui.end_row();
+                    }
+                });
+        });
+}
+
+fn trend(ui: &mut egui::Ui, view: &View) {
+    let rows = &view.observations[view.observations.len().saturating_sub(24)..];
+    let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
+        return;
+    };
+    let days = (last.observation.period - first.observation.period).num_days();
+    let min = rows
+        .iter()
+        .filter_map(|r| r.observation.value)
+        .fold(f64::INFINITY, f64::min);
+    let max = rows
+        .iter()
+        .filter_map(|r| r.observation.value)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let scale = max - min;
+    if days == 0 || !scale.is_finite() {
+        return;
+    }
+    let (bounds, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width().min(360.0), 27.0),
+        egui::Sense::hover(),
+    );
+    let bounds = bounds.shrink(2.0);
+    let mut previous = None;
+    for record in rows {
+        let observation = &record.observation;
+        let point = observation.value.map(|value| {
+            let x = (observation.period - first.observation.period).num_days() as f32 / days as f32;
+            let y = if scale == 0.0 {
+                0.5
+            } else {
+                ((value - min) / scale) as f32
+            };
+            egui::pos2(
+                bounds.left() + x * bounds.width(),
+                bounds.bottom() - y * bounds.height(),
+            )
+        });
+        if let (Some(start), Some(end)) = (previous, point) {
+            ui.painter()
+                .line_segment([start, end], egui::Stroke::new(1.4, ACCENT));
+        }
+        if let Some(dot) = point {
+            ui.painter().circle_filled(dot, 1.3, ACCENT);
+        }
+        previous = point;
+    }
+}

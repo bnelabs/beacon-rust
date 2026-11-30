@@ -3,6 +3,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use beacon_core::monitoring::{Feed, MonitorHistory};
 use beacon_core::{Batch, Dataset, ImportSummary, Manifest};
 use chrono::Utc;
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
@@ -11,6 +12,7 @@ const STORE_VERSION: u32 = 1;
 const METADATA: TableDefinition<&str, u32> = TableDefinition::new("metadata");
 const DATASETS: TableDefinition<&str, &str> = TableDefinition::new("catalogue_v1");
 const VINTAGES: TableDefinition<&str, &[u8]> = TableDefinition::new("dataset_vintages_v1");
+const MONITOR: TableDefinition<&str, &[u8]> = TableDefinition::new("monitoring_v1");
 const MIB: u64 = 1024 * 1024;
 
 pub struct Store(Database);
@@ -39,6 +41,7 @@ impl Store {
                 Some(version) => bail!("Unsupported store schema version {version}."),
             }
         }
+        txn.open_table(MONITOR)?;
         txn.commit()?;
         Ok(Self(db))
     }
@@ -62,6 +65,39 @@ impl Store {
             .get(name)?
             .with_context(|| format!("Unknown dataset {name:?}."))?;
         Ok(serde_json::from_slice(record.value())?)
+    }
+
+    pub fn history(&self, feed: Feed) -> Result<MonitorHistory> {
+        let txn = self.0.begin_read()?;
+        let table = txn.open_table(MONITOR)?;
+        let history = table
+            .get(feed.contract().id)?
+            .map(|stored| serde_json::from_slice(stored.value()))
+            .transpose()?;
+        Ok(history.unwrap_or_else(|| MonitorHistory::new(feed)))
+    }
+
+    pub fn update_history<T>(
+        &self,
+        feed: Feed,
+        update: impl FnOnce(&mut MonitorHistory) -> Result<T>,
+    ) -> Result<T> {
+        let txn = self.0.begin_write()?;
+        let result;
+        {
+            let mut table = txn.open_table(MONITOR)?;
+            let id = feed.contract().id;
+            let mut history = table
+                .get(id)?
+                .map(|stored| serde_json::from_slice(stored.value()))
+                .transpose()?
+                .unwrap_or_else(|| MonitorHistory::new(feed));
+            result = update(&mut history)?;
+            let payload = serde_json::to_vec(&history)?;
+            table.insert(id, payload.as_slice())?;
+        }
+        txn.commit()?;
+        Ok(result)
     }
 
     pub fn import(&self, manifest: &Path) -> Result<ImportSummary> {
@@ -124,4 +160,83 @@ pub fn read_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {
         );
     }
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use beacon_core::monitoring::{Freshness, Health, ProviderBatch, Refresh, Window};
+    use beacon_core::parse_cutoff;
+
+    use super::*;
+
+    #[test]
+    fn adding_monitoring_preserves_legacy_data_and_failed_refreshes_keep_the_cache() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("beacon.redb");
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/three-bank/manifest.json");
+        let cutoff = parse_cutoff("2099-12-31").unwrap();
+
+        let store = Store::open(&path).unwrap();
+        store.import(&fixture).unwrap();
+        let initial = store
+            .dataset("three-bank-example")
+            .unwrap()
+            .as_of(cutoff)
+            .certify()
+            .unwrap();
+
+        // A v1 workspace predating monitoring has no monitoring table.
+        let transaction = store.0.begin_write().unwrap();
+        transaction.delete_table(MONITOR).unwrap();
+        transaction.commit().unwrap();
+        drop(store);
+
+        let store = Store::open(&path).unwrap();
+        assert_eq!(
+            store
+                .dataset("three-bank-example")
+                .unwrap()
+                .as_of(cutoff)
+                .certify()
+                .unwrap(),
+            initial
+        );
+        let feed = Feed::EcbEstr;
+        let received = parse_cutoff("2025-01-08").unwrap();
+        let window = Window {
+            from: parse_cutoff("2025-01-01").unwrap().date_naive(),
+            through: received.date_naive(),
+        };
+        let body = include_bytes!("../../../fixtures/monitoring/ecb-estr.csv");
+        let batch = ProviderBatch::parse(feed, window, body, None).unwrap();
+        store
+            .update_history(feed, |history| {
+                Ok(history.accept(batch, received, received, received)?)
+            })
+            .unwrap();
+        drop(store);
+
+        let failure = parse_cutoff("2025-01-09").unwrap();
+        let store = Store::open(&path).unwrap();
+        store
+            .update_history(feed, |history| {
+                Ok(history.record_failure(Refresh {
+                    started_at: failure,
+                    finished_at: failure,
+                    health: Health::Unavailable,
+                    detail: "Synthetic provider outage.".to_string(),
+                })?)
+            })
+            .unwrap();
+        drop(store);
+
+        let reopened = Store::open(&path).unwrap();
+        let view = reopened.history(feed).unwrap().as_of(failure).unwrap();
+        assert_eq!(view.observations.len(), 2);
+        assert_eq!(view.observations[1].observation.value, Some(3.1));
+        assert_eq!(view.latest_refresh.unwrap().health, Health::Unavailable);
+        assert_eq!(view.freshness, Freshness::Fresh);
+        assert!(view.input_digest.is_some());
+    }
 }

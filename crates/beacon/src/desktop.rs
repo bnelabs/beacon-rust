@@ -2,20 +2,22 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use anyhow::Result;
-use beacon_core::{Assumptions, Clock, EXAMPLE_AFTER, EXAMPLE_BEFORE, Run};
+use beacon_core::monitoring::{Feed, View};
+use beacon_core::{Assumptions, Clock, EXAMPLE_AFTER, EXAMPLE_BEFORE, Run, parse_cutoff};
 use chrono::{DateTime, SecondsFormat, Utc};
 use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 
-use crate::export;
+use crate::desktop_monitor::{self, Action};
 use crate::store::Store;
 use crate::workflow::{Preview, Selection, parse_endowment, preview};
+use crate::{export, monitoring};
 
-const INK: Color32 = Color32::from_rgb(24, 39, 51);
-const MUTED: Color32 = Color32::from_rgb(78, 96, 108);
+pub(crate) const INK: Color32 = Color32::from_rgb(24, 39, 51);
+pub(crate) const MUTED: Color32 = Color32::from_rgb(78, 96, 108);
 const PAPER: Color32 = Color32::from_rgb(249, 249, 246);
 const SIDEBAR: Color32 = Color32::from_rgb(239, 243, 241);
-const ACCENT: Color32 = Color32::from_rgb(29, 96, 89);
-const ALERT: Color32 = Color32::from_rgb(150, 53, 35);
+pub(crate) const ACCENT: Color32 = Color32::from_rgb(29, 96, 89);
+pub(crate) const ALERT: Color32 = Color32::from_rgb(150, 53, 35);
 
 pub fn launch(db: PathBuf) -> Result<()> {
     let options = eframe::NativeOptions {
@@ -35,7 +37,12 @@ pub fn launch(db: PathBuf) -> Result<()> {
             let mut app = Desktop::new(db);
             let path = app.db.clone();
             app.work(ctx, "Opening local workspace…", move || {
-                Ok(Update::Catalogue(Store::open(&path)?.catalogue()?))
+                let catalogue = Store::open(&path)?.catalogue()?;
+                let monitoring = monitoring::views(&path, &Feed::ALL, Utc::now())?;
+                Ok(Update::Opened {
+                    catalogue,
+                    monitoring,
+                })
             });
             Ok(Box::new(app))
         }),
@@ -43,7 +50,15 @@ pub fn launch(db: PathBuf) -> Result<()> {
     .map_err(|error| anyhow::anyhow!("{error}"))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Clearing,
+    Monitoring,
+}
+
 struct Desktop {
+    page: Page,
+    monitor: desktop_monitor::Panel,
     db: PathBuf,
     catalogue: Vec<(String, String)>,
     selected: Option<Selection>,
@@ -58,7 +73,12 @@ struct Desktop {
 }
 
 enum Update {
-    Catalogue(Vec<(String, String)>),
+    Opened {
+        catalogue: Vec<(String, String)>,
+        monitoring: Vec<View>,
+    },
+    Monitoring(Vec<View>),
+    Notice(String),
     Imported {
         catalogue: Vec<(String, String)>,
         selected: Selection,
@@ -74,6 +94,8 @@ enum Update {
 impl Desktop {
     fn new(db: PathBuf) -> Self {
         Self {
+            page: Page::Clearing,
+            monitor: desktop_monitor::Panel::default(),
             db,
             catalogue: Vec::new(),
             selected: None,
@@ -101,6 +123,42 @@ impl Desktop {
         std::thread::spawn(move || {
             let _ = sender.send(operation());
             ctx.request_repaint();
+        });
+    }
+
+    fn monitor_action(&mut self, ctx: &egui::Context, action: Action) {
+        let db = self.db.clone();
+        let caption = match action {
+            Action::Inspect(_) => "Reading the local data vintage…",
+            Action::Refresh(_) => "Checking the selected data sources…",
+            Action::ChangeThreshold(_, _) => "Updating the local threshold…",
+            Action::SaveFredKey(_) => "Saving the key to macOS Keychain…",
+        };
+        let cutoff = self.monitor.cutoff_text();
+        self.work(ctx, caption, move || {
+            let views = match action {
+                Action::Inspect(cutoff) => {
+                    let cutoff = monitor_cutoff(&cutoff)?;
+                    monitoring::views(&db, &Feed::ALL, cutoff)?
+                }
+                Action::Refresh(Some(feed)) => {
+                    monitoring::refresh(&db, &[feed])?;
+                    monitoring::views(&db, &Feed::ALL, Utc::now())?
+                }
+                Action::Refresh(None) => monitoring::refresh(&db, &Feed::ALL)?,
+                Action::ChangeThreshold(feed, rule) => {
+                    let cutoff = monitor_cutoff(&cutoff)?;
+                    monitoring::set_threshold(&db, feed, rule)?;
+                    monitoring::views(&db, &Feed::ALL, cutoff)?
+                }
+                Action::SaveFredKey(key) => {
+                    monitoring::save_fred_key(&key)?;
+                    return Ok(Update::Notice(
+                        "FRED key saved to macOS Keychain.".to_owned(),
+                    ));
+                }
+            };
+            Ok(Update::Monitoring(views))
         });
     }
 
@@ -497,7 +555,15 @@ impl eframe::App for Desktop {
         self.job = None;
         self.status = None;
         match update {
-            Ok(Update::Catalogue(catalogue)) => self.catalogue = catalogue,
+            Ok(Update::Opened {
+                catalogue,
+                monitoring,
+            }) => {
+                self.catalogue = catalogue;
+                self.monitor.update(monitoring);
+            }
+            Ok(Update::Monitoring(views)) => self.monitor.update(views),
+            Ok(Update::Notice(message)) => self.status = Some((false, message)),
             Ok(Update::Imported {
                 catalogue,
                 selected,
@@ -539,10 +605,25 @@ impl eframe::App for Desktop {
                             .color(Color32::WHITE),
                     );
                     ui.add_space(10.0);
-                    ui.label(
-                        RichText::new("Liquidity and clearing")
-                            .color(Color32::from_rgb(200, 218, 213)),
-                    );
+                    for (page, label) in [
+                        (Page::Clearing, "Clearing"),
+                        (Page::Monitoring, "Monitoring"),
+                    ] {
+                        let selected = self.page == page;
+                        let fill = if selected { ACCENT } else { INK };
+                        if ui
+                            .add(
+                                egui::Button::selectable(
+                                    selected,
+                                    RichText::new(label).color(Color32::WHITE),
+                                )
+                                .fill(fill),
+                            )
+                            .clicked()
+                        {
+                            self.page = page;
+                        }
+                    }
                 });
             });
         if let Some((is_error, message)) = &self.status {
@@ -572,7 +653,14 @@ impl eframe::App for Desktop {
                     .inner_margin(egui::Margin::same(18)),
             )
             .show(ui, |ui| {
-                ui.add_enabled_ui(active, |ui| self.sidebar(ui));
+                ui.add_enabled_ui(active, |ui| match self.page {
+                    Page::Clearing => self.sidebar(ui),
+                    Page::Monitoring => {
+                        if let Some(action) = self.monitor.sidebar(ui) {
+                            self.monitor_action(&ui.ctx().clone(), action);
+                        }
+                    }
+                });
             });
         egui::CentralPanel::default()
             .frame(
@@ -584,7 +672,14 @@ impl eframe::App for Desktop {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.add_enabled_ui(active && self.job.is_none(), |ui| self.workspace(ui));
+                        ui.add_enabled_ui(active && self.job.is_none(), |ui| match self.page {
+                            Page::Clearing => self.workspace(ui),
+                            Page::Monitoring => {
+                                if let Some(action) = self.monitor.workspace(ui) {
+                                    self.monitor_action(&ui.ctx().clone(), action);
+                                }
+                            }
+                        });
                     });
             });
     }
@@ -682,7 +777,15 @@ fn today() -> String {
     Utc::now().date_naive().to_string()
 }
 
-fn utc(time: DateTime<Utc>) -> String {
+fn monitor_cutoff(value: &str) -> Result<DateTime<Utc>> {
+    if value.trim().is_empty() {
+        Ok(Utc::now())
+    } else {
+        Ok(parse_cutoff(value)?)
+    }
+}
+
+pub(crate) fn utc(time: DateTime<Utc>) -> String {
     time.to_rfc3339_opts(SecondsFormat::AutoSi, true)
 }
 

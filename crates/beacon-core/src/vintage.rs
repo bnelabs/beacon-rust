@@ -168,9 +168,7 @@ impl Dataset {
         let mut latest: BTreeMap<_, &Certified<Observation>> = BTreeMap::new();
         for observation in &self.observations {
             let row = &observation.data;
-            if row.period <= cutoff.date_naive()
-                && observation.receipt.available(cutoff, row.published_at)
-            {
+            if row.known_at(observation.receipt.first_seen_at, cutoff) {
                 latest
                     .entry(row.key())
                     .and_modify(|selected| {

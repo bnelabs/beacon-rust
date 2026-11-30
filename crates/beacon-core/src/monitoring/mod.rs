@@ -1,0 +1,391 @@
+mod payload;
+
+use std::collections::BTreeMap;
+use std::str::FromStr;
+
+use chrono::{DateTime, Days, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::model::{Cadence, Observation, Series, Unit};
+use crate::{Result, digest, invalid};
+
+pub use payload::ProviderBatch;
+
+const POLICY: &str = "beacon-monitoring-v1";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Feed {
+    FredRrp,
+    EcbEstr,
+    BisCreditRatio,
+    BisCreditGap,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Contract {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub provider: &'static str,
+    pub series_key: &'static str,
+    pub unit: Unit,
+    pub cadence: Cadence,
+    pub citation: &'static str,
+    pub source_url: &'static str,
+    pub terms_url: &'static str,
+    pub fresh_days: u64,
+    pub initial_days: u64,
+    pub overlap_days: u64,
+}
+
+impl Contract {
+    fn series(&self) -> Series {
+        Series {
+            provider: self.provider.into(),
+            series_key: self.series_key.into(),
+            unit: self.unit,
+            cadence: self.cadence,
+            source: self.source_url.into(),
+            terms: self.terms_url.into(),
+        }
+    }
+}
+
+const CONTRACTS: [Contract; 4] = [
+    Contract {
+        id: "fred-rrp",
+        title: "Overnight reverse repos",
+        provider: "FRED",
+        series_key: "RRPONTSYD",
+        unit: Unit::UsdBillions,
+        cadence: Cadence::Daily,
+        citation: "Federal Reserve Bank of New York via FRED",
+        source_url: "https://fred.stlouisfed.org/series/RRPONTSYD",
+        terms_url: "https://fred.stlouisfed.org/legal/terms/",
+        fresh_days: 7,
+        initial_days: 45,
+        overlap_days: 14,
+    },
+    Contract {
+        id: "ecb-estr",
+        title: "Euro short-term rate",
+        provider: "ECB",
+        series_key: "EST.B.EU000A2X2A25.WT",
+        unit: Unit::Percent,
+        cadence: Cadence::Daily,
+        citation: "European Central Bank",
+        source_url: "https://data.ecb.europa.eu/data/datasets/EST/EST.B.EU000A2X2A25.WT",
+        terms_url: "https://www.ecb.europa.eu/services/disclaimer/html/index.en.html",
+        fresh_days: 7,
+        initial_days: 45,
+        overlap_days: 14,
+    },
+    Contract {
+        id: "bis-credit-ratio",
+        title: "US credit-to-GDP ratio",
+        provider: "BIS",
+        series_key: "BIS:WS_CREDIT_GAP(1.0)/Q.US.P.A.A",
+        unit: Unit::PercentOfGdp,
+        cadence: Cadence::Quarterly,
+        citation: "Bank for International Settlements",
+        source_url: "https://data.bis.org/topics/CREDIT_GAPS/BIS%2CWS_CREDIT_GAP%2C1.0/Q.US.P.A.A",
+        terms_url: "https://data.bis.org/help/legal",
+        fresh_days: 240,
+        initial_days: 730,
+        overlap_days: 365,
+    },
+    Contract {
+        id: "bis-credit-gap",
+        title: "US credit-to-GDP gap",
+        provider: "BIS",
+        series_key: "BIS:WS_CREDIT_GAP(1.0)/Q.US.P.A.C",
+        unit: Unit::PercentagePoints,
+        cadence: Cadence::Quarterly,
+        citation: "Bank for International Settlements",
+        source_url: "https://data.bis.org/topics/CREDIT_GAPS/BIS%2CWS_CREDIT_GAP%2C1.0/Q.US.P.A.C",
+        terms_url: "https://data.bis.org/help/legal",
+        fresh_days: 240,
+        initial_days: 730,
+        overlap_days: 365,
+    },
+];
+
+impl Feed {
+    pub const ALL: [Self; 4] = [
+        Self::FredRrp,
+        Self::EcbEstr,
+        Self::BisCreditRatio,
+        Self::BisCreditGap,
+    ];
+
+    pub fn contract(self) -> &'static Contract {
+        &CONTRACTS[self as usize]
+    }
+}
+
+impl FromStr for Feed {
+    type Err = crate::Error;
+
+    fn from_str(name: &str) -> Result<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|feed| feed.contract().id == name)
+            .ok_or_else(|| invalid(format!("Unknown monitoring feed {name:?}.")))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Window {
+    pub from: NaiveDate,
+    pub through: NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResponseEvidence {
+    pub response_sha256: String,
+    pub metadata_sha256: Option<String>,
+    pub request_window: Window,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VerifiedObservation {
+    pub observation: Observation,
+    pub first_seen_at: DateTime<Utc>,
+    pub certified_at: DateTime<Utc>,
+    pub response: ResponseEvidence,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Health {
+    Available,
+    CredentialsRequired,
+    Unavailable,
+    Rejected,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Refresh {
+    pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
+    pub health: Health,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Freshness {
+    Unavailable,
+    Fresh,
+    Stale,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    AtOrAbove,
+    AtOrBelow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Threshold {
+    pub direction: Direction,
+    pub amount: f64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MonitorHistory {
+    feed: Feed,
+    observations: Vec<VerifiedObservation>,
+    refresh: Option<Refresh>,
+    threshold: Option<Threshold>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct View {
+    pub contract: &'static Contract,
+    pub cutoff: DateTime<Utc>,
+    pub freshness: Freshness,
+    pub latest_available_period: Option<NaiveDate>,
+    pub latest_refresh: Option<Refresh>,
+    pub policy_version: &'static str,
+    pub input_digest: Option<String>,
+    pub observations: Vec<VerifiedObservation>,
+    pub threshold: Option<Threshold>,
+    pub threshold_met: Option<bool>,
+}
+
+impl MonitorHistory {
+    pub fn new(feed: Feed) -> Self {
+        Self {
+            feed,
+            observations: Vec::new(),
+            refresh: None,
+            threshold: None,
+        }
+    }
+
+    pub fn window(&self, today: NaiveDate) -> Window {
+        let contract = self.feed.contract();
+        let latest = self
+            .observations
+            .iter()
+            .map(|row| row.observation.period)
+            .max()
+            .filter(|day| *day <= today);
+        let days = latest
+            .map_or(contract.initial_days, |day| {
+                (today - day).num_days() as u64 + contract.overlap_days
+            })
+            .min(contract.initial_days);
+        Window {
+            from: today
+                .checked_sub_days(Days::new(days))
+                .unwrap_or(NaiveDate::MIN),
+            through: today,
+        }
+    }
+
+    pub fn set_threshold(&mut self, threshold: Option<Threshold>) -> Result<()> {
+        if threshold.is_some_and(|rule| !rule.amount.is_finite()) {
+            return Err(invalid(
+                "The threshold must be a finite number in the series unit.",
+            ));
+        }
+        self.threshold = threshold;
+        Ok(())
+    }
+
+    /// Persist one independently certified refresh. An older attempt cannot overwrite a newer one.
+    pub fn accept(
+        &mut self,
+        batch: ProviderBatch,
+        started_at: DateTime<Utc>,
+        received_at: DateTime<Utc>,
+        certified_at: DateTime<Utc>,
+    ) -> Result<Option<usize>> {
+        if self.obsolete(started_at) {
+            return Ok(None);
+        }
+        if batch.feed != self.feed || !(started_at <= received_at && received_at <= certified_at) {
+            return Err(invalid(
+                "Refresh identity or timestamps do not match the feed.",
+            ));
+        }
+        let latest = self.latest_by_period(certified_at);
+        let mut incoming = Vec::new();
+        for mut row in batch.rows {
+            if let Some(previous) = latest.get(&row.period) {
+                let data = &previous.observation;
+                if data.value == row.value && data.published_at == row.published_at {
+                    continue;
+                }
+                row.revision = data
+                    .revision
+                    .checked_add(1)
+                    .ok_or_else(|| invalid("Observation revision limit reached."))?;
+            }
+            incoming.push(VerifiedObservation {
+                observation: row,
+                first_seen_at: received_at,
+                certified_at,
+                response: batch.evidence.clone(),
+            });
+        }
+        let inserted = incoming.len();
+        self.observations.extend(incoming);
+        self.refresh = Some(Refresh {
+            started_at,
+            finished_at: certified_at,
+            health: Health::Available,
+            detail: format!("{inserted} new or revised observations."),
+        });
+        Ok(Some(inserted))
+    }
+
+    pub fn record_failure(&mut self, failure: Refresh) -> Result<bool> {
+        if failure.health == Health::Available || failure.finished_at < failure.started_at {
+            return Err(invalid("Invalid provider failure."));
+        }
+        if self.obsolete(failure.started_at) {
+            return Ok(false);
+        }
+        self.refresh = Some(failure);
+        Ok(true)
+    }
+
+    pub fn as_of(&self, cutoff: DateTime<Utc>) -> Result<View> {
+        let contract = self.feed.contract();
+        let observations: Vec<_> = self
+            .latest_by_period(cutoff)
+            .into_values()
+            .cloned()
+            .collect();
+        let last = observations
+            .iter()
+            .rfind(|row| row.observation.value.is_some());
+        let latest_available_period = last.map(|row| row.observation.period);
+        let freshness = match latest_available_period {
+            Some(period)
+                if (cutoff.date_naive() - period).num_days() <= contract.fresh_days as i64 =>
+            {
+                Freshness::Fresh
+            }
+            Some(_) => Freshness::Stale,
+            None => Freshness::Unavailable,
+        };
+        let threshold_met = match (self.threshold, freshness, observations.last()) {
+            (Some(rule), Freshness::Fresh, Some(row)) => {
+                row.observation.value.map(|value| match rule.direction {
+                    Direction::AtOrAbove => value >= rule.amount,
+                    Direction::AtOrBelow => value <= rule.amount,
+                })
+            }
+            _ => None,
+        };
+        let input_digest = (!observations.is_empty())
+            .then(|| digest(&(POLICY, contract, cutoff, &observations)))
+            .transpose()?;
+        Ok(View {
+            contract,
+            cutoff,
+            freshness,
+            latest_available_period,
+            latest_refresh: self.refresh.clone(),
+            policy_version: POLICY,
+            input_digest,
+            observations,
+            threshold: self.threshold,
+            threshold_met,
+        })
+    }
+
+    fn obsolete(&self, started_at: DateTime<Utc>) -> bool {
+        self.refresh
+            .as_ref()
+            .is_some_and(|refresh| refresh.started_at >= started_at)
+    }
+
+    fn latest_by_period(&self, cutoff: DateTime<Utc>) -> BTreeMap<NaiveDate, &VerifiedObservation> {
+        let mut latest: BTreeMap<_, &VerifiedObservation> = BTreeMap::new();
+        for row in &self.observations {
+            let observation = &row.observation;
+            if observation.known_at(row.first_seen_at, cutoff) {
+                latest
+                    .entry(observation.period)
+                    .and_modify(|prev| {
+                        if observation.revision > prev.observation.revision {
+                            *prev = row;
+                        }
+                    })
+                    .or_insert(row);
+            }
+        }
+        latest
+    }
+}

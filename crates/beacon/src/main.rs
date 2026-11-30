@@ -1,15 +1,20 @@
 mod export;
+mod monitoring;
 mod store;
 mod workflow;
 
 #[cfg(target_os = "macos")]
 mod desktop;
+#[cfg(target_os = "macos")]
+mod desktop_monitor;
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run};
+use beacon_core::monitoring::{Direction, Feed, Threshold};
+use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, parse_cutoff};
+use chrono::Utc;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 
@@ -62,8 +67,39 @@ enum Command {
         #[arg(long, value_name = "NEW_FOLDER")]
         output: Option<PathBuf>,
     },
+    /// Inspect, refresh, or set alerts for the monitoring series.
+    Monitor {
+        #[command(subcommand)]
+        command: MonitorCommand,
+    },
     /// Recompute and verify the result using only the exported JSON.
     Replay { result: PathBuf },
+}
+
+#[derive(Subcommand)]
+enum MonitorCommand {
+    /// Inspect cached verified data and provider health without a network request.
+    Status {
+        #[arg(long)]
+        feed: Option<Feed>,
+        #[arg(long)]
+        cutoff: Option<String>,
+    },
+    /// Refresh the four pinned feeds or one selected feed.
+    Refresh {
+        #[arg(long)]
+        feed: Option<Feed>,
+    },
+    /// Set or remove a local threshold in this feed's units.
+    Threshold {
+        feed: Feed,
+        #[arg(long, allow_negative_numbers = true)]
+        above: Option<f64>,
+        #[arg(long, allow_negative_numbers = true)]
+        below: Option<f64>,
+        #[arg(long)]
+        clear: bool,
+    },
 }
 
 fn main() -> Result<()> {
@@ -106,6 +142,7 @@ fn main() -> Result<()> {
                     endowment.as_deref(),
                     output.as_deref(),
                 ),
+                Some(Command::Monitor { command }) => monitor(&db, command),
                 None => launch(db),
                 Some(Command::Replay { .. } | Command::Demo { .. }) => unreachable!(),
             }
@@ -128,6 +165,58 @@ fn run(
         export::write(&report, path)?;
     }
     print_json(&report)
+}
+
+fn monitor(db: &Path, command: MonitorCommand) -> Result<()> {
+    match command {
+        MonitorCommand::Status { feed, cutoff } => {
+            let cutoff = cutoff
+                .as_deref()
+                .map(parse_cutoff)
+                .transpose()?
+                .unwrap_or_else(Utc::now);
+            print_json(&monitoring::views(
+                db,
+                if feed.is_some() {
+                    feed.as_slice()
+                } else {
+                    &Feed::ALL
+                },
+                cutoff,
+            )?)
+        }
+        MonitorCommand::Refresh { feed } => print_json(&monitoring::refresh(
+            db,
+            if feed.is_some() {
+                feed.as_slice()
+            } else {
+                &Feed::ALL
+            },
+        )?),
+        MonitorCommand::Threshold {
+            feed,
+            above,
+            below,
+            clear,
+        } => {
+            let rule = match (above, below, clear) {
+                (Some(amount), None, false) => Some(Threshold {
+                    direction: Direction::AtOrAbove,
+                    amount,
+                }),
+                (None, Some(amount), false) => Some(Threshold {
+                    direction: Direction::AtOrBelow,
+                    amount,
+                }),
+                (None, None, true) => None,
+                _ => anyhow::bail!(
+                    "Choose exactly one of --above AMOUNT, --below AMOUNT or --clear."
+                ),
+            };
+            monitoring::set_threshold(db, feed, rule)?;
+            print_json(&monitoring::views(db, &[feed], Utc::now())?)
+        }
+    }
 }
 
 fn print_json(value: &impl Serialize) -> Result<()> {

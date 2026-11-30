@@ -85,6 +85,17 @@ def main(app_path, kernel_path):
         assert hidden["inputs"]["observations"] == [] and hidden["inputs"]["network"] is None
         command("run", dataset, "--cutoff", "2025-01-09", error="No certified network edition")
 
+        monitored = command("monitor", "status")
+        assert [feed["contract"]["id"] for feed in monitored] == [
+            "fred-rrp", "ecb-estr", "bis-credit-ratio", "bis-credit-gap",
+        ]
+        assert all(feed["freshness"] == "unavailable" for feed in monitored)
+        command("monitor", "threshold", "ecb-estr", "--above", "3")
+        cached = command("monitor", "status", "--feed", "ecb-estr")[0]
+        assert cached["threshold"] == {"direction": "at_or_above", "amount": 3}
+        assert cached["threshold_met"] is None
+        command("monitor", "threshold", "ecb-estr", "--clear")
+
         # The fixed replay cutoff is in the future of this actual local import.
         args = ("as-of", dataset, "--cutoff", "2099-12-31")
         before = command(*args)

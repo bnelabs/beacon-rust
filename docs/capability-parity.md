@@ -1,0 +1,23 @@
+# BEACON capability parity
+
+The migration baseline is BEACON 6.2.4 at `2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8`. Each milestone review links the Rust entry points and the evidence for the capabilities it adds. The replacement review checks every reachable workflow below and records any unresolved differences for the owner to decide. [Original interface](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/README.md) · [API inventory](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/docs/api-endpoints.md) · [Reachability census](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/tests/test_reachability.py)
+
+| Original workflow | Migration track | Parity evidence |
+| --- | --- | --- |
+| Dashboard and Data Sources, collection pipeline, data catalogue, source configuration, quality gates, notifications and alert rules | Monitoring and release | Compare selectable sources by exact series key, unit, coverage, stale and refusal states. Verify sync progress, restart, threshold alerts, and access to certified offline data. |
+| Data Explorer, observation vintages, bilateral exposures and historical data quality | Offline slice, monitoring and migration | Verify identical observation periods, revisions, grain, nulls, orientation and timestamps against supported legacy artifacts. Inspect source and quality evidence from the displayed value. |
+| Risk Map, country profiles, institution analysis, exposure arcs and estimated networks | Scenario depth | Compare geographic and table views, measured and estimated vintages, uncertainty, and per-institution results with pinned cases. |
+| Scenario builder, clearing, liquidity spiral, coupled fire sales, regulatory translation and portfolio overlap | Scenario depth | Match declared channels, settings, bounds, defaults, losses and residuals. Verify replay with the exact input and settings. |
+| Model catalogue, model performance, predictions, Student-t regime nowcast, conformal intervals and ensemble uncertainty | Forecast evidence and migration | Preserve archived outputs with provenance, methodology and caveats. Compare current forecasts on a frozen point-in-time holdout against simple baselines before operational use. |
+| Backtesting, CPCV, GARCH comparisons, stress-event metrics, causal discovery, latent scenarios and counterfactuals | Scenario depth and forecast evidence | Match selectable settings and archived workflow results. Evaluate research workflows with controlled fixtures and retain an explicit status and evidence for each. |
+| Jobs, recovery, results, reports, global search, settings and system diagnostics | Monitoring and release | Verify durable lifecycle and recovery, accessible history, search across relevant views, and inspectable diagnostics. Compare CSV, JSON, PDF and XLSX deliverables with supported original workflows. |
+
+The original adapter registry covers CSV, FRED, ECB, BIS, NY Fed, FDIC, IMF, World Bank, CFTC, BoE, SEC EDGAR, ECB Banking, AI4Risk, Yahoo Finance, Alpha Vantage, FMP, Kaggle and Custom API. The first live pass covers FRED, ECB and BIS. The coverage review records the current contract, access conditions, supported grain and runtime evidence for each remaining adapter. [Adapter registry](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/plugins/__init__.py#L33-L87)
+
+## Desktop experience
+
+Use a small set of destinations for the running workflows. Keep the overview focused on data status and the next action. A first-time user can open the labeled example, see a result in its units, and find the original records and export from the same screen. Clear empty, unavailable and stale states explain which action is available.
+
+In the same workflows an experienced user can provide an exact UTC cutoff, verify provider dimensions and observation vintages, inspect the input certificate, adjust declared assumptions, and replay the exported result. Keyboard navigation and visible focus apply to both paths. Use concise labels, tabular numbers, and chart or map detail where that adds information.
+
+Each UI review exercises the first-run path and one expert path on a fresh arm64 bundle. It checks keyboard operation, timestamps, units, unavailable data, details at the normal window size, and recovery after a failed import or refresh. The release review checks the complete workflow inventory and the supported export formats.

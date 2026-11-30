@@ -1,0 +1,10 @@
+{
+  "seriess": [
+    {
+      "id": "RRPONTSYD",
+      "frequency_short": "D",
+      "units": "Billions of US Dollars",
+      "seasonal_adjustment_short": "NSA"
+    }
+  ]
+}

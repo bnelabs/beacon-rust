@@ -1,6 +1,7 @@
 mod clearing;
 mod ingest;
 mod model;
+pub mod monitoring;
 mod vintage;
 
 pub use clearing::{

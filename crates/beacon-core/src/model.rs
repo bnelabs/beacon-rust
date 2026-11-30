@@ -30,6 +30,8 @@ impl fmt::Display for DataKind {
 #[serde(rename_all = "snake_case")]
 pub enum Unit {
     Percent,
+    PercentOfGdp,
+    UsdBillions,
     PercentagePoints,
     BasisPoints,
     Ratio,
@@ -57,6 +59,8 @@ impl Unit {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Percent => "percent",
+            Self::PercentOfGdp => "percent_of_gdp",
+            Self::UsdBillions => "usd_billions",
             Self::PercentagePoints => "percentage_points",
             Self::BasisPoints => "basis_points",
             Self::Ratio => "ratio",
@@ -245,6 +249,14 @@ impl Observation {
                     key.0, key.1
                 ))
             })?;
+        self.validate_series(series)
+    }
+
+    pub(crate) fn validate_series(&self, series: &Series) -> Result<()> {
+        let key = (self.provider.as_str(), self.series_key.as_str());
+        if key != series.key() {
+            return Err(invalid("Observation does not match the declared series."));
+        }
         if series.unit != self.unit {
             return Err(invalid(format!(
                 "Unit for {}/{} is {}. Expected {}.",
@@ -261,6 +273,12 @@ impl Observation {
             return Err(invalid("Observation values must be finite or blank."));
         }
         validate_dates(self.period, self.revision, self.published_at)
+    }
+
+    pub(crate) fn known_at(&self, first_seen: DateTime<Utc>, cutoff: DateTime<Utc>) -> bool {
+        first_seen <= cutoff
+            && self.published_at.is_none_or(|at| at <= cutoff)
+            && self.period <= cutoff.date_naive()
     }
 }
 

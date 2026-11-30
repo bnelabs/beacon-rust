@@ -1,6 +1,6 @@
 # BEACON Rust milestone reviews
 
-The [migration plan](rust-migration-plan.md) defines the acceptance criteria. Each review records the tested revision, expected and observed results, gaps, and the decision on readiness to advance.
+The [migration plan](rust-migration-plan.md) defines the acceptance criteria. The [capability parity review](capability-parity.md) tracks the original workflows and desktop usability checks. Each review records the tested revision, expected and observed results, gaps, and the decision on readiness to advance.
 
 | Milestone | Status | Evidence required to advance |
 | --- | --- | --- |
