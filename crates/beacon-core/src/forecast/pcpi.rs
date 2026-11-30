@@ -184,7 +184,8 @@ fn read_row(
                 loop {
                     match reader.read_event().map_err(xml_error)? {
                         Event::Start(tag) if tag.local_name().as_ref() == b"v" => {
-                            let content = reader.read_text(QName(b"v")).map_err(xml_error)?;
+                            let raw = reader.read_text(QName(b"v")).map_err(xml_error)?;
+                            let content = raw.decode().map_err(xml_error)?;
                             if shared {
                                 let index = content.parse::<usize>().map_err(xml_error)?;
                                 value = strings
