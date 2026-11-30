@@ -156,8 +156,10 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   function render(next) {
     report = next;
     output.hidden = false;
-    get("digest").textContent = next.markets.map(({ market, sessions }) =>
-      names[market] + " · " + number.format(sessions.length) + " sessions scored").join("  /  ");
+    const { from, through } = next.input.selection;
+    const coverage = next.markets.map(({ market, sessions }) =>
+      names[market] + " · " + number.format(sessions.length) + " sessions scored");
+    get("digest").textContent = "Data collected for " + from + " to " + through + " · " + coverage.join("  /  ");
     dates = [...new Set(next.markets.flatMap(({ sessions, excluded }) => [...sessions, ...excluded].map(({ day }) => day)))].sort();
     calendar.min = next.input.selection.from;
     calendar.max = next.input.selection.through;
