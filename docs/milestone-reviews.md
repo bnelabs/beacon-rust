@@ -5,7 +5,7 @@ The [migration plan](rust-migration-plan.md) defines the acceptance criteria. Th
 | Milestone | Status | Evidence required to advance |
 | --- | --- | --- |
 | 1. Offline slice | Accepted 30 November 2026 | Fresh Apple Silicon bundle, CSV import and certification, repeat import, late revision, clearing parity and JSON replay |
-| 2. Monitoring | In progress | Pinned provider contracts, per-series freshness, recorded fixtures, bounded live checks and offline restart |
+| 2. Monitoring | Initial slice accepted 30 November 2026 | Pinned provider contracts, per-series freshness, recorded fixtures, bounded live checks and offline restart |
 | 3. Scenario depth | Planned | Layered clearing and fire-sale fixtures, orientation, economic invariants, convergence and replay |
 | 4. Migration and release | Planned | Legacy import comparisons, backup and restore, artifact integrity and a clean release launch |
 | Forecast evidence | Follow-on review | Prespecified baselines and vintage-aware holdout results per target and series |
@@ -25,6 +25,12 @@ Reviewed revision `2a2ed02` on 30 November 2026. **Accepted.** Monitoring can ad
 The [offline process review](reviews/offline.md) traces the original import, vintage, clearing and export paths and records the changes made for native delivery.
 
 ## Milestone 2
+
+Reviewed revision `ea8d93a` on 30 November 2026. **The initial monitoring slice is accepted.** The complete adapter and alert coverage stays in the parity ledger. Scenario-depth work can begin.
+
+The hosted arm64 run passed 13 Rust tests, the fresh-bundle verification, the pinned clearing comparison, and a check for the app icon resource. The regenerated archive was signed and passed its checksum. [Branded Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46391941673)
+
+On the M1 Air, the review verified a visible primary refresh action and four readable value or status summaries in the normal window. The expert details retain full numbers, the exact cutoff, the certificate, and links to the source and terms. The BEACON mark rendered in the native header, and the signed bundle contains the macOS icon. The review instance was closed and its temporary bundle and store were removed.
 
 The first four contracts passed fixture and persistence tests. Native probes verified the ECB rate and two separate BIS histories. The authenticated FRED path remains open. The [monitoring process review](reviews/monitoring.md) records the reference behavior, what changed, and the desktop usability findings.
 
