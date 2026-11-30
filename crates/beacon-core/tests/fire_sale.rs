@@ -77,6 +77,7 @@ fn liquidation_order_is_explicit_and_missing_holdings_are_refused() {
         initial_price: 10.0,
         price_shock: 0.0,
         price_impact: 0.0,
+        calibration: None,
     });
     input.books[0].holdings.push(Holding {
         asset: "Y".into(),
@@ -129,6 +130,7 @@ fn benchmark_coupled_fire_sale() {
             initial_price: 10.0,
             price_shock: 0.0,
             price_impact: 0.5,
+            calibration: None,
         })
         .collect();
     input.books = ids

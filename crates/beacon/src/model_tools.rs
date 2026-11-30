@@ -1,0 +1,187 @@
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail};
+use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, calibration, fire_sale};
+use rmcp::schemars::{self, JsonSchema};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::jobs;
+use crate::store::{Store, read_bounded};
+use crate::workflow::{Selection, parse_endowment, preview};
+
+#[derive(Clone, Default)]
+pub(crate) struct Tools {
+    pub workspace: Option<PathBuf>,
+    pub sale_history: Option<PathBuf>,
+    pub fire_sale_scenario: Option<PathBuf>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ClearingArgs {
+    /// Dataset ID from list_datasets. Omit for the synthetic three-bank example.
+    pub dataset: Option<String>,
+    /// An exact UTC date or timestamp. Required for a workspace dataset.
+    pub known_by: Option<String>,
+    /// Optional override written as INSTITUTION=AMOUNT in the dataset's currency.
+    pub endowment: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SalesArgs {
+    /// Set to true to use the sale history selected when starting the connection.
+    pub use_selected_files: Option<bool>,
+}
+
+impl Tools {
+    pub(crate) fn list_datasets(&self) -> Result<Value> {
+        let Some(path) = &self.workspace else {
+            return Ok(json!({"datasets": [], "sample_available": true}));
+        };
+        let entries = jobs::with_store(path, Store::catalogue)
+            .context("Read the selected workspace catalogue.")?;
+        Ok(json!({
+            "total": entries.len(),
+            "sample_available": true,
+            "datasets": entries.into_iter().take(100).map(|(id, title)| json!({"id":id,"title":title})).collect::<Vec<_>>(),
+        }))
+    }
+
+    pub(crate) fn inspect(&self, args: ClearingArgs) -> Result<Value> {
+        if args.endowment.is_some() {
+            bail!("An endowment override applies when running clearing.");
+        }
+        let snapshot = self.clearing_snapshot(&args)?;
+        let edition = snapshot.inputs.network.as_ref();
+        Ok(json!({
+            "data_kind": snapshot.inputs.manifest.data_kind,
+            "known_by": snapshot.inputs.as_of,
+            "input_digest": snapshot.certificate.input_digest,
+            "certified_at": snapshot.certificate.certified_at,
+            "observation_count": snapshot.inputs.observations.len(),
+            "network_period": edition.map(|record| record.data.period),
+            "network_revision": edition.map(|record| record.data.revision),
+            "network_available": edition.is_some(),
+            "currency": snapshot.inputs.manifest.network.unit,
+        }))
+    }
+
+    pub(crate) fn clear(&self, args: ClearingArgs) -> Result<Value> {
+        let snapshot = self.clearing_snapshot(&args)?;
+        let assumptions = Assumptions {
+            endowment_override: args.endowment.as_deref().map(parse_endowment).transpose()?,
+        };
+        let run = Run::new(snapshot.inputs, assumptions)?;
+        let result = &run.result;
+        Ok(json!({
+            "data_kind": run.inputs.manifest.data_kind,
+            "currency": run.inputs.manifest.network.unit,
+            "known_by": run.inputs.as_of,
+            "input_digest": run.certificate.input_digest,
+            "scenario_digest": run.scenario_digest,
+            "solver": run.solver.version,
+            "total_due": result.total_nominal,
+            "total_paid": result.total_paid,
+            "unpaid": result.total_shortfall,
+            "institutions_in_default": result.institutions.iter().filter(|row| row.defaulted).count(),
+            "settled": result.converged,
+            "residual": result.residual_max_abs,
+        }))
+    }
+
+    pub(crate) fn fit_impact(&self, args: SalesArgs) -> Result<Value> {
+        let fit = self.fit(args.use_selected_files.unwrap_or(false))?;
+        Ok(fit_summary(&fit))
+    }
+
+    pub(crate) fn run_fitted_sale(&self, args: SalesArgs) -> Result<Value> {
+        let selected = args.use_selected_files.unwrap_or(false);
+        let fit = self.fit(selected)?;
+        let summary = fit_summary(&fit);
+        let mut input = if selected {
+            load_selected(
+                self.fire_sale_scenario.as_deref(),
+                "Choose a fire-sale scenario when starting the connection.",
+                "Read the selected fire-sale scenario.",
+            )?
+        } else {
+            fire_sale::Inputs::example()?
+        };
+        fit.apply(&mut input)?;
+        let run = fire_sale::Run::new(input, fire_sale::Settings::default())?;
+        Ok(json!({
+            "fit": summary,
+            "scenario_digest": run.scenario_digest,
+            "outcome": run.coupled.outcome,
+            "rounds": run.coupled.rounds.len(),
+            "unpaid": run.coupled.terminal.as_ref().map(|terminal| terminal.clearing.total_shortfall),
+            "unpaid_without_price_impact": run.zero_impact.terminal.as_ref().map(|terminal| terminal.clearing.total_shortfall),
+        }))
+    }
+
+    fn fit(&self, selected: bool) -> Result<calibration::Report> {
+        let input = if selected {
+            load_selected(
+                self.sale_history.as_deref(),
+                "Choose a sale history when starting the connection.",
+                "Read the selected sale history.",
+            )?
+        } else {
+            calibration::Input::example()?
+        };
+        Ok(calibration::Report::new(input)?)
+    }
+
+    fn clearing_snapshot(&self, args: &ClearingArgs) -> Result<crate::workflow::Preview> {
+        match &args.dataset {
+            Some(id) => {
+                let path = self
+                    .workspace
+                    .as_deref()
+                    .context("This connection only has access to the synthetic example.")?;
+                let cutoff = args
+                    .known_by
+                    .as_deref()
+                    .context("Enter a date or timestamp to inspect workspace data.")?;
+                preview(path, &Selection::Imported(id.clone()), cutoff)
+                    .context("Inspect the dataset and cutoff in the selected workspace.")
+            }
+            None => preview(
+                Path::new(""),
+                &Selection::Example,
+                args.known_by.as_deref().unwrap_or(EXAMPLE_BEFORE),
+            ),
+        }
+    }
+}
+
+fn fit_summary(fit: &calibration::Report) -> Value {
+    json!({
+        "asset": fit.input.asset_id,
+        "data_kind": fit.input.data_kind,
+        "currency": fit.input.currency,
+        "input_sha256": fit.input_sha256,
+        "method": fit.method,
+        "fit_through": fit.input.fit_through,
+        "evaluate_through": fit.input.evaluate_through,
+        "fitting_sales": fit.fit_events,
+        "later_sales": fit.check_events,
+        "records_received_after_fitting": fit.records_after_fit_receipt,
+        "largest_fitted_sale": fit.largest_fitted_sale,
+        "fit_with_reduced_outlier_weight": fit.robust_fit,
+        "ordinary_fit": fit.least_squares,
+        "no_impact": fit.no_impact,
+    })
+}
+
+fn load_selected<T: serde::de::DeserializeOwned>(
+    path: Option<&Path>,
+    choose: &str,
+    read: &str,
+) -> Result<T> {
+    let path = path.with_context(|| choose.to_owned())?;
+    let bytes = read_bounded(path, 16 * 1024 * 1024).with_context(|| read.to_owned())?;
+    Ok(serde_json::from_slice(&bytes).with_context(|| read.to_owned())?)
+}

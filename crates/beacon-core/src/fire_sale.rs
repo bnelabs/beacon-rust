@@ -26,6 +26,8 @@ pub struct Asset {
     pub initial_price: f64,
     pub price_shock: f64,
     pub price_impact: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calibration: Option<Box<crate::calibration::Report>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -209,6 +211,14 @@ impl Inputs {
                 return Err(invalid(format!("Duplicate asset {}.", asset.id)));
             }
             validate_amount("Price impact", asset.price_impact)?;
+            if let Some(fit) = &asset.calibration {
+                fit.verify_for(
+                    &asset.id,
+                    self.network.unit,
+                    self.network.data_kind,
+                    asset.price_impact,
+                )?;
+            }
             positive_price(asset.initial_price)?;
             positive_price(asset.initial_price + asset.price_shock)?;
         }

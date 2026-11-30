@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "data_kind": "synthetic",
+  "asset_id": "X",
+  "currency": "USD",
+  "reference_source": "Synthetic sale prices with a constant price of USD 12 before market impact",
+  "fit_through": "2025-01-04T23:59:59Z",
+  "evaluate_through": "2025-01-08T23:59:59Z",
+  "noise_allowance": 0.25,
+  "sales": [
+    {"occurred_at":"2025-01-01T12:00:00Z", "known_at":"2025-01-01T13:00:00Z", "units_sold":1, "reference_price":12, "observed_price":11.5},
+    {"occurred_at":"2025-01-02T12:00:00Z", "known_at":"2025-01-02T13:00:00Z", "units_sold":2, "reference_price":12, "observed_price":11},
+    {"occurred_at":"2025-01-03T12:00:00Z", "known_at":"2025-01-03T13:00:00Z", "units_sold":3, "reference_price":12, "observed_price":10.5},
+    {"occurred_at":"2025-01-04T12:00:00Z", "known_at":"2025-01-04T13:00:00Z", "units_sold":4, "reference_price":12, "observed_price":6},
+    {"occurred_at":"2025-01-05T12:00:00Z", "known_at":"2025-01-05T13:00:00Z", "units_sold":5, "reference_price":12, "observed_price":9.5},
+    {"occurred_at":"2025-01-06T12:00:00Z", "known_at":"2025-01-06T13:00:00Z", "units_sold":6, "reference_price":12, "observed_price":9},
+    {"occurred_at":"2025-01-01T12:00:00Z", "known_at":"2025-01-07T13:00:00Z", "units_sold":1, "reference_price":12, "observed_price":2}
+  ]
+}

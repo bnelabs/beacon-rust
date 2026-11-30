@@ -6,6 +6,7 @@ import json
 import math
 from hashlib import sha256
 from pathlib import Path
+import select
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -20,6 +21,63 @@ def reference_module(path, name):
     sys.modules[spec.name] = kernel
     spec.loader.exec_module(kernel)
     return kernel
+
+
+def verify_local_tools(binary, root):
+    with subprocess.Popen(
+        [str(binary), "mcp"], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True,
+    ) as client:
+        def send(method, parameters, request_id=None):
+            message = {"jsonrpc": "2.0", "method": method, "params": parameters}
+            if request_id is not None:
+                message["id"] = request_id
+            client.stdin.write(json.dumps(message) + "\n")
+            client.stdin.flush()
+            if request_id is None:
+                return None
+            ready, _, _ = select.select([client.stdout], [], [], 10)
+            assert ready, f"Timed out waiting for {method}"
+            line = client.stdout.readline()
+            assert line, f"BEACON closed before answering {method}"
+            response = json.loads(line)
+            assert response.get("id") == request_id, response
+            return response
+
+        try:
+            initialization = send("initialize", {
+                "protocolVersion": "2025-11-25", "capabilities": {},
+                "clientInfo": {"name": "beacon-hosted-verification", "version": "1"},
+            }, 1)["result"]
+            assert initialization["serverInfo"]["name"] == "beacon-rust"
+            send("notifications/initialized", {})
+            listed = send("tools/list", {}, 2)["result"]["tools"]
+            assert {tool["name"] for tool in listed} == {
+                "list_datasets", "inspect_cutoff", "run_clearing", "fit_sale_impact", "run_fitted_fire_sale"
+            }
+            def call(name, arguments, request_id):
+                return send("tools/call", {"name": name, "arguments": arguments}, request_id)["result"]
+
+            sample = call("run_clearing", {"known_by": "2025-01-06"}, 3)["structuredContent"]
+            assert sample["unpaid"] == 14.0 and sample["residual"] == 0.0
+            denied = call("run_clearing", {"dataset": "unshared", "known_by": "2025-01-06"}, 4)
+            assert denied["isError"] and "only has access" in denied["content"][0]["text"]
+            fit = call("fit_sale_impact", {}, 5)["structuredContent"]
+            assert math.isclose(fit["fit_with_reduced_outlier_weight"]["price_impact"], 4 / 7, abs_tol=1e-12)
+            fitted = call("run_fitted_fire_sale", {}, 6)["structuredContent"]
+            assert fitted["fit"]["input_sha256"] == fit["input_sha256"]
+            assert fitted["unpaid_without_price_impact"] == 50.0
+            denied = call("fit_sale_impact", {"use_selected_files": True}, 7)
+            assert denied["isError"] and "Choose a sale history" in denied["content"][0]["text"]
+        finally:
+            client.stdin.close()
+            try:
+                client.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                client.kill()
+                client.wait()
+    assert client.returncode == 0, "MCP server failed to exit after stdin closed"
+    print("The local MCP client discovered BEACON tools, ran clearing and fitting, and refused unshared inputs.")
 
 
 def compare_reference(kernel, report):
@@ -391,6 +449,26 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
             unique_solution=True,
         )
         print("Maximum entropy, the constrained sparse case, and clearing matched the pinned network reference.")
+        price_fit = command("scenario", "fit-price-impact")
+        assert price_fit["fit_events"] == 4 and price_fit["check_events"] == 2
+        assert price_fit["records_after_fit_receipt"] == 1
+        assert math.isclose(price_fit["robust_fit"]["price_impact"], 4 / 7, abs_tol=1e-12)
+        assert price_fit["robust_fit"]["check_mean_absolute_error"] < price_fit["least_squares"]["check_mean_absolute_error"]
+        assert price_fit["robust_fit"]["check_mean_absolute_error"] < price_fit["no_impact"]["check_mean_absolute_error"]
+        fit_file = root / "price-fit.json"
+        fit_file.write_text(json.dumps(price_fit))
+        assert command("scenario", "replay-price-fit", fit_file) == price_fit
+        fitted_scenario = command("scenario", "fire-sale", "--price-fit", fit_file)
+        fitted_asset = fitted_scenario["inputs"]["assets"][0]
+        assert fitted_asset["calibration"] == price_fit
+        assert fitted_asset["price_impact"] == price_fit["robust_fit"]["price_impact"]
+        fitted_scenario_file = root / "fitted-fire-sale.json"
+        fitted_scenario_file.write_text(json.dumps(fitted_scenario))
+        assert command("scenario", "replay-fire-sale", fitted_scenario_file) == fitted_scenario
+        price_fit["robust_fit"]["price_impact"] += 0.1
+        fit_file.write_text(json.dumps(price_fit))
+        command("scenario", "fire-sale", "--price-fit", fit_file, error="differs from its replay")
+        print("The price-impact fit withheld a late revision, beat the declared baselines on the synthetic holdout, and traveled with the replayable scenario.")
         legacy_manifest = fixture.parent / "legacy-snapshot" / "export.json"
         declared = json.loads(legacy_manifest.read_text())
         snapshot = declared["snapshot"]
@@ -503,6 +581,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         command("legacy", "job", "extract", job_id, "summary.json", extracted, workspace=restored_db, error="Save a new file")
         assert command("job", "list", workspace=restored_db) == settled
         assert command("job", "result", queued["id"], workspace=restored_db) == early
+        verify_local_tools(binary, root)
         command("backup", "restore", backup_file, restored_db, error="Choose a new file")
         print("A fresh restored database preserved the certified cutoff and monitoring threshold.")
         print("The legacy snapshot kept its original fingerprint, panel grain, missing value and capture cutoff through backup.")

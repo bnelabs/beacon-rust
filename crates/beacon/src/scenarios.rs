@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use anyhow::Result;
+use beacon_core::calibration;
 use beacon_core::layered::{LayeredInput, LayeredRun, Settings};
 
 use crate::store::read_bounded;
@@ -25,18 +26,37 @@ pub fn replay_layers(path: &Path) -> Result<LayeredRun> {
 pub fn run_fire_sale(
     input: Option<&Path>,
     max_rounds: Option<u32>,
+    price_fit: Option<&Path>,
 ) -> Result<beacon_core::fire_sale::Run> {
     use beacon_core::fire_sale::{Inputs, Run, Settings};
 
-    let input = match input {
+    let mut input = match input {
         Some(path) => serde_json::from_slice(&read_bounded(path, 16 * 1024 * 1024)?)?,
         None => Inputs::example()?,
     };
+    if let Some(path) = price_fit {
+        let fit: calibration::Report =
+            serde_json::from_slice(&read_bounded(path, 16 * 1024 * 1024)?)?;
+        fit.apply(&mut input)?;
+    }
     let mut settings = Settings::default();
     if let Some(limit) = max_rounds {
         settings.max_rounds = limit;
     }
     Ok(Run::new(input, settings)?)
+}
+
+pub fn fit_price_impact(input: Option<&Path>) -> Result<calibration::Report> {
+    let input = match input {
+        Some(path) => serde_json::from_slice(&read_bounded(path, 16 * 1024 * 1024)?)?,
+        None => calibration::Input::example()?,
+    };
+    Ok(calibration::Report::new(input)?)
+}
+
+pub fn replay_price_fit(path: &Path) -> Result<calibration::Report> {
+    let fit: calibration::Report = serde_json::from_slice(&read_bounded(path, 16 * 1024 * 1024)?)?;
+    Ok(fit.replay()?)
 }
 
 pub fn replay_fire_sale(path: &Path) -> Result<beacon_core::fire_sale::Run> {

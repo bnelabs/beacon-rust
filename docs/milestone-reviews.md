@@ -9,6 +9,7 @@ The [migration plan](rust-migration-plan.md) defines the acceptance criteria. Th
 | 3. Scenario depth | Core workflows accepted 30 November 2026 | Layered clearing, fire-sale, funding, ratios, network estimation, orientation, convergence and replay |
 | 4. Migration and release | In progress | Legacy import comparisons, backup and restore, artifact integrity and a clean release launch |
 | Forecast evidence | Follow-on review | Prespecified baselines and vintage-aware holdout results per target and series |
+| Assistant connections and model fitting | In progress | Choose a provider or connect a local assistant, run real tools, check model fits on later data, and verify the permission and result paths |
 
 ## Milestone 1
 

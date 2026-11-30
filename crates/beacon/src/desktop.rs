@@ -526,7 +526,7 @@ impl Desktop {
                             Box::new(scenarios::clear_layers(path.as_deref(), None)?),
                         ),
                         desktop_scenarios::Kind::FireSale => desktop_scenarios::Report::FireSale(
-                            Box::new(scenarios::run_fire_sale(path.as_deref(), None)?),
+                            Box::new(scenarios::run_fire_sale(path.as_deref(), None, None)?),
                         ),
                         desktop_scenarios::Kind::Funding => desktop_scenarios::Report::Funding(
                             Box::new(scenarios::run_funding_spiral(path.as_deref(), None)?),
@@ -541,9 +541,27 @@ impl Desktop {
                                 scenarios::estimate_network(path.as_deref(), Default::default())?,
                             ))
                         }
+                        desktop_scenarios::Kind::Calibration => {
+                            desktop_scenarios::Report::Calibration(Box::new(
+                                scenarios::fit_price_impact(path.as_deref())?,
+                            ))
+                        }
                     };
                     Ok(Update::Scenario(report))
                 });
+            }
+            ScenarioAction::RunCalibrated { input, fit } => {
+                self.scenarios.run = None;
+                self.work(
+                    ctx,
+                    "Checking the saved fit and running the scenario…",
+                    move || {
+                        let run = scenarios::run_fire_sale(Some(&input), None, Some(&fit))?;
+                        Ok(Update::Scenario(desktop_scenarios::Report::FireSale(
+                            Box::new(run),
+                        )))
+                    },
+                );
             }
             ScenarioAction::Save(path) => {
                 let Some(run) = self.scenarios.run.clone() else {

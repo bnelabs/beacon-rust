@@ -2,9 +2,11 @@ mod backup;
 mod export;
 mod jobs;
 mod legacy;
+mod model_tools;
 mod monitoring;
 mod scenarios;
 mod store;
+mod tool_server;
 mod workflow;
 
 #[cfg(target_os = "macos")]
@@ -108,6 +110,15 @@ enum Command {
     Job {
         #[command(subcommand)]
         command: JobCommand,
+    },
+    /// Let a local assistant use BEACON models through the Model Context Protocol.
+    Mcp {
+        /// A sale history this connection may use for fitting.
+        #[arg(long, value_name = "FILE")]
+        sale_history: Option<PathBuf>,
+        /// A fire-sale scenario this connection may run with the fit.
+        #[arg(long, value_name = "FILE")]
+        fire_sale_scenario: Option<PathBuf>,
     },
     #[cfg(target_os = "macos")]
     /// Launch an isolated desktop, measure readiness and idle memory, and exit.
@@ -259,7 +270,17 @@ enum ScenarioCommand {
         input: Option<PathBuf>,
         #[arg(long)]
         max_rounds: Option<u32>,
+        /// Use a saved fit that matches this asset, currency and data kind.
+        #[arg(long, value_name = "FILE")]
+        price_fit: Option<PathBuf>,
     },
+    /// Fit how much a sale lowers the market price and check the fit on later sales.
+    FitPriceImpact {
+        #[arg(long, value_name = "FILE")]
+        input: Option<PathBuf>,
+    },
+    /// Verify a saved price-impact fit from its original input.
+    ReplayPriceFit { result: PathBuf },
     /// Trace an external price shock or clearing shortfall through funding margin.
     FundingSpiral {
         #[arg(long, value_name = "FILE")]
@@ -305,8 +326,20 @@ fn main() -> Result<()> {
                 input,
                 max_iterations,
             } => print_json(&scenarios::clear_layers(input.as_deref(), max_iterations)?),
-            ScenarioCommand::FireSale { input, max_rounds } => {
-                print_json(&scenarios::run_fire_sale(input.as_deref(), max_rounds)?)
+            ScenarioCommand::FireSale {
+                input,
+                max_rounds,
+                price_fit,
+            } => print_json(&scenarios::run_fire_sale(
+                input.as_deref(),
+                max_rounds,
+                price_fit.as_deref(),
+            )?),
+            ScenarioCommand::FitPriceImpact { input } => {
+                print_json(&scenarios::fit_price_impact(input.as_deref())?)
+            }
+            ScenarioCommand::ReplayPriceFit { result } => {
+                print_json(&scenarios::replay_price_fit(&result)?)
             }
             ScenarioCommand::FundingSpiral {
                 input,
@@ -373,6 +406,14 @@ fn main() -> Result<()> {
         #[cfg(target_os = "macos")]
         Some(Command::DesktopCheck) => print_json(&desktop::profile()?),
         Some(Command::Replay { result }) => print_json(&workflow::replay(&result)?),
+        Some(Command::Mcp {
+            sale_history,
+            fire_sale_scenario,
+        }) => tool_server::serve(model_tools::Tools {
+            workspace: args.db,
+            sale_history,
+            fire_sale_scenario,
+        }),
         Some(Command::Demo {
             cutoff,
             endowment,
@@ -478,6 +519,7 @@ fn main() -> Result<()> {
                     Command::Replay { .. }
                     | Command::Demo { .. }
                     | Command::Scenario { .. }
+                    | Command::Mcp { .. }
                     | Command::Backup { .. },
                 ) => {
                     unreachable!()

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use beacon_core::calibration;
 use beacon_core::estimation::Run as EstimationRun;
 use beacon_core::fire_sale::{Outcome, Run as FireSaleRun};
 use beacon_core::funding::{Driver, Outcome as FundingOutcome, Run as FundingRun};
@@ -20,16 +21,18 @@ pub enum Kind {
     Funding,
     Regulatory,
     Estimation,
+    Calibration,
 }
 
 impl Kind {
     fn label(self) -> &'static str {
         match self {
-            Self::Layered => "Seniority clearing",
-            Self::FireSale => "Coupled fire sale",
-            Self::Funding => "Funding spiral",
+            Self::Layered => "Payment priority",
+            Self::FireSale => "Forced sales (fire sales)",
+            Self::Funding => "Funding and margin",
             Self::Regulatory => "Balance sheet stress",
-            Self::Estimation => "Network estimation",
+            Self::Estimation => "Estimate missing links",
+            Self::Calibration => "Fit price impact",
         }
     }
 }
@@ -42,10 +45,12 @@ pub enum Report {
     Funding(Box<FundingRun>),
     Regulatory(Box<RegulatoryRun>),
     Estimation(Box<EstimationRun>),
+    Calibration(Box<calibration::Report>),
 }
 
 pub enum Action {
     Run(Kind, Option<PathBuf>),
+    RunCalibrated { input: PathBuf, fit: PathBuf },
     Save(PathBuf),
 }
 
@@ -76,6 +81,7 @@ impl Panel {
                     Kind::Funding,
                     Kind::Regulatory,
                     Kind::Estimation,
+                    Kind::Calibration,
                 ] {
                     ui.selectable_value(&mut self.kind, kind, kind.label());
                 }
@@ -92,6 +98,7 @@ impl Panel {
                 "BEACON Balance Sheet Result.json",
             ),
             Kind::Estimation => ("Run estimation example", "BEACON Estimated Network.json"),
+            Kind::Calibration => ("Fit the sample prices", "BEACON Price Impact Fit.json"),
         };
         let example =
             egui::Button::new(RichText::new(example_label).strong().color(Color32::WHITE))
@@ -99,13 +106,31 @@ impl Panel {
         if ui.add(example).clicked() {
             return Some(Action::Run(self.kind, None));
         }
-        if ui.button("Open scenario JSON…").clicked()
+        let open_label = if self.kind == Kind::Calibration {
+            "Open sale history…"
+        } else {
+            "Open scenario JSON…"
+        };
+        if ui.button(open_label).clicked()
             && let Some(path) = rfd::FileDialog::new()
                 .set_title("Open scenario")
                 .add_filter("JSON scenario", &["json"])
                 .pick_file()
         {
             return Some(Action::Run(self.kind, Some(path)));
+        }
+        if self.kind == Kind::FireSale
+            && ui.button("Run with saved price fit…").clicked()
+            && let Some(input) = rfd::FileDialog::new()
+                .set_title("Open a fire-sale scenario")
+                .add_filter("JSON", &["json"])
+                .pick_file()
+            && let Some(fit) = rfd::FileDialog::new()
+                .set_title("Open a saved price-impact fit")
+                .add_filter("JSON", &["json"])
+                .pick_file()
+        {
+            return Some(Action::RunCalibrated { input, fit });
         }
         if self.run.is_some()
             && ui.button("Export JSON…").clicked()
@@ -139,6 +164,10 @@ impl Panel {
                 estimation_result(ui, run, &mut self.selected_detail, &mut self.network_map);
                 return;
             }
+            Some(Report::Calibration(report)) => {
+                calibration_result(ui, report);
+                return;
+            }
             None => {
                 ui.heading(self.kind.label());
                 ui.label(match self.kind {
@@ -147,6 +176,7 @@ impl Panel {
                     Kind::Funding => "Run the synthetic example to see how clearing shortfalls and tighter margin reduce the position a holder can finance.",
                     Kind::Regulatory => "Run the synthetic example to compare liquidity, funding and leverage before and after a loss.",
                     Kind::Estimation => "Run the synthetic example to see how missing bilateral exposures affect clearing results.",
+                    Kind::Calibration => "Estimate how much a sale changes the price, then check the estimate against later sales.",
                 });
                 return;
             }
@@ -242,6 +272,74 @@ impl Panel {
             ui.monospace(&run.input_digest);
         });
     }
+}
+
+fn calibration_result(ui: &mut egui::Ui, report: &calibration::Report) {
+    let unit = report.input.currency;
+    ui.label(
+        RichText::new(report.input.data_kind.to_string())
+            .color(ACCENT)
+            .strong(),
+    );
+    ui.heading("Price change from selling");
+    ui.label(format!(
+        "Asset {} · {} sales used to fit · {} later sales checked",
+        report.input.asset_id, report.fit_events, report.check_events
+    ));
+    let rows = [
+        ("Fit with less weight on outliers", &report.robust_fit),
+        ("Ordinary fit (least squares)", &report.least_squares),
+        ("No price impact", &report.no_impact),
+    ];
+    table(
+        ui,
+        "price-fit-measures",
+        &[
+            "Method",
+            "Price drop per unit sold",
+            "Average price error on later sales",
+        ],
+        rows.len(),
+        |ui, index| {
+            let (label, row) = rows[index];
+            ui.label(label);
+            ui.monospace(format!("{:.4} {unit}", row.price_impact));
+            ui.monospace(format!("{:.4} {unit}", row.check_mean_absolute_error));
+        },
+    );
+    if report.robust_fit.nonpositive_check_prices > 0 {
+        ui.colored_label(
+            ALERT,
+            "The fitted model reached zero or a negative price in the later check.",
+        );
+    } else if report.robust_fit.check_mean_absolute_error
+        > report.no_impact.check_mean_absolute_error
+    {
+        ui.colored_label(
+            ALERT,
+            "The fitted impact did worse on later sales than assuming no impact.",
+        );
+    }
+    egui::CollapsingHeader::new("Fitting details").show(ui, |ui| {
+        ui.label(format!(
+            "Fitted to sales known by {}",
+            utc(report.input.fit_through)
+        ));
+        ui.label(format!(
+            "Checked on later sales known by {}",
+            utc(report.input.evaluate_through)
+        ));
+        ui.label(format!(
+            "Earlier sales or revisions received after fitting {}",
+            report.records_after_fit_receipt
+        ));
+        ui.label(format!(
+            "Largest sale used in fitting {} units",
+            report.largest_fitted_sale
+        ));
+        ui.label(&report.input.reference_source);
+        ui.monospace(&report.input_sha256);
+    });
 }
 
 fn funding_result(ui: &mut egui::Ui, run: &FundingRun, selected: &mut usize) {
