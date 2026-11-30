@@ -24,6 +24,10 @@ pub fn preview(db: &Path, selection: &Selection, cutoff: &str) -> Result<Preview
         Selection::Imported(id) => Store::open(db)?.dataset(id)?,
         Selection::Example => Dataset::example()?,
     };
+    inspect(&data, cutoff)
+}
+
+pub(crate) fn inspect(data: &Dataset, cutoff: chrono::DateTime<chrono::Utc>) -> Result<Preview> {
     let inputs = data.as_of(cutoff);
     let certificate = inputs.certify()?;
     Ok(Preview {

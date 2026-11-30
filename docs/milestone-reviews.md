@@ -43,4 +43,4 @@ Layered clearing, coupled fire sales, funding, balance sheet stress, and network
 
 ## Milestone 4
 
-Portable backup and restore, historical CSV and Parquet data, bilateral exposures and archived jobs passed the hosted checks. Native review verified the exposure cutoff and recovered an original job result file byte for byte. The development bundle met the initial startup and idle memory targets on both arm64 systems. Run recovery, new report formats and distribution checks remain open. [Migration and release process review](reviews/migration-release.md)
+Portable backup and restore, historical CSV and Parquet data, bilateral exposures and archived jobs passed the hosted checks. Native review verified the exposure cutoff, recovered an original job result file byte for byte, and confirmed that completed and canceled clearing jobs persisted. The development bundle met the initial startup and idle memory targets on both arm64 systems. Report and distribution reviews remain open. [Migration and release process review](reviews/migration-release.md)

@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   offline-slice:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     env:
       MACOSX_DEPLOYMENT_TARGET: '15.0'

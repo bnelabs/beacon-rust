@@ -37,6 +37,14 @@ fn write_new_file(destination: &Path, write: impl FnOnce(&mut File) -> Result<()
 }
 
 pub fn write(run: &Run, destination: &Path) -> Result<()> {
+    write_bundle(run, destination, false)
+}
+
+pub(crate) fn write_report(run: &Run, destination: &Path) -> Result<()> {
+    write_bundle(run, destination, true)
+}
+
+fn write_bundle(run: &Run, destination: &Path, report: bool) -> Result<()> {
     let parent = destination
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
@@ -109,6 +117,9 @@ pub fn write(run: &Run, destination: &Path) -> Result<()> {
     }
     csv.flush()?;
     csv_file.sync_all()?;
+    if report {
+        crate::reports::write(run, staging.path())?;
+    }
     renameat_with(
         CWD,
         staging.path(),

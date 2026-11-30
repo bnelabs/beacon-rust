@@ -686,18 +686,31 @@ impl Desktop {
         });
     }
 
-    fn export(&mut self, ctx: &egui::Context) {
+    fn export(&mut self, ctx: &egui::Context, report: bool) {
         let Some(run) = &self.run else { return };
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Create result folder")
-            .set_file_name("BEACON Result")
+            .set_title("Create an export folder")
+            .set_file_name(if report {
+                "BEACON Clearing Report"
+            } else {
+                "BEACON Result"
+            })
             .save_file()
         else {
             return;
         };
         let run = run.clone();
-        self.work(ctx, "Writing JSON and CSV…", move || {
-            export::write(&run, &path)?;
+        let caption = if report {
+            "Writing the report and replay files…"
+        } else {
+            "Writing JSON and CSV…"
+        };
+        self.work(ctx, caption, move || {
+            if report {
+                export::write_report(&run, &path)?;
+            } else {
+                export::write(&run, &path)?;
+            }
             Ok(Update::Exported(path))
         });
     }
@@ -765,7 +778,7 @@ impl Desktop {
         ui.add_space(16.0);
         ui.separator();
         ui.add_space(9.0);
-        ui.label(RichText::new("As of (UTC)").strong());
+        ui.label(RichText::new("Known by (UTC)").strong());
         let cutoff = ui.add(
             egui::TextEdit::singleline(&mut self.cutoff)
                 .font(TextStyle::Monospace)
@@ -786,7 +799,7 @@ impl Desktop {
         if ui
             .add_enabled(
                 self.selected.is_some(),
-                egui::Button::new("Inspect vintage"),
+                egui::Button::new("Show available data"),
             )
             .clicked()
             || (self.selected.is_some() && enter)
@@ -1005,6 +1018,7 @@ impl Desktop {
         let mut clear = false;
         let mut queue = false;
         let mut export = false;
+        let mut report = false;
         ui.horizontal(|ui| {
             clear = ui.button("Run clearing").clicked();
             queue = ui.button("Queue run").clicked();
@@ -1014,12 +1028,15 @@ impl Desktop {
                     egui::Button::new("Export JSON and CSV…"),
                 )
                 .clicked();
+            report = ui
+                .add_enabled(self.run.is_some(), egui::Button::new("Save report…"))
+                .clicked();
         });
         let ctx = ui.ctx().clone();
         if clear || queue {
             self.clear(&ctx, queue);
-        } else if export {
-            self.export(&ctx);
+        } else if export || report {
+            self.export(&ctx, report);
         }
         if let Some(run) = &self.run {
             result_view(ui, run);
@@ -1323,20 +1340,20 @@ pub(crate) fn result_view(ui: &mut egui::Ui, run: &Run) {
     ui.add_space(13.0);
     ui.label(
         RichText::new(format!(
-            "Total shortfall {} {unit} · paid {} of {}",
+            "Unpaid obligations {} {unit} · paid {} of {}",
             result.total_shortfall, result.total_paid, result.total_nominal
         ))
         .size(17.0)
         .strong(),
     );
     let (state, color) = if result.converged {
-        ("Converged", ACCENT)
+        ("Settled", ACCENT)
     } else {
-        ("Did not converge", ALERT)
+        ("Did not settle", ALERT)
     };
     ui.label(
         RichText::new(format!(
-            "{state} in {} iterations · max residual {:.3e} {unit}",
+            "{state} after {} rounds · largest remaining error {:.3e} {unit}",
             result.iterations, result.residual_max_abs,
         ))
         .color(color),

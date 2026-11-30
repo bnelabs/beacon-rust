@@ -11,9 +11,11 @@ beacon-core = { path = "../beacon-core" }
 chrono.workspace = true
 clap = { version = "4.6", features = ["derive"] }
 csv.workspace = true
+pdf-writer = "=0.15.0"
 redb = "5"
 rmcp = { version = "=3.12.0", default-features = false, features = ["server", "macros", "schemars", "transport-io"] }
 rustix = { version = "1.1", features = ["fs"] }
+rust_xlsxwriter = "=0.105.0"
 serde.workspace = true
 serde_json.workspace = true
 tempfile = "3.27"

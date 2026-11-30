@@ -97,7 +97,17 @@ beacon --db workspace.redb job list
 beacon --db workspace.redb job result 1 --output saved-run
 ```
 
-Reviewed revision `2dd7b54` on 30 November 2026. The hosted checks recovered a running job only after its worker lock was released, retried the exact saved request, and refused a late result after cancellation. A fresh bundle verified repeat submission, queued cancellation, exact replay and job results after workspace restore. Native queue review remains open. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46415479964)
+Reviewed revision `2dd7b54` on 30 November 2026. The hosted checks recovered a running job only after its worker lock was released, retried the exact saved request, and refused a late result after cancellation. A fresh bundle verified repeat submission, queued cancellation, exact replay and job results after workspace restore. On the M1 Air, the first example job finished with USD 14 unpaid and zero remaining solver error. A later job stayed canceled in the history. Both states and the first result were readable after quitting with network access denied. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46415479964)
+
+## Clearing reports
+
+Select **Save report** after a clearing run to create one folder with a printable PDF, an Excel workbook, and the JSON and CSV replay files. The PDF shows the main results and largest unpaid amounts. The workbook includes each institution, the direction and amount of its obligations, the cutoff and both input and scenario digests. BEACON writes all four files to a new folder once all formats are ready.
+
+The original platform summary exposed job and source counts in a JSON download. Its detailed reports were linked to a particular legacy job and could read an adjacent time-series file. The Rust clearing report uses the verified result file itself, so a report can be recreated after moving it to another workspace. The archive keeps original result attachments for comparison. [Legacy summary export](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/api/routes/reports.py#L50-L73) · [Legacy detailed report](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/api/routes/reports_v2.py#L262-L292)
+
+```sh
+beacon report saved-run/result.json --output clearing-report
+```
 
 ## Release measurement
 

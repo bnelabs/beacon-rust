@@ -14,6 +14,8 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 from types import ModuleType
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 import numpy as np
 
@@ -26,12 +28,18 @@ def reference_module(path, name):
     return kernel
 
 
-def verify_local_tools(binary, root):
+def verify_local_tools(binary, root, modern=False):
     with subprocess.Popen(
         [str(binary), "mcp"], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, text=True,
     ) as client:
         def send(method, parameters, request_id=None):
+            if modern:
+                parameters = {**parameters, "_meta": {
+                    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                    "io.modelcontextprotocol/clientInfo": {"name": "beacon-hosted-verification", "version": "1"},
+                    "io.modelcontextprotocol/clientCapabilities": {},
+                }}
             message = {"jsonrpc": "2.0", "method": method, "params": parameters}
             if request_id is not None:
                 message["id"] = request_id
@@ -48,16 +56,20 @@ def verify_local_tools(binary, root):
             return response
 
         try:
-            initialization = send("initialize", {
-                "protocolVersion": "2025-11-25", "capabilities": {},
-                "clientInfo": {"name": "beacon-hosted-verification", "version": "1"},
-            }, 1)["result"]
+            if modern:
+                initialization = send("server/discover", {}, 1)["result"]
+            else:
+                initialization = send("initialize", {
+                    "protocolVersion": "2025-11-25", "capabilities": {},
+                    "clientInfo": {"name": "beacon-hosted-verification", "version": "1"},
+                }, 1)["result"]
+                send("notifications/initialized", {})
             assert initialization["serverInfo"]["name"] == "beacon-rust"
-            send("notifications/initialized", {})
             listed = send("tools/list", {}, 2)["result"]["tools"]
             assert {tool["name"] for tool in listed} == {
                 "list_datasets", "inspect_cutoff", "run_clearing", "fit_sale_impact", "run_fitted_fire_sale"
             }
+            assert all(tool["annotations"]["readOnlyHint"] for tool in listed)
             def call(name, arguments, request_id):
                 return send("tools/call", {"name": name, "arguments": arguments}, request_id)["result"]
 
@@ -627,6 +639,29 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         queued_result_dir = root / "queued-result"
         assert command("job", "result", queued["id"], "--output", queued_result_dir) == early
         assert command("replay", queued_result_dir / "result.json") == early
+        report_dir = root / "printable-clearing"
+        report = command("report", queued_result_dir / "result.json", "--output", report_dir)
+        assert report["scenario_digest"] == early["scenario_digest"]
+        assert {path.name for path in report_dir.iterdir()} == {
+            "summary.pdf", "clearing.xlsx", "result.json", "result.csv",
+        }
+        assert command("replay", report_dir / "result.json") == early
+        pdf = (report_dir / "summary.pdf").read_bytes()
+        assert pdf.startswith(b"%PDF-") and b"(USD 14.000)" in pdf
+        assert early["scenario_digest"].encode() in pdf
+        with ZipFile(report_dir / "clearing.xlsx") as workbook:
+            x = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+            contents = ElementTree.fromstring(workbook.read("xl/workbook.xml"))
+            assert [sheet.get("name") for sheet in contents.findall("x:sheets/x:sheet", x)] == [
+                "Overview", "Institutions", "Obligations",
+            ]
+            overview = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+            assert float(overview.find(".//x:c[@r='B3']/x:v", x).text) == 14.0
+            links = ElementTree.fromstring(workbook.read("xl/worksheets/sheet3.xml"))
+            assert len(links.findall("x:sheetData/x:row", x)) == 1 + len(
+                early["inputs"]["network"]["data"]["liabilities"]
+            )
+        command("report", queued_result_dir / "result.json", "--output", report_dir, error="Publish result folder")
         command("monitor", "threshold", "ecb-estr", "--above", "3")
         backup_file = root / "workspace.beacon-backup"
         restored_db = root / "restored.redb"
@@ -657,6 +692,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         assert command("job", "list", workspace=restored_db) == settled
         assert command("job", "result", queued["id"], workspace=restored_db) == early
         verify_local_tools(binary, root)
+        verify_local_tools(binary, root, modern=True)
         verify_assistant_provider(binary, root)
         command("backup", "restore", backup_file, restored_db, error="Choose a new file")
         print("A fresh restored database preserved the certified cutoff and monitoring threshold.")
@@ -665,6 +701,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         print("Archived exposure receipts gated the CSV and Snappy Parquet editions at the exact cutoff, including after restore.")
         print("The legacy job kept its original status, settings and exact result-file bytes through backup and restore.")
         print("Durable clearing kept idempotency, cancellation, exact replay and its result across restore.")
+        print("The printable report and workbook preserved the clearing totals, directed obligations, and replay evidence.")
         print("Balance sheet ratios and creditor losses matched BEACON 6.2.4 under its historical factor edition.")
         print("The funding shock, positions, margin and amplification matched the pinned spiral.")
         print("Coupled fire sale matched the pinned round path and zero-impact comparison.")

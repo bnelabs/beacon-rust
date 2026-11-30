@@ -80,15 +80,13 @@ impl Store {
     }
 
     pub fn catalogue(&self) -> Result<Vec<(String, String)>> {
-        let txn = self.0.begin_read()?;
-        let table = txn.open_table(DATASETS)?;
-        table
-            .iter()?
-            .map(|row| {
-                let (id, title) = row?;
-                Ok((id.value().to_owned(), title.value().to_owned()))
-            })
-            .collect()
+        read_catalogue(&self.0.begin_read()?)
+    }
+
+    pub(crate) fn readonly_catalogue(path: &Path) -> Result<Vec<(String, String)>> {
+        let database = ReadOnlyDatabase::open(path)?;
+        require_workspace(&database)?;
+        read_catalogue(&database.begin_read()?)
     }
 
     pub fn archive_existing(path: &Path) -> Result<Archive> {
@@ -302,12 +300,13 @@ impl Store {
     }
 
     pub fn dataset(&self, name: &str) -> Result<Dataset> {
-        let txn = self.0.begin_read()?;
-        let table = txn.open_table(VINTAGES)?;
-        let record = table
-            .get(name)?
-            .with_context(|| format!("Unknown dataset {name:?}."))?;
-        Ok(serde_json::from_slice(record.value())?)
+        read_dataset(&self.0.begin_read()?, name)
+    }
+
+    pub(crate) fn readonly_dataset(path: &Path, name: &str) -> Result<Dataset> {
+        let database = ReadOnlyDatabase::open(path)?;
+        require_workspace(&database)?;
+        read_dataset(&database.begin_read()?, name)
     }
 
     pub fn history(&self, feed: Feed) -> Result<MonitorHistory> {
@@ -392,6 +391,25 @@ fn require_workspace(db: &impl ReadableDatabase) -> Result<()> {
         "Unsupported or missing workspace schema."
     );
     Ok(())
+}
+
+fn read_catalogue(txn: &ReadTransaction) -> Result<Vec<(String, String)>> {
+    let table = txn.open_table(DATASETS)?;
+    table
+        .iter()?
+        .map(|row| {
+            let (id, title) = row?;
+            Ok((id.value().to_owned(), title.value().to_owned()))
+        })
+        .collect()
+}
+
+fn read_dataset(txn: &ReadTransaction, id: &str) -> Result<Dataset> {
+    let table = txn.open_table(VINTAGES)?;
+    let record = table
+        .get(id)?
+        .with_context(|| format!("Unknown dataset {id:?}."))?;
+    Ok(serde_json::from_slice(record.value())?)
 }
 
 fn read_legacy_catalogue(txn: &ReadTransaction) -> Result<Vec<ImportedSnapshot>> {

@@ -1,14 +1,13 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, calibration, fire_sale};
+use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, calibration, fire_sale, parse_cutoff};
 use rmcp::schemars::{self, JsonSchema};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::jobs;
 use crate::store::{Store, read_bounded};
-use crate::workflow::{Selection, parse_endowment, preview};
+use crate::workflow::{Selection, inspect, parse_endowment, preview};
 
 #[derive(Clone, Default)]
 pub(crate) struct Tools {
@@ -55,8 +54,8 @@ impl Tools {
         let Some(path) = &self.workspace else {
             return Ok(json!({"datasets": [], "sample_available": true}));
         };
-        let entries = jobs::with_store(path, Store::catalogue)
-            .context("Read the selected workspace catalogue.")?;
+        let entries =
+            Store::readonly_catalogue(path).context("Read the selected workspace catalogue.")?;
         Ok(json!({
             "total": entries.len(),
             "sample_available": true,
@@ -160,8 +159,9 @@ impl Tools {
                     .known_by
                     .as_deref()
                     .context("Enter a date or timestamp to inspect workspace data.")?;
-                preview(path, &Selection::Imported(id.clone()), cutoff)
-                    .context("Inspect the dataset and cutoff in the selected workspace.")
+                let data = Store::readonly_dataset(path, id)
+                    .context("Read the dataset from the selected workspace.")?;
+                inspect(&data, parse_cutoff(cutoff)?)
             }
             None => preview(
                 Path::new(""),

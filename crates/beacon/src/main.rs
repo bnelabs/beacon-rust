@@ -5,6 +5,7 @@ mod jobs;
 mod legacy;
 mod model_tools;
 mod monitoring;
+mod reports;
 mod scenarios;
 mod store;
 mod tool_server;
@@ -127,6 +128,12 @@ enum Command {
     Assistant {
         #[command(subcommand)]
         command: AssistantCommand,
+    },
+    /// Save a printable summary, workbook, and replay files from a clearing result.
+    Report {
+        result: PathBuf,
+        #[arg(long, value_name = "NEW_FOLDER")]
+        output: PathBuf,
     },
     #[cfg(target_os = "macos")]
     /// Launch an isolated desktop, measure readiness and idle memory, and exit.
@@ -444,6 +451,14 @@ fn main() -> Result<()> {
         #[cfg(target_os = "macos")]
         Some(Command::DesktopCheck) => print_json(&desktop::profile()?),
         Some(Command::Replay { result }) => print_json(&workflow::replay(&result)?),
+        Some(Command::Report { result, output }) => {
+            let run = workflow::replay(&result)?;
+            export::write_report(&run, &output)?;
+            print_json(&serde_json::json!({
+                "scenario_digest":run.scenario_digest,
+                "files":["summary.pdf","clearing.xlsx","result.json","result.csv"]
+            }))
+        }
         Some(Command::Mcp {
             sale_history,
             fire_sale_scenario,
@@ -560,6 +575,7 @@ fn main() -> Result<()> {
                     | Command::Scenario { .. }
                     | Command::Mcp { .. }
                     | Command::Assistant { .. }
+                    | Command::Report { .. }
                     | Command::Backup { .. },
                 ) => {
                     unreachable!()

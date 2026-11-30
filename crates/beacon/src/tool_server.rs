@@ -40,13 +40,17 @@ pub(crate) fn serve(tools: Tools) -> Result<()> {
 
 #[tool_router]
 impl Server {
-    #[tool(description = "List up to 100 datasets in the workspace chosen for this connection.")]
+    #[tool(
+        description = "List up to 100 datasets in the workspace chosen for this connection.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
     async fn list_datasets(&self) -> Result<CallToolResult, ErrorData> {
         self.calculate(|tools| tools.list_datasets()).await
     }
 
     #[tool(
-        description = "Check what was known at a date and whether a certified clearing network was available."
+        description = "Check what was known at a date and whether a certified clearing network was available.",
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn inspect_cutoff(
         &self,
@@ -56,7 +60,8 @@ impl Server {
     }
 
     #[tool(
-        description = "Run BEACON clearing. Return payments, unpaid obligations, defaults and the remaining solver error."
+        description = "Run BEACON clearing. Return payments, unpaid obligations, defaults and the remaining solver error.",
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn run_clearing(
         &self,
@@ -66,7 +71,8 @@ impl Server {
     }
 
     #[tool(
-        description = "Fit price impact and compare errors on later sales. Use the sample or the sale history selected for this connection."
+        description = "Fit price impact and compare errors on later sales. Use the sample or the sale history selected for this connection.",
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn fit_sale_impact(
         &self,
@@ -76,7 +82,8 @@ impl Server {
     }
 
     #[tool(
-        description = "Fit price impact and use it in a BEACON fire sale. Return the outcome and shortfall with and without price impact."
+        description = "Fit price impact and use it in a BEACON fire sale. Return the outcome and shortfall with and without price impact.",
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn run_fitted_fire_sale(
         &self,
