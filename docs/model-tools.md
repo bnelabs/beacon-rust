@@ -52,7 +52,7 @@ The setup contains the command and any local paths you selected. The assistant c
 
 ## Use a signed-in CLI from the browser
 
-Use a current version of Google Chrome on the Mac where Codex is installed and signed in with ChatGPT. Open Terminal in the folder containing the unzipped BEACON 0.5.0 app. Run:
+Use a current version of Google Chrome on the Mac where Codex is installed and signed in with ChatGPT. Open Terminal in the folder containing the unzipped BEACON 0.5.0 app and run the command below.
 
 ```sh
 "$PWD/BEACON.app/Contents/MacOS/beacon" browser-companion
@@ -86,12 +86,12 @@ The 0.2.0 bundle at `559da7a` passed the version, expanded model-card tool and f
 
 | Installed client | Local review result |
 | --- | --- |
-| Codex 0.171.0 | Loaded the BEACON command and arguments from a one-process configuration override. |
-| Antigravity CLI 1.5.15 | The generated entry matched the published workspace configuration. The installed `mcp list` command did not show the entry from the isolated project. Interactive discovery remains open. |
+| Codex 0.171.0 | Opened BEACON with a one-process configuration and a fresh, signed-out profile. It discovered the two allowed tools and called clearing. The returned March 2023 stress result matched the published checksum. |
+| Antigravity CLI 1.5.15 | `agy mcp add` and `agy mcp list` recorded BEACON as an enabled local tool server in an isolated profile. Agent Client Protocol (ACP) initialization worked. Starting a session with an empty account stopped before the server launched. [Antigravity setup](https://antigravity.google/docs/mcp#antigravity-cli) |
 | Claude Code 2.1.316 | Registered the generated command in a temporary configuration and reported the BEACON stdio server connected. |
-| OpenCode 2.2.6 | The CLI accepted registration in an isolated project's configuration. Its standalone list returned no configured servers. Tool discovery remains open. |
+| OpenCode 2.2.6 | Read the local registration from both user and project configuration. A new offline ACP session launched BEACON when the client supplied it. The standalone status list was empty. [OpenCode MCP setup](https://opencode.ai/docs/mcp-servers/) · [ACP session setup](https://agentclientprotocol.com/protocol/v1/session-setup) |
 
-The signed-in paths use each client's configuration and account. A paid-account model request has not been exercised for these checks.
+The WebAssembly app uses the companion on the same machine for browser pairing. The hosted browser test exercised deliberate connection and task submission, the local access code, and saving a calculation result. The Apple Silicon hosted test used a Codex fixture that called the actual BEACON tool server, rejected requests from unapproved origins, and returned the March 2023 stress result with its checksum. On an M1 Air, Chrome loaded the public site, paired with the fresh 0.5.0 archive and received the same calculation through the test CLI. The installed Codex also called the actual tool offline. A live request through an existing subscription remains to be verified. [Browser deployment and tests](https://github.com/bnelabs/beacon-rust/actions/runs/46480181367) · [Packaged companion checks](https://github.com/bnelabs/beacon-rust/actions/runs/46479611167)
 
 | Step | Review required |
 | --- | --- |

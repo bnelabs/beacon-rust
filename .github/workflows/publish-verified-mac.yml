@@ -1,0 +1,72 @@
+name: Publish a verified Mac archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag on main
+        required: true
+        type: string
+      verified_run:
+        description: Successful Apple Silicon run for the tagged commit
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: verified-mac-release-${{ inputs.tag }}
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      BUILD_RUN: ${{ inputs.verified_run }}
+    steps:
+      - name: Check provenance and publish the approved archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          commit="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+          ancestry="$(gh api "repos/$GH_REPO/compare/$commit...main" --jq .status)"
+          [[ "$ancestry" == ahead || "$ancestry" == identical ]]
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" | jq -e \
+            --arg commit "$commit" --arg repo "$GH_REPO" \
+            '.path == ".github/workflows/macos.yml" and .conclusion == "success" and
+             .head_sha == $commit and .head_repository.full_name == $repo' > /dev/null
+          gh run download "$BUILD_RUN" --name BEACON-macos-arm64 --dir approved
+          cd approved
+          shasum -a 256 -c SHA256SUMS.txt
+          unzip -tq BEACON-macos-arm64.zip
+          unzip -tq BIS-March-2023-study.zip
+
+          if gh release view "$TAG" --json isDraft >/dev/null 2>&1; then
+            gh release download "$TAG" --pattern BEACON-macos-arm64.zip --pattern SHA256SUMS.txt \
+              --pattern BIS-March-2023-study.zip --dir public
+            (cd public && shasum -a 256 -c SHA256SUMS.txt && unzip -tq BIS-March-2023-study.zip)
+            cmp BEACON-macos-arm64.zip public/BEACON-macos-arm64.zip
+            exit 0
+          fi
+
+          cat > release-notes.md <<EOF
+          **For Macs with an Apple chip (M series) and macOS 15 or later.**
+
+          Download **BEACON-macos-arm64.zip** from Assets and unzip it. **BIS-March-2023-study.zip** contains the public source rows, prepared CSV files and study notes.
+
+          BEACON is a work in progress. Expect bugs and incomplete workflows. Apple notarization is pending. macOS may ask you to review the app in Privacy & Security. [Apple's guidance](https://support.apple.com/en-us/102445)
+
+          [Changelog]($GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/CHANGELOG.md) · [Apple Silicon build and tests]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$BUILD_RUN)
+          EOF
+          gh release create "$TAG" --verify-tag --title "BEACON Rust ${TAG#v} · Development preview" \
+            --notes-file release-notes.md \
+            'BEACON-macos-arm64.zip#BEACON app for Apple Silicon' \
+            'SHA256SUMS.txt#App download checksum' \
+            'BIS-March-2023-study.zip#March 2023 study files'
