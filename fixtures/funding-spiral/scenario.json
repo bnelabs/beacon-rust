@@ -9,7 +9,6 @@
       "as_of": "2025-01-03T18:00:00Z",
       "data_kind": "synthetic",
       "unit": "USD",
-      "orientation": "debtor_to_creditor",
       "endowments": [
         { "institution": "Bank-A", "amount": 50.0 },
         { "institution": "Bank-B", "amount": 10.0 }
