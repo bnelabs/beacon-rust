@@ -4,7 +4,7 @@ The migration baseline is BEACON 6.2.4 at `2a7c4896cbcb3d2a79b79118d3e76038d3ae5
 
 | Original workflow | Migration track | Parity evidence |
 | --- | --- | --- |
-| Dashboard and Data Sources, collection pipeline, data catalogue, source configuration, quality gates, notifications and alert rules | Monitoring and release | Compare selectable sources by exact series key, unit, coverage, stale and refusal states. Verify sync progress, restart, threshold alerts, and access to certified offline data. |
+| Dashboard and Data Sources, collection pipeline, data catalogue, source configuration, quality gates, notifications and alert rules | Monitoring and release | Compare selectable sources by exact series key, unit, coverage, stale and refusal states. Verify sync progress, restart, threshold alerts, and access to certified offline data. [Source coverage](reviews/source-catalogue.md) |
 | Data Explorer, observation vintages, bilateral exposures and historical data quality | Offline slice, monitoring and migration | Verify identical observation periods, revisions, grain, nulls, orientation and timestamps against supported legacy artifacts. Inspect source and quality evidence from the displayed value. |
 | Risk Map, country profiles, institution analysis, exposure arcs and estimated networks | Scenario depth | Compare geographic and table views, measured and estimated vintages, uncertainty, and per-institution results with pinned cases. |
 | Scenario builder, clearing, liquidity spiral, coupled fire sales, regulatory translation and portfolio overlap | Scenario depth | Match declared channels, settings, bounds, defaults, losses and residuals. Verify replay with the exact input and settings. |
