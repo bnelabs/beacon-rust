@@ -39,6 +39,7 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --locked -p beacon-wasm --target wasm32-unknown-unknown -- -D warnings
+          cargo clippy --locked -p beacon --all-targets -- -D warnings
           cargo test --release --locked -p beacon-core
           cargo build --release --locked -p beacon-wasm --target wasm32-unknown-unknown
           mkdir -p dist/site/assets dist/site/pkg
