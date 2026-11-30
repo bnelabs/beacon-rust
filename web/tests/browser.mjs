@@ -35,7 +35,12 @@ async function collectFunding(page) {
   await page.getByLabel("Collect from").fill(fundingSelection.from);
   await page.getByLabel("Collect through").fill(fundingSelection.through);
   await page.getByRole("button", { name: "Collect and train" }).click();
-  await page.getByText("Collection and training complete. Saved in this browser workspace.").waitFor();
+  await page.waitForFunction(() => {
+    const status = document.querySelector("#liquidity-status");
+    return status?.classList.contains("error") || status?.textContent.includes("Saved in this browser workspace.");
+  }, undefined, { timeout: 18_000 });
+  assert.equal(await page.locator("#liquidity-status").textContent(),
+    "Collection and training complete. Saved in this browser workspace.");
 }
 
 test("liquidity collects both markets, trains in WebAssembly and reopens the map offline", { timeout: 45_000 }, async () => {
@@ -101,9 +106,10 @@ for (const [phone, engine] of [["iPhone 15", webkit], ["Pixel 7", chromium]]) {
     const browser = await engine.launch();
     await mkdir("dist/browser-review", { recursive: true });
     try {
-      const context = await browser.newContext({ ...devices[phone] });
+      const context = await browser.newContext({ ...devices[phone], serviceWorkers: "block" });
       await mockFunding(context, []);
       const page = await context.newPage();
+      page.setDefaultTimeout(10_000);
       await page.goto(url + "#training");
       await page.getByRole("heading", { name: "Liquidity stress", exact: true }).waitFor();
       await collectFunding(page);

@@ -98,10 +98,11 @@ jobs:
           path: dist/browser-review/*.png
           if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: inputs.review_liquidity
+        if: always() && inputs.review_liquidity
         with:
           name: liquidity-review
           path: dist/liquidity-review/evidence.json
+          if-no-files-found: ignore
 
   deploy:
     if: github.ref == 'refs/heads/codex/browser-wasm' || inputs.refresh_public_feeds

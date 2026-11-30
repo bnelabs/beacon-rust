@@ -320,6 +320,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
 
   get("stop").addEventListener("click", () => running?.abort());
   calendar.addEventListener("change", () => setDay(calendar.value));
+  calendar.addEventListener("input", () => setDay(calendar.value));
   get("next").addEventListener("click", () => setDay(dates.find((date) => date > calendar.value)));
   get("previous").addEventListener("click", () => setDay(dates.findLast((date) => date < calendar.value)));
   get("save").addEventListener("click", () => {
