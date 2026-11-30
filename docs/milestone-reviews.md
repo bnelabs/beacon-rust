@@ -38,4 +38,4 @@ Builds and benchmarks run on hosted CI. Native review uses an isolated local dir
 
 ## Milestone 3
 
-The [scenario depth process review](reviews/scenario-depth.md) traces the original seniority, fire-sale, funding, regulatory and estimation paths. Layered clearing is the first implementation.
+Layered clearing and coupled fire sales passed pinned numerical comparison and native export replay. The [scenario depth process review](reviews/scenario-depth.md) retains the funding, regulatory, estimation and network-view checks for the remaining scenario coverage.

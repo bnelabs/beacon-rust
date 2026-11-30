@@ -11,7 +11,7 @@ The pinned numerical baseline is BEACON 6.2.4. Each stage below records the decl
 | Translate balance-sheet results | The original translates losses to supported LCR, NSFR and leverage categories. It reports missing denominators and refuses inconsistent clearing outputs. | **Retain stated coverage and verify factors.** Pin the applicable rule edition. Compare worked cases and refusals before presenting the ratios in scenario results. |
 | Estimate an unobserved network | The original supports dense and sparse marginal completions and propagates structural uncertainty into clearing bands. | **Retain after measured-network checks.** Report marginal reconciliation, method and sample seed. Compare bounds, residuals and percentile ordering, and identify estimated inputs in the app and export. |
 
-The first implementation covers the layered scenario declaration, solver, desktop results and JSON replay. The wider scenario-depth review remains open.
+The layered and coupled fire-sale workflows are implemented and replayable through the desktop and CLI. The wider scenario-depth review remains open.
 
 ## Layered clearing verification
 
@@ -25,4 +25,8 @@ The hosted three-layer benchmark used 200 institutions, 597 liabilities, and 31 
 
 The port compiles one layered network per scenario and reuses it across clearing rounds and the zero-impact comparison. Only the external assets change between rounds. The intermediate path records clearing and liquidation quantities without duplicating the complete edge report at every round. The terminal settlement, when present, includes the layer and liability detail.
 
-The price-floor path records the attempted price and the sale that led to it. The rounded iteration threshold uses both price movement and realised sale proceeds. Each intermediate clearing must pass its own residual check before it can drive the next round. The hosted review compares the two-bank price, shortfall and proceeds paths with the pinned engine. The fixture also supplies a hand-calculated zero-impact comparison and replay check. [Original fire-sale tests](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/tests/test_fire_sale.py)
+The price-floor path records the attempted price and the sale that led to it. The convergence threshold uses both price movement and realised sale proceeds. Each intermediate clearing must pass its own residual check before it can drive the next round. [Original fire-sale tests](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/tests/test_fire_sale.py)
+
+Reviewed revision `ed4d99c` on 30 November 2026. **The coupled fire-sale slice passed.** The hosted arm64 workflow passed formatting, Clippy and 20 Rust tests. The fresh signed bundle matched the original round prices, shortfalls and sale proceeds. The fixed 200-institution, 20-asset benchmark had a median of 0.922 ms and a maximum of 1.884 ms across 31 coupled runs that included the zero-impact comparison. [Hosted Apple Silicon evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46395887990)
+
+On the M1 Air, the native example converged in three rounds at prices of USD 10, 7.50 and 5 per unit. Combined shortfall was USD 62.50, of which USD 12.50 came from price impact. The terminal layered residual was zero. The native export replayed byte for byte with network access denied. The app was closed, and the isolated bundle, data and replay files were removed.
