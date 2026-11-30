@@ -4,7 +4,7 @@
 
 An Apple Silicon app for checking financial data, seeing what was known on a chosen date, and testing how losses move between institutions. Core calculations run on your Mac. Reports carry the inputs and settings needed to reproduce the result.
 
-> **Work in progress.** Expect some bugs and incomplete workflows while BEACON 6.2.4 is migrated. The current 0.2.0 bundle is a development build. [Changelog](CHANGELOG.md) · [Migration progress](docs/milestone-reviews.md)
+> **Work in progress.** Expect some bugs and incomplete workflows while BEACON 6.2.4 is migrated. The current 0.3.0 bundle is a development build. [Changelog](CHANGELOG.md) · [Migration progress](docs/milestone-reviews.md)
 
 ![BEACON clearing the fictional three-bank dataset on Apple Silicon, with USD 14 unpaid and zero remaining calculation error](assets/screenshots/clearing.jpg)
 
@@ -51,7 +51,7 @@ Open **Guide → Start with your own data → Save CSV starter files**. The fold
 
 BEACON checks the declared identity, units, dates, revisions and amounts before saving the import. It records when the provider published the data when known and when your Mac first saw it. Values reported as missing remain visible. The monitoring screen refreshes a reviewed list of official series. A setup form for a custom live source is still in development. [CSV format](docs/offline-format-v1.md) · [Monitoring sources and checks](docs/monitoring.md)
 
-Keep private data outside the checkout or in its ignored `local/` folder. The checked-in examples use fictional data. [Backup, restore and migration](docs/reviews/migration-release.md)
+Moving files from BEACON 6.2.4? Use `beacon legacy export` to prepare a portable folder from an original snapshot, exposure manifest or job response. Then open the folder's `export.json` in **Workspace** or **Jobs**. Keep private data and its exports outside the checkout or in the ignored `local/` folder. [Migration and backups](docs/reviews/migration-release.md#prepare-an-export-from-beacon-624)
 
 ## Understand a model result
 

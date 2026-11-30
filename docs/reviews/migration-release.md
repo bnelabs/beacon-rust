@@ -31,18 +31,53 @@ Reviewed revision `e39fbb7` on 30 November 2026. **The backup and restore slice 
 
 The M1 Air review saved a backup through the native file panel, restored it into a new file and reopened it in **Workspace**. The output contained one dataset and one monitoring history. With networking denied, the bundled CLI returned byte-identical as-of and threshold responses from the original and restored databases. The review app was closed and the temporary bundle, databases and backup removed.
 
-## Legacy snapshot export
+## Prepare an export from BEACON 6.2.4
+
+Save a copy of the original files from the old installation. Keep each snapshot's table files beside its `snapshot.json`. Keep a bilateral exposure's stored matrix beside its manifest. For a job, save the response JSON and choose any associated report files you want to keep. Use a different output folder name for each command. [Original snapshot writer](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/data/snapshots.py#L248-L310) · [Original exposure writer](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/services/bilateral_exposure_store.py#L689-L746) · [Original job response](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/schemas/job.py#L19-L34)
+
+```sh
+beacon legacy export snapshot original/snapshot.json --output archived-snapshot
+beacon legacy export exposure original/interbank_bilateral_exposures.manifest.json --output archived-exposure
+beacon legacy export job original/job-response.json --instance old-workspace \
+  --attach original/summary.json --output archived-job
+```
+
+Each command creates a portable version 1 `export.json` and copies the associated files byte for byte. The current importer checks the prepared folder before the command publishes it. Preparation reads regular files, keeps the originals untouched, and works offline without a workspace. The output folder must be new. The folder can contain private records, so keep it with your local data.
+
+For a snapshot, the command takes each recorded filename from the original manifest and looks for it beside that manifest. It leaves the original machine paths out of the portable manifest. For exposures, `--matrix FILE` can point to a separately saved copy of the normalized CSV or Parquet. Use `--unit USD`, or another supported currency, only when the original units are known. For a job, repeat `--attach FILE` to copy additional result files. Paths held inside a job result are preserved as metadata.
+
+Reviewed 0.3.0 at `b91c925` on 30 November 2026. **The read-only export slice passed.** The hosted bundle prepared and reimported original-shaped CSV and Snappy Parquet snapshots, two exposure vintages, and a finished job with a result file. It preserved the stored Parquet index, missing value and nanosecond cutoff. The checks refused an outside file reference, a symbolic link, a size mismatch, a running job and a destination that already existed. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46448085969)
+
+On the M1 Air, the checksum- and signature-verified bundle prepared all three export types and imported them with networking denied. The snapshot was unavailable before capture and contained three panel rows at the exact cutoff. A new workspace restored the same snapshot and exposure answers and recovered the job attachment byte for byte. Every original file retained its checksum. The test used fictional data in an isolated folder.
+
+## Legacy snapshots
 
 The version 1 export wraps the BEACON 6.2.4 `snapshot.json` object. Each file declaration gives its original `code`, adjacent `filename`, and SHA-256 of the actual file bytes. The manifest identity is checked using the original sorted JSON fingerprint. The stored archive retains the 6.2.4 frame hash and the portable file digest as separate evidence. The legacy frame digest includes the pandas index and encodes a different hash basis. Original disk paths are discarded during import. [Original hashing contract](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/data/snapshots.py#L43-L58)
 
-For a CSV captured with its original index, set `csv.index_columns` to the number of leading index columns. Provide `mapping` with the provider, exact series key, unit, cadence, source and terms, plus `period_column`, `value_column`, and the ordered `entity_columns`. A scalar series has no entity columns. CSV shape and declared date bounds are checked. Blank values stay unavailable and duplicate dates are accepted when their declared entity keys differ. Known ambiguous BIS gap and ratio codes and the old FRED repo-rate label are held for review. An archival file without a supported mapping retains its digest and a review note.
+To make a table queryable, pass `--mappings mappings.json` during export. The file is a JSON object keyed by the exact dataset code in the original manifest. Each mapping defines the data provider, the full series key, the unit, and which columns contain the dates, values and any entity identifiers. Here's a fictional example.
 
-For Parquet from the legacy writer, use `parquet.index_columns` with the names of any stored index fields and the same optional `mapping`. The importer verifies the footer row count and original field order. The mapped columns can use textual dates, dates, or millisecond, microsecond and nanosecond timestamps, primitive numeric observations, and text or integer entity keys. Snappy decoding matches the legacy default. The input uses the same byte-digest and date-bound checks as CSV. [Legacy Parquet writer](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/data/snapshots.py#L297-L318)
+```json
+{
+  "EXAMPLE_PANEL": {
+    "provider": "Example",
+    "series_key": "EXAMPLE.RATIO",
+    "unit": "percent",
+    "cadence": "daily",
+    "source": "Fictional data archive",
+    "terms": "Synthetic data",
+    "period_column": "Date",
+    "value_column": "Value",
+    "entity_columns": ["Entity"]
+  }
+}
+```
+
+For a series without entity identifiers, use `"entity_columns": []`. The exporter checks the CSV fields against the declared data columns and records any leading row index fields. For Parquet it reads physical index field names from the pandas metadata when present. It checks the original data fields and row count. Mapped data can use textual dates, structured dates or timestamps through nanosecond precision, numeric observations, and text or integer entity keys as appropriate to the format. Blank observations stay unavailable. Multiple rows on the same date keep their declared entity keys. Known ambiguous BIS codes and the old FRED repo-rate label are marked for review. Tables without a mapping keep their original bytes, shape checks and a review note. [Parquet index metadata](https://arrow.apache.org/docs/python/pandas.html#handling-pandas-indexes) · [Legacy CSV and Parquet writer](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/data/snapshots.py#L297-L318)
 
 Select **Import legacy export** in **Workspace**. The archive retains both the historical certified capture time and the local Rust import time. **Legacy as of** uses the former for historical reproduction. Provider publication remains unknown for these snapshots. Reimport of identical content keeps the same local receipt. Backups carry the mapped rows and verification evidence. Rechecking file digests uses the original payload files. [Synthetic export](../../fixtures/legacy-snapshot/export.json)
 
 ```sh
-beacon --db workspace.redb legacy import fixtures/legacy-snapshot/export.json
+beacon --db workspace.redb legacy import archived-snapshot/export.json
 beacon --db workspace.redb legacy list
 beacon --db workspace.redb legacy as-of <snapshot-id> --cutoff 2025-01-04
 ```
@@ -55,14 +90,14 @@ Reviewed revision `a4338d6` on 30 November 2026. **The Snappy Parquet snapshot s
 
 ## Legacy bilateral exposures
 
-Wrap the persisted 6.2.4 `interbank_bilateral_exposures.manifest.json` as `manifest` in the portable version 1 export. Declare the adjacent normalized matrix filename, byte SHA-256 and format under `matrix`. This supports the original Snappy Parquet matrix and a CSV export of the same normalized rows. Use the original column order, `debtor,creditor,amount` with `as_of` when the manifest gives an economic date. Set `orientation` to `debtor_to_creditor` and set `unit` to the independently documented currency, or leave it undeclared. [Synthetic export](../../fixtures/legacy-exposure/export.json) · [Original matrix and manifest writer](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/services/bilateral_exposure_store.py#L689-L745)
+The export carries the original 6.2.4 manifest and an independent checksum for the adjacent normalized matrix. It supports the original Snappy Parquet matrix and a CSV of the same normalized rows. The matrix follows the original column order `debtor,creditor,amount`, with `as_of` when the manifest gives an economic date. An edge is the amount its debtor owes its creditor. The currency can remain unknown unless independently documented. [Synthetic export](../../fixtures/legacy-exposure/export.json) · [Original matrix and manifest writer](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/services/bilateral_exposure_store.py#L689-L745)
 
 The import checks the archived bytes, directed rows, institution list, gross notional and the consistency of legacy count and duplicate evidence. The original upload hash is retained as legacy evidence. The original upload bytes are needed to recheck that hash. The archive carries the separate economic time, historical upload time and receipt into the Rust workspace. Historical inspection selects the most recent matrix uploaded by the requested institution at the cutoff. The economic time falls back to upload time for an undated original. Use the regular certified input workflow to supply currency, source terms and endowments for clearing. [Original historical query](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/services/bilateral_exposure_store.py#L919-L975)
 
 In **Workspace**, select **Import legacy exposures**, then use **Exposure as of (UTC)** and **Inspect vintage**. The archive travels in portable workspace backups.
 
 ```sh
-beacon --db workspace.redb legacy exposure import fixtures/legacy-exposure/export.json
+beacon --db workspace.redb legacy exposure import archived-exposure/export.json
 beacon --db workspace.redb legacy exposure list
 beacon --db workspace.redb legacy exposure as-of "Synthetic Reporting Desk" --cutoff 2025-01-02
 ```
@@ -71,12 +106,12 @@ Reviewed revisions `8d00ce1` and `39c5bd6` on 30 November 2026. **The historical
 
 ## Legacy jobs and result files
 
-The portable job export wraps a completed or failed 6.2.4 job response in `job`, with a short `instance` label that identifies the original deployment without a server path or hostname. A completed job can have no separate files. For a job with files, declare each adjacent `filename`, `sha256` and `byte_size` in `artifacts`. Supported attachment extensions are JSON, CSV, Parquet, PDF, XLSX, text and Markdown, with 64 MiB total per job. The importer verifies and stores the exact bytes. It reads only the named adjacent regular files, independent of path references in the old result. [Original job response](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/schemas/job.py#L19-L34) · [Original report artifact lookup](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/api/routes/reports_v2.py#L42-L48) · [Synthetic job export](../../fixtures/legacy-job/export.json)
+The portable job export wraps a completed or failed 6.2.4 job response and uses a short `instance` label for the original deployment. A job may have no separate files. BEACON copies each selected attachment and records its filename, checksum and size. Supported extensions are JSON, CSV, Parquet, PDF, XLSX, text and Markdown. Limits are 32 attachments and 64 MiB total per job. The importer verifies and stores the exact bytes from the named adjacent files. [Original job response](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/schemas/job.py#L19-L34) · [Original report artifact lookup](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/api/routes/reports_v2.py#L42-L48) · [Synthetic job export](../../fixtures/legacy-job/export.json)
 
 The job summary retains its original state and timestamps, settings, result metadata and errors. A 6.2.4 cancellation appears as the original failed state with its cancellation message. Rust calculates the archive identity from the declared instance and original job ID. Repeat import preserves its first Rust receipt. A conflicting export for that identity is refused. In **Jobs**, import the manifest and use **Save a copy** to retrieve any verified result file. Backups retain the read-only record and attachments. [Original cancellation state](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/services/job_service.py#L146-L170)
 
 ```sh
-beacon --db workspace.redb legacy job import fixtures/legacy-job/export.json
+beacon --db workspace.redb legacy job import archived-job/export.json
 beacon --db workspace.redb legacy job list
 beacon --db workspace.redb legacy job show <archive-id>
 beacon --db workspace.redb legacy job extract <archive-id> summary.json saved-summary.json
@@ -116,5 +151,7 @@ Reviewed revision `715fa2d` on 30 November 2026. The hosted bundle passed report
 Run the bundled `beacon desktop-check` to open a fresh temporary workspace using the normal desktop renderer. Readiness is the first frame with workspace data loaded and controls enabled. The probe samples process resident memory after two seconds of settled time, closes the app, and removes the temporary workspace. It prints the elapsed milliseconds and resident bytes as JSON. The hosted workflow runs the probe wherever its arm64 runner has a macOS GUI session. The migration targets are a two-second startup and at most 200 MiB settled resident memory.
 
 Reviewed revision `ea204f0` on 30 November 2026. The hosted runner reached its first usable frame in 1,637 ms and used 107.50 MiB after two idle seconds. A new checksum- and signature-verified extraction on the M1 Air measured 329 ms and 165.33 MiB in a normal macOS session. The probe closed the native window and removed its data. The isolated bundle was then removed. The measurements cover an empty workspace and the ad hoc signed development artifact. [Hosted launch measurement](https://github.com/bnelabs/beacon-rust/actions/runs/46409022636)
+
+The 0.3.0 development bundle measured 367 ms and 170.36 MiB on the M1 Air. The hosted runner measured 2,441 ms and 130.17 MiB. Idle memory remains within the initial limit on both systems. The hosted launch exceeded the two-second target in this run. [0.3.0 launch measurement](https://github.com/bnelabs/beacon-rust/actions/runs/46448085969)
 
 The packaging script supports a distribution build when the hosted runner has both an organization-owned Developer ID Application identity and an Apple notarization profile. It enables the hardened runtime, sends the signed bundle for Apple review, attaches the accepted ticket, and verifies the final app before creating the ZIP checksum. The development workflow uses its ad hoc signing path. No distribution credentials were configured during this review. Final distribution still needs those credentials and a clean-account launch of the signed archive. [Apple distribution signing and notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) · [Command-line notarization steps](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
