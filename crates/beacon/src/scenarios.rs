@@ -22,25 +22,6 @@ pub fn replay_layers(path: &Path) -> Result<LayeredRun> {
     Ok(exported.replay()?)
 }
 
-#[cfg(target_os = "macos")]
-pub fn save_result(run: &impl serde::Serialize, destination: &Path) -> Result<()> {
-    use anyhow::Context;
-    use std::io::Write;
-
-    let parent = destination
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let mut staged = tempfile::NamedTempFile::new_in(parent)?;
-    serde_json::to_writer_pretty(&mut staged, run)?;
-    staged.write_all(b"\n")?;
-    staged.as_file().sync_all()?;
-    staged
-        .persist_noclobber(destination)
-        .with_context(|| format!("Save a new result at {}", destination.display()))?;
-    Ok(())
-}
-
 pub fn run_fire_sale(
     input: Option<&Path>,
     max_rounds: Option<u32>,

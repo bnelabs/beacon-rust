@@ -8,6 +8,25 @@ use chrono::{DateTime, Utc};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use serde::Serialize;
 
+pub(crate) fn write_json(value: &impl Serialize, destination: &Path) -> Result<()> {
+    let parent = destination
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut staged = tempfile::NamedTempFile::new_in(parent)?;
+    {
+        let mut output = BufWriter::new(staged.as_file_mut());
+        serde_json::to_writer_pretty(&mut output, value)?;
+        output.write_all(b"\n")?;
+        output.flush()?;
+    }
+    staged.as_file().sync_all()?;
+    staged
+        .persist_noclobber(destination)
+        .with_context(|| format!("Save a new file at {}", destination.display()))?;
+    Ok(())
+}
+
 pub fn write(run: &Run, destination: &Path) -> Result<()> {
     let parent = destination
         .parent()

@@ -29,4 +29,6 @@ Without `--db`, the app and CLI use `~/Library/Application Support/BEACON/beacon
 
 Keep private input files in the ignored `local/` directory or outside the checkout. Committed fixtures use synthetic data.
 
+Use **Workspace** to save and verify a portable backup or restore it into a new database. [Backup and restore commands](docs/reviews/migration-release.md#workspace-backup)
+
 The [scenario guide](docs/scenarios.md) covers seniority clearing, coupled fire sales, the funding spiral, balance sheet stress and network estimation. See [monitoring and source contracts](docs/monitoring.md) and [the v1 format and clearing example](docs/offline-format-v1.md) for column definitions, certification rules and the hand calculation. [Migration plan](docs/rust-migration-plan.md) · [Milestone reviews](docs/milestone-reviews.md) · [Pinned BEACON 6.2.4 reference](https://github.com/bnelabs/beacon/tree/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8)

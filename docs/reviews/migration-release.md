@@ -1,0 +1,28 @@
+# Migration and release process review
+
+The legacy source is BEACON 6.2.4. Migration works from user-supplied exports and preserves the original artifacts for comparison and rollback. The Rust checkout contains synthetic fixtures and reference links. [Pinned source](https://github.com/bnelabs/beacon/tree/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8)
+
+| Process | Original behavior | Migration decision and check |
+| --- | --- | --- |
+| Certified snapshots | `snapshot.json` stores a canonical fingerprint, a separate frame hash per dataset, a job identifier, capture time, and file references. Parquet is preferred, with CSV as fallback. The original frame digest comes from pandas values and index. | Verify the original manifest identity and each file against a portable byte digest. Retain the legacy fingerprint as evidence alongside the Rust import digest. Preserve schema and row evidence and label the verification basis. Read only the explicitly declared files in the export folder. |
+| Observation vintage backfill | The backfill uses the snapshot capture time for certified publications and refuses whole series when repeated dates reveal a panel or another unrepresented grain. The observations API exposes source, revision basis, snapshot ID, region and publication. | Keep the legacy availability basis and captured timestamp. Record Rust import and certification separately. Require an explicit mapping to the full series identity and preserve nulls and entity grain. Quarantine ambiguous historical BIS keys and the legacy repo-rate label. Compare pre- and post-revision as-of results. |
+| Exposure vintages | Exposure uploads distinguish an economic date from the upload receipt. A cutoff before that upload returns unavailable. | Preserve both clocks, units and debtor/creditor orientation. Compare by institution ID from an archived declared export. Refuse missing cash or direction when the graph is requested for clearing. |
+| Archived jobs and results | A job row holds processing state, parameters, result metadata and timestamps. The workflow can reference separate files for available results. | Preserve the archived terminal status and supported result metadata. Verify declared payload digests. Keep archived runs readable with their original settings and claim scope. Distinguish them in the run history from locally computed results. |
+| Local job recovery | The original stores the job row, sends work to Celery, and later stores its task ID. Cancellation depends on a revoke signal. | Persist an attempt before running it, fence late completions, and keep cancellation and interrupted runs visible across restart. Check repeated submission, interruption, cancellation and artifact publication with a fresh local store. |
+| Portable backup and restore | The service relies on the server database and filesystem artifacts. | Take a single committed database view. Carry a format version and integrity digest. Restore to a new store and verify earlier as-of answers and monitoring rules. Exercise damaged backups and collisions at the restore destination. |
+| Reporting and distribution | The original exports structured results and report files through the backend. The Rust job currently packages an ad hoc signed arm64 development bundle. | Verify CSV and JSON replay, archive compatibility, and the report formats needed by existing workflows. Measure cold start and settled memory from a fresh arm64 app and verify archive integrity before release. |
+
+[Snapshot contract](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/data/snapshots.py) · [Vintage backfill](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/results/vintage_backfill.py) · [As-of observation route](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/api/routes/observations.py) · [Exposure tests](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/tests/test_exposure_vintage.py) · [Job service](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/services/job_service.py)
+
+## Workspace backup
+
+Under **Workspace**, use **Save backup** or **Verify backup** on a local `.beacon-backup` file. **Restore to new file** validates the archive and creates a separate redb workspace. **Open workspace** selects it. Backup schema 1 carries all observation and exposure revisions and their receipts, provider histories, and threshold settings. Credentials stay in macOS Keychain. Scenario JSON and location annotations are separate files.
+
+The backup reads a committed redb snapshot and derives the archive from its stored records. It verifies record identities and the catalogue before writing. Restore checks the version, content digest and data invariants before constructing the database. The new database is staged beside its destination and published atomically to an unused filename. The source remains available in its original location.
+
+```sh
+beacon --db workspace.redb backup create checkpoint.beacon-backup
+beacon backup verify checkpoint.beacon-backup
+beacon backup restore checkpoint.beacon-backup restored.redb
+beacon --db restored.redb list
+```

@@ -1,13 +1,13 @@
 mod payload;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{Cadence, Observation, Series, Unit};
-use crate::{Result, digest, invalid};
+use crate::{Result, digest, invalid, valid_sha256};
 
 pub use payload::ProviderBatch;
 
@@ -228,6 +228,47 @@ impl MonitorHistory {
             refresh: None,
             threshold: None,
         }
+    }
+
+    pub fn feed(&self) -> Feed {
+        self.feed
+    }
+
+    pub(crate) fn validate_stored(&self) -> Result<()> {
+        if self
+            .threshold
+            .is_some_and(|threshold| !threshold.amount.is_finite())
+            || self
+                .refresh
+                .as_ref()
+                .is_some_and(|refresh| refresh.finished_at < refresh.started_at)
+        {
+            return Err(invalid(
+                "Invalid stored threshold or monitoring refresh timestamps.",
+            ));
+        }
+        let series = self.feed.contract().series();
+        let mut revisions = BTreeSet::new();
+        for row in &self.observations {
+            let data = &row.observation;
+            data.validate_series(&series)?;
+            let evidence = &row.response;
+            let window = evidence.request_window;
+            if row.certified_at < row.first_seen_at
+                || !(window.from..=window.through).contains(&data.period)
+                || !valid_sha256(&evidence.response_sha256)
+                || evidence
+                    .metadata_sha256
+                    .as_deref()
+                    .is_some_and(|hash| !valid_sha256(hash))
+                || !revisions.insert((data.period, data.revision))
+            {
+                return Err(invalid(
+                    "Invalid stored observation revision or response evidence.",
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub fn window(&self, today: NaiveDate) -> Window {

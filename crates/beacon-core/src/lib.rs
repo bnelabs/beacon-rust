@@ -1,3 +1,4 @@
+pub mod backup;
 mod clearing;
 pub mod estimation;
 pub mod fire_sale;
@@ -45,6 +46,13 @@ fn sha256(bytes: &[u8]) -> String {
         write!(hex, "{byte:02x}").expect("writing to a String cannot fail");
     }
     hex
+}
+
+fn valid_sha256(hash: &str) -> bool {
+    hash.len() == 64
+        && hash
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn digest(value: &impl Serialize) -> Result<String> {

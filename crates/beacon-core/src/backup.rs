@@ -1,0 +1,76 @@
+use std::collections::BTreeSet;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::monitoring::MonitorHistory;
+use crate::{Dataset, Result, digest, invalid};
+
+const VERSION: u32 = 1;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Archive {
+    pub schema_version: u32,
+    pub created_at: DateTime<Utc>,
+    pub content_sha256: String,
+    pub state: State,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct State {
+    pub datasets: Vec<Dataset>,
+    pub monitoring: Vec<MonitorHistory>,
+}
+
+impl Archive {
+    pub fn new(mut state: State, created_at: DateTime<Utc>) -> Result<Self> {
+        state
+            .datasets
+            .sort_unstable_by(|a, b| a.manifest().dataset_id.cmp(&b.manifest().dataset_id));
+        state
+            .monitoring
+            .sort_unstable_by_key(|history| history.feed().contract().id);
+        state.validate()?;
+        let content_sha256 = digest(&(VERSION, created_at, &state))?;
+        Ok(Self {
+            schema_version: VERSION,
+            created_at,
+            content_sha256,
+            state,
+        })
+    }
+
+    pub fn verify(&self) -> Result<()> {
+        if self.schema_version != VERSION {
+            return Err(invalid("Unsupported workspace backup version."));
+        }
+        if self.content_sha256 != digest(&(self.schema_version, self.created_at, &self.state))? {
+            return Err(invalid(
+                "The workspace backup digest does not match its contents.",
+            ));
+        }
+        self.state.validate()
+    }
+}
+
+impl State {
+    fn validate(&self) -> Result<()> {
+        let mut datasets = BTreeSet::new();
+        for dataset in &self.datasets {
+            if !datasets.insert(dataset.manifest().dataset_id.as_str()) {
+                return Err(invalid("The backup repeats a dataset ID."));
+            }
+            dataset.validate_stored()?;
+        }
+        let mut feeds = BTreeSet::new();
+        for history in &self.monitoring {
+            if !feeds.insert(history.feed().contract().id) {
+                return Err(invalid("The backup repeats a monitoring feed."));
+            }
+            history.validate_stored()?;
+        }
+        Ok(())
+    }
+}

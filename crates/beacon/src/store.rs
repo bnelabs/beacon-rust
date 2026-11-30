@@ -3,10 +3,13 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use beacon_core::backup::{Archive, State};
 use beacon_core::monitoring::{Feed, MonitorHistory};
 use beacon_core::{Batch, Dataset, ImportSummary, Manifest};
 use chrono::Utc;
-use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
+use redb::{
+    Database, ReadOnlyDatabase, ReadableDatabase, ReadableTable, TableDefinition, TableError,
+};
 
 const STORE_VERSION: u32 = 1;
 const METADATA: TableDefinition<&str, u32> = TableDefinition::new("metadata");
@@ -26,7 +29,20 @@ impl Store {
             .set_cache_size(16 * MIB as usize)
             .create(path)
             .with_context(|| format!("Open dataset store at {}", path.display()))?;
+        Self::prepare(db)
+    }
 
+    #[cfg(target_os = "macos")]
+    pub fn open_existing(path: &Path) -> Result<Self> {
+        let db = Database::builder()
+            .set_cache_size(16 * MIB as usize)
+            .open(path)
+            .with_context(|| format!("Open workspace at {}", path.display()))?;
+        require_workspace(&db)?;
+        Self::prepare(db)
+    }
+
+    fn prepare(db: Database) -> Result<Self> {
         let txn = db.begin_write()?;
         {
             let mut metadata = txn.open_table(METADATA)?;
@@ -56,6 +72,92 @@ impl Store {
                 Ok((id.value().to_owned(), title.value().to_owned()))
             })
             .collect()
+    }
+
+    pub fn archive_existing(path: &Path) -> Result<Archive> {
+        let db = ReadOnlyDatabase::open(path)
+            .with_context(|| format!("Read workspace at {}", path.display()))?;
+        require_workspace(&db)?;
+        let txn = db.begin_read()?;
+        let datasets = txn
+            .open_table(VINTAGES)?
+            .iter()?
+            .map(|entry| {
+                let (key, payload) = entry?;
+                let dataset: Dataset = serde_json::from_slice(payload.value())?;
+                if dataset.manifest().dataset_id != key.value() {
+                    bail!("A dataset disagrees with its stored ID.");
+                }
+                Ok(dataset)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let catalogue = txn
+            .open_table(DATASETS)?
+            .iter()?
+            .map(|entry| {
+                let (key, title) = entry?;
+                Ok((key.value().to_owned(), title.value().to_owned()))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        if !catalogue
+            .iter()
+            .map(|(key, title)| (key.as_str(), title.as_str()))
+            .eq(datasets.iter().map(|dataset| {
+                let manifest = dataset.manifest();
+                (manifest.dataset_id.as_str(), manifest.title.as_str())
+            }))
+        {
+            bail!("The workspace catalogue disagrees with its datasets.");
+        }
+        let monitoring = match txn.open_table(MONITOR) {
+            Ok(table) => table
+                .iter()?
+                .map(|entry| {
+                    let (key, payload) = entry?;
+                    let history: MonitorHistory = serde_json::from_slice(payload.value())?;
+                    if history.feed().contract().id != key.value() {
+                        bail!("A monitoring history disagrees with its stored feed ID.");
+                    }
+                    Ok(history)
+                })
+                .collect::<Result<Vec<_>>>()?,
+            Err(TableError::TableDoesNotExist(_)) => Vec::new(),
+            Err(error) => return Err(error.into()),
+        };
+        Ok(Archive::new(
+            State {
+                datasets,
+                monitoring,
+            },
+            Utc::now(),
+        )?)
+    }
+
+    pub(crate) fn restore_empty(&self, state: &State) -> Result<()> {
+        let txn = self.0.begin_write()?;
+        {
+            let mut catalogue = txn.open_table(DATASETS)?;
+            let mut datasets = txn.open_table(VINTAGES)?;
+            let mut monitoring = txn.open_table(MONITOR)?;
+            if catalogue.iter()?.next().is_some()
+                || datasets.iter()?.next().is_some()
+                || monitoring.iter()?.next().is_some()
+            {
+                bail!("Restore requires an empty workspace.");
+            }
+            for dataset in &state.datasets {
+                let manifest = dataset.manifest();
+                let encoded = serde_json::to_vec(dataset)?;
+                catalogue.insert(manifest.dataset_id.as_str(), manifest.title.as_str())?;
+                datasets.insert(manifest.dataset_id.as_str(), encoded.as_slice())?;
+            }
+            for history in &state.monitoring {
+                let encoded = serde_json::to_vec(history)?;
+                monitoring.insert(history.feed().contract().id, encoded.as_slice())?;
+            }
+        }
+        txn.commit()?;
+        Ok(())
     }
 
     pub fn dataset(&self, name: &str) -> Result<Dataset> {
@@ -138,6 +240,19 @@ impl Store {
     }
 }
 
+fn require_workspace(db: &impl ReadableDatabase) -> Result<()> {
+    let txn = db.begin_read()?;
+    let metadata = txn
+        .open_table(METADATA)
+        .context("Read workspace metadata")?;
+    let version = metadata.get("schema_version")?.map(|row| row.value());
+    anyhow::ensure!(
+        version == Some(STORE_VERSION),
+        "Unsupported or missing workspace schema."
+    );
+    Ok(())
+}
+
 pub fn default_path() -> Result<PathBuf> {
     let base = std::env::home_dir().context("Locate your home directory or pass --db.")?;
     Ok(base.join("Library/Application Support/BEACON/beacon.redb"))
@@ -191,6 +306,10 @@ mod tests {
         transaction.delete_table(MONITOR).unwrap();
         transaction.commit().unwrap();
         drop(store);
+
+        let archive = Store::archive_existing(&path).unwrap();
+        assert_eq!(archive.state.datasets.len(), 1);
+        assert!(archive.state.monitoring.is_empty());
 
         let store = Store::open(&path).unwrap();
         assert_eq!(

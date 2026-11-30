@@ -3,6 +3,7 @@
 .DS_Store
 /local/
 *.redb
+*.beacon-backup
 result.json
 result.csv
 .env

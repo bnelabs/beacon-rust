@@ -1,3 +1,4 @@
+mod backup;
 mod export;
 mod monitoring;
 mod scenarios;
@@ -14,6 +15,8 @@ mod desktop_monitor;
 mod desktop_network;
 #[cfg(target_os = "macos")]
 mod desktop_scenarios;
+#[cfg(target_os = "macos")]
+mod desktop_storage;
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -84,6 +87,11 @@ enum Command {
         #[command(subcommand)]
         command: ScenarioCommand,
     },
+    /// Save, verify, or restore a portable workspace backup.
+    Backup {
+        #[command(subcommand)]
+        command: BackupCommand,
+    },
     /// Recompute and verify the result using only the exported JSON.
     Replay { result: PathBuf },
 }
@@ -111,6 +119,23 @@ enum MonitorCommand {
         below: Option<f64>,
         #[arg(long)]
         clear: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum BackupCommand {
+    /// Save certified data and monitoring history from the selected workspace.
+    Create {
+        #[arg(value_name = "NEW_BACKUP_FILE")]
+        output: PathBuf,
+    },
+    /// Verify the content digest and workspace records.
+    Verify { archive: PathBuf },
+    /// Restore a verified archive into a new database file.
+    Restore {
+        archive: PathBuf,
+        #[arg(value_name = "NEW_DATABASE_FILE")]
+        destination: PathBuf,
     },
 }
 
@@ -226,6 +251,20 @@ fn main() -> Result<()> {
                 print_json(&scenarios::replay_layers(&result)?)
             }
         },
+        Some(Command::Backup { command }) => {
+            let summary = match command {
+                BackupCommand::Create { output } => {
+                    let db = args.db.map_or_else(store::default_path, Ok)?;
+                    backup::create(&db, &output)?
+                }
+                BackupCommand::Verify { archive } => backup::verify(&archive)?,
+                BackupCommand::Restore {
+                    archive,
+                    destination,
+                } => backup::restore(&archive, &destination)?,
+            };
+            print_json(&summary)
+        }
         Some(Command::Replay { result }) => print_json(&workflow::replay(&result)?),
         Some(Command::Demo {
             cutoff,
@@ -265,7 +304,12 @@ fn main() -> Result<()> {
                 ),
                 Some(Command::Monitor { command }) => monitor(&db, command),
                 None => launch(db),
-                Some(Command::Replay { .. } | Command::Demo { .. } | Command::Scenario { .. }) => {
+                Some(
+                    Command::Replay { .. }
+                    | Command::Demo { .. }
+                    | Command::Scenario { .. }
+                    | Command::Backup { .. },
+                ) => {
                     unreachable!()
                 }
             }

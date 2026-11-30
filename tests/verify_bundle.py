@@ -251,9 +251,9 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         root = Path(temporary)
         db = root / "new" / "beacon.redb"
 
-        def command(*args, error=None):
+        def command(*args, error=None, workspace=db):
             result = subprocess.run(
-                [str(binary), "--db", str(db), *map(str, args)],
+                [str(binary), "--db", str(workspace), *map(str, args)],
                 cwd=root,
                 text=True,
                 capture_output=True,
@@ -390,6 +390,22 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
             unique_solution=True,
         )
         print("Maximum entropy, the constrained sparse case, and clearing matched the pinned network reference.")
+        command("monitor", "threshold", "ecb-estr", "--above", "3")
+        backup_file = root / "workspace.beacon-backup"
+        restored_db = root / "restored.redb"
+        created = command("backup", "create", backup_file)
+        assert created["datasets"] == 1 and created["monitoring_histories"] == 1
+        assert created == command("backup", "verify", backup_file)
+        assert created == command("backup", "restore", backup_file, restored_db)
+        assert command("list", workspace=restored_db) == command("list")
+        assert command("as-of", "three-bank-example", "--cutoff", "2099-12-31", workspace=restored_db) == command(
+            "as-of", "three-bank-example", "--cutoff", "2099-12-31"
+        )
+        assert command("monitor", "status", "--feed", "ecb-estr", "--cutoff", "2099-12-31", workspace=restored_db) == command(
+            "monitor", "status", "--feed", "ecb-estr", "--cutoff", "2099-12-31"
+        )
+        command("backup", "restore", backup_file, restored_db, error="Choose a new file")
+        print("A fresh restored database preserved the certified cutoff and monitoring threshold.")
         print("Balance sheet ratios and creditor losses matched BEACON 6.2.4 under its historical factor edition.")
         print("The funding shock, positions, margin and amplification matched the pinned spiral.")
         print("Coupled fire sale matched the pinned round path and zero-impact comparison.")

@@ -10,9 +10,10 @@ use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 use crate::desktop_monitor::{self, Action};
 use crate::desktop_network::{self, NetworkView};
 use crate::desktop_scenarios::{self, Action as ScenarioAction};
+use crate::desktop_storage::{self, Action as StorageAction};
 use crate::store::Store;
 use crate::workflow::{Preview, Selection, parse_endowment, preview};
-use crate::{export, monitoring, scenarios};
+use crate::{backup, export, monitoring, scenarios};
 
 pub(crate) const INK: Color32 = Color32::from_rgb(24, 39, 51);
 pub(crate) const MUTED: Color32 = Color32::from_rgb(78, 96, 108);
@@ -48,15 +49,7 @@ pub fn launch(db: PathBuf) -> Result<()> {
                 egui::TextureOptions::LINEAR,
             );
             let mut app = Desktop::new(db, logo);
-            let path = app.db.clone();
-            app.work(ctx, "Opening local workspace…", move || {
-                let catalogue = Store::open(&path)?.catalogue()?;
-                let monitoring = monitoring::views(&path, &Feed::ALL, Utc::now())?;
-                Ok(Update::Opened {
-                    catalogue,
-                    monitoring,
-                })
-            });
+            app.open_workspace(ctx, app.db.clone(), false);
             Ok(Box::new(app))
         }),
     )
@@ -68,6 +61,7 @@ enum Page {
     Clearing,
     Monitoring,
     Scenarios,
+    Workspace,
 }
 
 struct Desktop {
@@ -91,6 +85,7 @@ struct Desktop {
 
 enum Update {
     Opened {
+        path: PathBuf,
         catalogue: Vec<(String, String)>,
         monitoring: Vec<View>,
     },
@@ -144,6 +139,53 @@ impl Desktop {
         std::thread::spawn(move || {
             let _ = sender.send(operation());
             ctx.request_repaint();
+        });
+    }
+
+    fn open_workspace(&mut self, ctx: &egui::Context, path: PathBuf, existing: bool) {
+        self.work(ctx, "Opening local workspace…", move || {
+            let catalogue = if existing {
+                Store::open_existing(&path)?.catalogue()?
+            } else {
+                Store::open(&path)?.catalogue()?
+            };
+            let monitoring = monitoring::views(&path, &Feed::ALL, Utc::now())?;
+            Ok(Update::Opened {
+                path,
+                catalogue,
+                monitoring,
+            })
+        });
+    }
+
+    fn storage_action(&mut self, ctx: &egui::Context, action: StorageAction) {
+        let (caption, verb) = match &action {
+            StorageAction::Save(_) => ("Saving a workspace backup…", "Backup saved"),
+            StorageAction::Verify(_) => ("Checking workspace backup…", "Backup verified"),
+            StorageAction::Restore { .. } => {
+                ("Restoring to a new workspace…", "Workspace restored")
+            }
+            StorageAction::Open(_) => ("Opening local workspace…", "Workspace opened"),
+        };
+        if let StorageAction::Open(path) = action {
+            self.open_workspace(ctx, path, true);
+            return;
+        }
+        let db = self.db.clone();
+        self.work(ctx, caption, move || {
+            let summary = match action {
+                StorageAction::Save(destination) => backup::create(&db, &destination)?,
+                StorageAction::Verify(archive) => backup::verify(&archive)?,
+                StorageAction::Restore {
+                    archive,
+                    destination,
+                } => backup::restore(&archive, &destination)?,
+                StorageAction::Open(_) => unreachable!("Handled workspace open"),
+            };
+            Ok(Update::Notice(format!(
+                "{verb} · Datasets {} · Monitoring histories {}",
+                summary.datasets, summary.monitoring_histories
+            )))
         });
     }
 
@@ -217,7 +259,7 @@ impl Desktop {
                     return;
                 };
                 self.work(ctx, "Writing replayable JSON…", move || {
-                    scenarios::save_result(run.as_ref(), &path)?;
+                    export::write_json(run.as_ref(), &path)?;
                     Ok(Update::Exported(path))
                 });
             }
@@ -635,11 +677,20 @@ impl eframe::App for Desktop {
         self.status = None;
         match update {
             Ok(Update::Opened {
+                path,
                 catalogue,
                 monitoring,
             }) => {
+                self.db = path;
                 self.catalogue = catalogue;
+                self.monitor = desktop_monitor::Panel::default();
                 self.monitor.update(monitoring);
+                self.selected = None;
+                self.cutoff = today();
+                self.inspected = None;
+                self.run = None;
+                self.network_map = desktop_network::Panel::default();
+                self.reset_override();
             }
             Ok(Update::Monitoring(views)) => self.monitor.update(views),
             Ok(Update::Scenario(run)) => self.scenarios.show_run(run),
@@ -690,6 +741,7 @@ impl eframe::App for Desktop {
                         (Page::Clearing, "Clearing"),
                         (Page::Monitoring, "Monitoring"),
                         (Page::Scenarios, "Scenarios"),
+                        (Page::Workspace, "Workspace"),
                     ] {
                         let selected = self.page == page;
                         let fill = if selected { ACCENT } else { INK };
@@ -747,6 +799,11 @@ impl eframe::App for Desktop {
                             self.scenario_action(&ui.ctx().clone(), action);
                         }
                     }
+                    Page::Workspace => {
+                        if let Some(action) = desktop_storage::sidebar(ui) {
+                            self.storage_action(&ui.ctx().clone(), action);
+                        }
+                    }
                 });
             });
         egui::CentralPanel::default()
@@ -762,6 +819,15 @@ impl eframe::App for Desktop {
                         ui.add_enabled_ui(active && self.job.is_none(), |ui| match self.page {
                             Page::Clearing => self.workspace(ui),
                             Page::Scenarios => self.scenarios.workspace(ui),
+                            Page::Workspace => {
+                                ui.heading("Local workspace");
+                                if let Some(name) = self.db.file_name() {
+                                    ui.monospace(name.to_string_lossy());
+                                }
+                                ui.add_space(7.0);
+                                ui.label(format!("{} imported datasets", self.catalogue.len()));
+                                ui.label("A backup includes data vintages, provider history and local thresholds.");
+                            }
                             Page::Monitoring => {
                                 if let Some(action) = self.monitor.workspace(ui) {
                                     self.monitor_action(&ui.ctx().clone(), action);

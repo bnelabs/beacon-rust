@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::fmt::Debug;
 
 use chrono::{DateTime, Utc};
@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ingest::{Batch, SourceHashes};
 use crate::model::{DataKind, Manifest, NetworkEdition, Observation};
-use crate::{Result, digest, invalid};
+use crate::{Result, digest, invalid, valid_sha256};
 
 pub const EXAMPLE_BEFORE: &str = "2025-01-06";
 pub const EXAMPLE_AFTER: &str = "2025-01-09";
@@ -45,7 +45,7 @@ impl Receipt {
             &self.raw_files.observations_sha256,
             &self.raw_files.exposures_sha256,
         ] {
-            if hash.len() != 64 || !hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+            if !valid_sha256(hash) {
                 return Err(invalid("Invalid SHA-256 in source evidence."));
             }
         }
@@ -85,6 +85,37 @@ impl ImportSummary {
 impl Dataset {
     pub fn manifest(&self) -> &Manifest {
         &self.manifest
+    }
+
+    pub(crate) fn validate_stored(&self) -> Result<()> {
+        let mut manifest = self.manifest.clone();
+        manifest.normalize()?;
+        if manifest != self.manifest {
+            return Err(invalid("The stored manifest is outside canonical order."));
+        }
+        let mut observations = BTreeSet::new();
+        for row in &self.observations {
+            row.data.validate(&manifest)?;
+            row.receipt.validate(manifest.data_kind)?;
+            if !observations.insert((row.data.key(), row.data.revision)) {
+                return Err(invalid(
+                    "The stored dataset repeats an observation vintage.",
+                ));
+            }
+        }
+        let mut editions = BTreeSet::new();
+        for row in &self.networks {
+            row.data.validate(&manifest.network)?;
+            row.receipt.validate(manifest.data_kind)?;
+            let mut canonical = row.data.clone();
+            canonical.normalize();
+            if canonical != row.data || !editions.insert(row.data.key()) {
+                return Err(invalid(
+                    "A stored network vintage repeats or is outside canonical order.",
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub fn import(
