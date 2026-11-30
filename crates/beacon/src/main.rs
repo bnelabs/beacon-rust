@@ -285,6 +285,18 @@ enum FedBorrowingCommand {
         #[arg(long, value_name = "NEW_FILE")]
         output: PathBuf,
     },
+    /// Collect dated releases using the Fed calendar, keeping any unavailable dates visible.
+    CollectRange {
+        #[arg(long)]
+        from: NaiveDate,
+        #[arg(long)]
+        through: NaiveDate,
+        /// Read an earlier archive and check the remaining releases.
+        #[arg(long)]
+        archive: Option<PathBuf>,
+        #[arg(long, value_name = "NEW_FILE")]
+        output: PathBuf,
+    },
     /// Add dated Fed HTML files to an archive without using the network.
     Import {
         #[arg(required = true, value_name = "HTML_FILE")]
@@ -1251,6 +1263,25 @@ fn fed_borrowing_command(command: FedBorrowingCommand) -> Result<()> {
             archive,
             output,
         } => (fed_borrowing::collect(history(archive)?, &release)?, output),
+        FedBorrowingCommand::CollectRange {
+            from,
+            through,
+            archive,
+            output,
+        } => {
+            let (archive, collection) =
+                fed_borrowing::collect_range(history(archive)?, from, through, |done, total| {
+                    if done.is_multiple_of(25) || done == total {
+                        eprintln!("{done}/{total} · Checking dated Fed releases");
+                    }
+                })?;
+            export::write_json(&archive, &output)?;
+            return print_json(&serde_json::json!({
+                "releases": archive.releases.len(),
+                "input_sha256": archive.input_sha256,
+                "collection": collection,
+            }));
+        }
         FedBorrowingCommand::Import {
             html,
             archive,

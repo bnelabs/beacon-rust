@@ -11,12 +11,98 @@ pub const SERIES: &str = "WLCFLPCL";
 pub const MAX_HTML_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_ARCHIVE_BYTES: usize = 1024 * 1024;
 pub const ARCHIVE_URL: &str = "https://www.federalreserve.gov/releases/h41/";
+pub const CALENDAR_URL: &str = "https://www.federalreserve.gov/releases/h41/releaseDates.json";
+pub const MAX_CALENDAR_BYTES: usize = 512 * 1024;
 const MAX_RELEASES: usize = 1_040;
 const TABLE_ONE: &str = "1. Factors Affecting Reserve Balances of Depository Institutions";
 const UNITS: &str = "Millions of dollars";
 
 pub fn release_url(day: NaiveDate) -> String {
     format!("{ARCHIVE_URL}{}/", day.format("%Y%m%d"))
+}
+
+#[derive(Debug, Serialize)]
+pub struct Calendar {
+    pub from: NaiveDate,
+    pub through: NaiveDate,
+    pub retrieved_at: DateTime<Utc>,
+    pub source_sha256: String,
+    pub release_dates: Vec<NaiveDate>,
+}
+
+#[derive(Deserialize)]
+struct CalendarYear {
+    #[serde(rename = "yearValue")]
+    year: String,
+    #[serde(rename = "Months")]
+    months: Vec<CalendarMonth>,
+}
+
+#[derive(Deserialize)]
+struct CalendarMonth {
+    #[serde(rename = "MonthValue")]
+    month: String,
+    #[serde(rename = "Dates")]
+    dates: Vec<String>,
+}
+
+impl Calendar {
+    pub fn from_json(
+        bytes: &[u8],
+        from: NaiveDate,
+        through: NaiveDate,
+        retrieved_at: DateTime<Utc>,
+    ) -> Result<Self> {
+        if bytes.is_empty() || bytes.len() > MAX_CALENDAR_BYTES {
+            return Err(invalid(
+                "The Federal Reserve calendar must be at most 512 KiB.",
+            ));
+        }
+        if from.year() < 2003
+            || through < from
+            || through.year() - from.year() > 11
+            || through > retrieved_at.with_timezone(&New_York).date_naive()
+        {
+            return Err(invalid(
+                "Choose published dates in up to 12 calendar years, from 2003 onward.",
+            ));
+        }
+        let periods: Vec<CalendarYear> = serde_json::from_slice(bytes)?;
+        let mut release_dates = std::collections::BTreeSet::new();
+        for year in periods {
+            for month in year.months {
+                for value in month.dates {
+                    let day = NaiveDate::parse_from_str(&value, "%Y%m%d").map_err(|_| {
+                        invalid("The Federal Reserve calendar contains an invalid date.")
+                    })?;
+                    if day < from || day > through {
+                        continue;
+                    }
+                    if value.len() != 8
+                        || day.format("%Y").to_string() != year.year
+                        || day.format("%Y%m").to_string() != month.month
+                        || !release_dates.insert(day)
+                    {
+                        return Err(invalid(
+                            "The Federal Reserve calendar repeats or mislabels a release date.",
+                        ));
+                    }
+                }
+            }
+        }
+        if release_dates.is_empty() {
+            return Err(invalid(
+                "The calendar has no Federal Reserve releases in this date range.",
+            ));
+        }
+        Ok(Self {
+            from,
+            through,
+            retrieved_at,
+            source_sha256: sha256(bytes),
+            release_dates: release_dates.into_iter().collect(),
+        })
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -219,7 +305,7 @@ impl Archive {
         Ok(())
     }
 
-    fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         if self.schema_version != 1
             || self.series != SERIES
             || self.releases.len() > MAX_RELEASES
