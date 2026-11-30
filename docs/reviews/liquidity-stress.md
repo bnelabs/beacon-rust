@@ -19,3 +19,28 @@ Each batch is limited to 2 MiB. Requests cover at most one calendar year. Secure
 - A map point represents a wholesale market. Signal summaries show deviations from their earlier typical levels. They describe what changed in the data. Its scope is market-wide activity. Historical dates are checked using the series collected in this run, which can include later corrections.
 
 The published event dates are retrospective checks of the detector. The existing BEACON 6.2.4 forecast review still requires a dated vintage archive, more markets and sealed later evaluations for a predictive claim. This detector uses a CPU and has a twelve-calendar-year input limit. High-frequency data and broader geographic coverage require additional source contracts and a larger historical evaluation. [September 2019 repo review](https://www.federalreserve.gov/econres/notes/feds-notes/what-happened-in-money-markets-in-september-2019-20200227.html) · [March 2020 market review](https://www.federalreserve.gov/publications/2020-november-financial-stability-report-borrowing.htm) · [March 2023 banking stress review](https://www.ecb.europa.eu/press/financial-stability-publications/fsr/html/ecb.fsr202305~65f8cb74d7.en.html) · [Forecast evidence](forecast-evidence.md)
+
+## First historical run
+
+The WebAssembly engine collected 33 bounded responses from April 2018 through December 2024 and replayed the exact result. It checked 23,177 normalized source fields and scored 2,364 later market sessions, 1,352 in the United States and 1,012 in the euro area. The earliest scored sessions were 1 August 2019 and 21 January 2021, respectively. Two US spread fields were withheld, and incomplete data or special calculations excluded 11 US dates and 3 euro-area dates. [Hosted official-data check](https://github.com/bnelabs/beacon-rust/actions/runs/46497708916)
+
+| Historical window | Market | Scored sessions | Model alerts | One-spread rule alerts |
+| --- | --- | ---: | ---: | ---: |
+| September 2019 repo squeeze | United States | 3 | 3 | 3 |
+| March 2020 dash for cash | United States | 5 | 5 | 4 |
+| March 2020 dash for cash | Euro area | 0 | — | — |
+| March 2023 banking stress | United States | 5 | 0 | 1 |
+| March 2023 banking stress | Euro area | 5 | 0 | 0 |
+| July–August 2023 comparison period | United States | 43 | 3 | 0 |
+| July–August 2023 comparison period | Euro area | 44 | 0 | 1 |
+
+On 17 September 2019, secured overnight borrowing was 295 basis points above the effective federal funds rate. The repo trade spread between its 99th and 25th percentiles reached 400 basis points. The detector flagged both increases alongside a wider spread among federal funds trades. Across all scored dates, the model flagged 168 US sessions and 74 euro-area sessions. Of those, 16 and 10 respectively fell near calendar quarter-end. The selected comparison interval is outside the named event windows and can still contain unusual funding conditions.
+
+**Release judgment.** This is a research workbench for inspecting observed wholesale funding. The historical checks show trade-offs against the one-spread rule and a clear coverage gap during the March 2023 banking episode. A forecasting review needs a separately sealed period, vintage data with release times, additional funding instruments and more independently labelled events. [Forecast evidence and release criteria](forecast-evidence.md)
+
+## Data and model review to extend coverage
+
+- Capture each release as it arrives with its market session, provider publication time when available, and local receipt time. This lets the same backtest check the information available at an exact past date.
+- Measure instruments that move differently during bank runs and collateral shortages. Compare wholesale borrowing, funding volumes, central bank borrowing and credit spreads before combining them into a score. A market's main overnight rate alone can miss stress elsewhere in its funding system.
+- Check multiple methods across the same unseen periods. Include the existing one-spread rule and this nearest-neighbor detector. Compare detection by event, alerts in labelled quiet periods, time to first alert, coverage and stability near policy changes and quarter-end.
+- For high-frequency collections, partition by market, source and time. Validate and aggregate chunks before calculating daily signals. Benchmark ingestion, peak memory and worker responsiveness at each larger volume. Use CPU, GPU or other accelerators according to those measurements.
