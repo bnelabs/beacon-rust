@@ -1,3 +1,5 @@
+pub(crate) mod prepare;
+
 use std::fs::File;
 use std::path::Path;
 
@@ -13,6 +15,7 @@ use crate::export;
 use crate::store::{ArchivedJobSummary, Store, read_bounded, read_file_bounded};
 
 const MAX_PAYLOAD: usize = 64 * 1024 * 1024;
+const MAX_MANIFEST: usize = 1024 * 1024;
 
 #[derive(Debug, Serialize)]
 pub struct Summary {
@@ -57,7 +60,7 @@ impl From<&ImportedSnapshot> for Summary {
 
 pub fn import(db: &Path, path: &Path) -> Result<ImportSummary> {
     let directory = path.parent().context("Choose a legacy export manifest.")?;
-    let export: Export = serde_json::from_slice(&read_bounded(path, 1024 * 1024)?)?;
+    let export: Export = serde_json::from_slice(&read_bounded(path, MAX_MANIFEST as u64)?)?;
     let snapshot = export.import(Utc::now(), |filename| {
         read_payload(directory, filename, MAX_PAYLOAD)
     })?;
@@ -71,7 +74,8 @@ pub fn import(db: &Path, path: &Path) -> Result<ImportSummary> {
 
 pub fn import_exposure(db: &Path, path: &Path) -> Result<(ImportedExposure, bool)> {
     let directory = path.parent().context("Choose a legacy exposure export.")?;
-    let export: exposure::Export = serde_json::from_slice(&read_bounded(path, 1024 * 1024)?)?;
+    let export: exposure::Export =
+        serde_json::from_slice(&read_bounded(path, MAX_MANIFEST as u64)?)?;
     let exposure = export.import(Utc::now(), |filename| {
         read_payload(directory, filename, MAX_PAYLOAD)
     })?;
@@ -86,7 +90,7 @@ pub struct JobImport {
 
 pub fn import_job(db: &Path, path: &Path) -> Result<JobImport> {
     let directory = path.parent().context("Choose a legacy job export.")?;
-    let export: jobs::Export = serde_json::from_slice(&read_bounded(path, 1024 * 1024)?)?;
+    let export: jobs::Export = serde_json::from_slice(&read_bounded(path, MAX_MANIFEST as u64)?)?;
     let archive = export.import(Utc::now(), |filename, size| {
         read_payload(directory, filename, size)
     })?;
@@ -104,17 +108,18 @@ pub fn save_job_artifact(archive: &ArchivedJob, filename: &str, destination: &Pa
 }
 
 fn read_payload(directory: &Path, filename: &str, limit: usize) -> beacon_core::Result<Vec<u8>> {
-    let payload = directory.join(filename);
-    let read = || -> Result<Vec<u8>> {
-        let descriptor = rustix::fs::open(
-            &payload,
-            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .with_context(|| format!("Read the regular export file {filename:?}"))?;
-        read_file_bounded(File::from(descriptor), &payload, limit as u64)
-    };
-    read().map_err(|error| beacon_core::Error::Invalid(error.to_string()))
+    read_regular_file(&directory.join(filename), limit)
+        .map_err(|error| beacon_core::Error::Invalid(error.to_string()))
+}
+
+fn read_regular_file(path: &Path, limit: usize) -> Result<Vec<u8>> {
+    let descriptor = rustix::fs::open(
+        path,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .with_context(|| format!("Read the regular export file {}", path.display()))?;
+    read_file_bounded(File::from(descriptor), path, limit as u64)
 }
 
 pub fn list(db: &Path) -> Result<Vec<Summary>> {

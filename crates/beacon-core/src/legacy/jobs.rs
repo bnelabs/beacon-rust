@@ -10,9 +10,9 @@ use crate::{Result, digest, invalid, sha256, valid_sha256};
 
 const VERSION: u32 = 1;
 pub const MAX_ARTIFACT_BYTES: usize = 64 * 1024 * 1024;
-const MAX_ARTIFACTS: usize = 32;
+pub const MAX_ARTIFACTS: usize = 32;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Export {
     schema_version: u32,
@@ -90,6 +90,15 @@ pub struct ArchivedJob {
 }
 
 impl Export {
+    pub fn from_record(instance: String, job: Record, artifacts: Vec<ArtifactSpec>) -> Self {
+        Self {
+            schema_version: VERSION,
+            instance,
+            job,
+            artifacts,
+        }
+    }
+
     pub fn import(
         mut self,
         imported_at: DateTime<Utc>,
@@ -121,6 +130,17 @@ impl Export {
         };
         archive.import_sha256 = archive.calculate_digest()?;
         Ok(archive)
+    }
+}
+
+impl ArtifactSpec {
+    pub fn from_payload(filename: String, bytes: &[u8]) -> Result<Self> {
+        validate_filename(&filename)?;
+        Ok(Self {
+            filename,
+            sha256: sha256(bytes),
+            byte_size: bytes.len(),
+        })
     }
 }
 

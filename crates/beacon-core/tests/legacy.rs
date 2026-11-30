@@ -62,6 +62,7 @@ fn snappy_parquet_preserves_timestamp_precision_and_optional_values() {
 
     use parquet::basic::Compression;
     use parquet::data_type::{ByteArray, ByteArrayType, DoubleType, Int64Type};
+    use parquet::file::metadata::KeyValue;
     use parquet::file::properties::WriterProperties;
     use parquet::file::writer::SerializedFileWriter;
     use parquet::schema::parser::parse_message_type;
@@ -81,6 +82,7 @@ fn snappy_parquet_preserves_timestamp_precision_and_optional_values() {
                 REQUIRED INT64 Date (TIMESTAMP(NANOS,true));
                 REQUIRED BINARY Entity (UTF8);
                 OPTIONAL DOUBLE Value;
+                REQUIRED INT64 __index_level_0__;
             }",
             )
             .unwrap(),
@@ -88,6 +90,10 @@ fn snappy_parquet_preserves_timestamp_precision_and_optional_values() {
         let properties = Arc::new(
             WriterProperties::builder()
                 .set_compression(Compression::SNAPPY)
+                .set_key_value_metadata(Some(vec![KeyValue {
+                    key: "pandas".into(),
+                    value: Some(r#"{"index_columns":["__index_level_0__"]}"#.into()),
+                }]))
                 .build(),
         );
         let mut writer = SerializedFileWriter::new(&mut payload, schema, properties).unwrap();
@@ -111,6 +117,12 @@ fn snappy_parquet_preserves_timestamp_precision_and_optional_values() {
             .write_batch(&[2.50, 2.75], Some(&[1, 0, 1]), None)
             .unwrap();
         values.close().unwrap();
+        let mut index = group.next_column().unwrap().unwrap();
+        index
+            .typed::<Int64Type>()
+            .write_batch(&[4, 7, 12], None, None)
+            .unwrap();
+        index.close().unwrap();
         group.close().unwrap();
         writer.close().unwrap();
     }
@@ -120,7 +132,7 @@ fn snappy_parquet_preserves_timestamp_precision_and_optional_values() {
     file.insert("filename".to_owned(), serde_json::json!("panel.parquet"));
     file.insert(
         "parquet".to_owned(),
-        serde_json::json!({"index_columns": [], "mapping": csv["mapping"]}),
+        serde_json::json!({"index_columns": ["__index_level_0__"], "mapping": csv["mapping"]}),
     );
     let sha: String = Sha256::digest(&payload)
         .iter()

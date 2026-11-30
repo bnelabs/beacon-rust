@@ -13,7 +13,7 @@ use crate::{Result, Unit, digest, invalid, sha256, valid_sha256};
 
 const VERSION: u32 = 1;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Export {
     pub schema_version: u32,
@@ -44,24 +44,26 @@ pub struct Fingerprint {
     pub last_date: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct FileSpec {
+pub struct FileSpec {
     code: String,
     filename: String,
     sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     csv: Option<CsvSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     parquet: Option<ParquetSpec>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CsvSpec {
     index_columns: usize,
     mapping: Option<Mapping>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ParquetSpec {
     index_columns: Vec<String>,
@@ -120,6 +122,14 @@ pub struct Row {
 }
 
 impl Export {
+    pub fn from_snapshot(snapshot: Snapshot, files: Vec<FileSpec>) -> Result<Self> {
+        Ok(Self {
+            schema_version: VERSION,
+            snapshot: serde_json::to_value(snapshot)?,
+            files,
+        })
+    }
+
     pub fn import(
         self,
         imported_at: DateTime<Utc>,
@@ -231,6 +241,57 @@ impl Export {
             imported_at,
             import_sha256,
             tables,
+        })
+    }
+}
+
+impl FileSpec {
+    pub fn from_payload(
+        fingerprint: &Fingerprint,
+        filename: String,
+        payload: Vec<u8>,
+        mapping: Option<Mapping>,
+    ) -> Result<Self> {
+        validate_filename(&filename)?;
+        let sha256 = sha256(&payload);
+        let (csv, parquet) =
+            match filename.rsplit_once('.').map(|(_, extension)| extension) {
+                Some("csv") => {
+                    let mut reader = csv::Reader::from_reader(payload.as_slice());
+                    let header = reader
+                        .headers()
+                        .map_err(|error| invalid(error.to_string()))?;
+                    let index_columns = header.len().checked_sub(fingerprint.columns).ok_or_else(
+                        || {
+                            invalid(format!(
+                                "The CSV for {:?} has fewer columns than the legacy fingerprint.",
+                                fingerprint.code
+                            ))
+                        },
+                    )?;
+                    (
+                        Some(CsvSpec {
+                            index_columns,
+                            mapping,
+                        }),
+                        None,
+                    )
+                }
+                Some("parquet") => (
+                    None,
+                    Some(ParquetSpec {
+                        index_columns: parquet_payload::pandas_index_columns(payload)?,
+                        mapping,
+                    }),
+                ),
+                _ => return Err(invalid("Use a CSV or Parquet legacy table.")),
+            };
+        Ok(Self {
+            code: fingerprint.code.clone(),
+            filename,
+            sha256,
+            csv,
+            parquet,
         })
     }
 }

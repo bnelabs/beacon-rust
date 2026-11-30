@@ -17,7 +17,7 @@ const MAX_INSTITUTIONS: usize = 2_000;
 const BASE_COLUMNS: &[&str] = &["debtor", "creditor", "amount"];
 const DATED_COLUMNS: &[&str] = &["debtor", "creditor", "amount", "as_of"];
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Export {
     pub schema_version: u32,
@@ -56,7 +56,7 @@ pub enum Format {
     Parquet,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Matrix {
     filename: String,
@@ -79,6 +79,26 @@ pub struct ImportedExposure {
 }
 
 impl Export {
+    pub fn from_matrix(
+        manifest: Manifest,
+        filename: String,
+        format: Format,
+        unit: Option<Unit>,
+        payload: &[u8],
+    ) -> Self {
+        Self {
+            schema_version: VERSION,
+            manifest,
+            matrix: Matrix {
+                filename,
+                sha256: sha256(payload),
+                format,
+            },
+            unit,
+            orientation: Orientation::DebtorToCreditor,
+        }
+    }
+
     pub fn import(
         self,
         imported_at: DateTime<Utc>,
@@ -122,6 +142,10 @@ impl Export {
 }
 
 impl Manifest {
+    pub fn matrix_filename(&self) -> &str {
+        &self.matrix_file
+    }
+
     pub fn economic_at(&self) -> DateTime<Utc> {
         self.as_of.unwrap_or(self.uploaded_at)
     }

@@ -4,6 +4,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+### Added
+
+- Prepare verified portable exports from BEACON 6.2.4 snapshot, bilateral exposure and job files. The command copies the selected payloads, checks the result with the current importer and saves it in a new folder.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added

@@ -187,6 +187,126 @@ def verify_assistant_provider(binary, root):
     print("A simulated inference provider received authenticated requests and real model results through the same BEACON tools.")
 
 
+def verify_legacy_exports(command, root, fixtures, parquet_manifest):
+    inputs = root / "original-files"
+    inputs.mkdir()
+    unused_db = root / "export-does-not-use-this.redb"
+    imported_db = root / "opened-prepared-exports.redb"
+    legacy = fixtures / "legacy-snapshot" / "export.json"
+    example = json.loads(legacy.read_text())
+    code = example["files"][0]["code"]
+    original = inputs / "snapshot.json"
+    original_data = inputs / "panel.csv"
+    outside = root / "panel.csv"
+    payload = legacy.with_name("panel.csv").read_bytes()
+    outside.write_bytes(payload)
+    snapshot = {**example["snapshot"], "root": str(root), "files": {code: str(outside)}}
+    original.write_text(json.dumps(snapshot))
+    config = inputs / "mappings.json"
+    config.write_text(json.dumps({code: example["files"][0]["csv"]["mapping"]}))
+    exported = root / "prepared-snapshot"
+    arguments = ("legacy", "export", "snapshot", original, "--mappings", config, "--output", exported)
+
+    command(*arguments, workspace=unused_db, error="regular export file")
+    assert not exported.exists()
+    original_data.symlink_to(outside)
+    command(*arguments, workspace=unused_db, error="regular export file")
+    assert not exported.exists()
+    original_data.unlink()
+    original_data.write_bytes(payload)
+    recorded = original.read_bytes()
+    receipt = command(*arguments, workspace=unused_db)
+    assert receipt["payload_files"] == 1 and receipt["tables_for_review"] == 0
+    portable = exported / "export.json"
+    bundle = json.loads(portable.read_text())
+    assert bundle["schema_version"] == 1
+    assert not {"root", "files", "payload_bytes"} & bundle["snapshot"].keys()
+    assert bundle["files"][0]["csv"]["index_columns"] == 1
+    assert (exported / bundle["files"][0]["filename"]).read_bytes() == payload
+    assert bundle["files"][0]["sha256"] == sha256(payload).hexdigest()
+    result = command("legacy", "import", portable, workspace=imported_db)
+    assert result["snapshot"]["import_sha256"] == receipt["import_sha256"]
+    repeated = command("legacy", "import", legacy, workspace=imported_db)
+    assert repeated == {**result, "inserted": False}
+    before = portable.read_bytes()
+    command(*arguments, workspace=unused_db, error="Publish legacy snapshot folder")
+    assert portable.read_bytes() == before
+    assert original.read_bytes() == recorded and original_data.read_bytes() == payload
+
+    unmapped = root / "unmapped-snapshot"
+    receipt = command("legacy", "export", "snapshot", original, "--output", unmapped, workspace=unused_db)
+    assert receipt["tables_for_review"] == 1
+    snapshot["payload_bytes"] += 1
+    original.write_text(json.dumps(snapshot))
+    refused = root / "wrong-size"
+    command("legacy", "export", "snapshot", original, "--output", refused, workspace=unused_db,
+            error="size differs from the original snapshot")
+    assert not refused.exists()
+
+    parquet_example = json.loads(parquet_manifest.read_text())
+    parquet_spec = parquet_example["files"][0]
+    parquet_bytes = parquet_manifest.with_name(parquet_spec["filename"]).read_bytes()
+    inputs.joinpath("from-original.parquet").write_bytes(parquet_bytes)
+    snapshot["payload_bytes"] = len(parquet_bytes)
+    snapshot["files"][code] = "/old-installation/snapshots/from-original.parquet"
+    original.write_text(json.dumps(snapshot))
+    parquet_folder = root / "prepared-parquet"
+    receipt = command("legacy", "export", "snapshot", original, "--mappings", config, "--output", parquet_folder,
+                      workspace=unused_db)
+    portable = parquet_folder / "export.json"
+    assert json.loads(portable.read_text())["files"][0]["parquet"]["index_columns"] == ["__index_level_0__"]
+    assert receipt["tables_for_review"] == 0
+    parquet_db = root / "opened-prepared-parquet.redb"
+    result = command("legacy", "import", portable, workspace=parquet_db)
+    assert command("legacy", "import", parquet_manifest, workspace=parquet_db) == {**result, "inserted": False}
+    before_release = command("legacy", "as-of", result["snapshot"]["snapshot_id"],
+                             "--cutoff", "2025-01-04T11:59:59.999999999Z", workspace=parquet_db)
+    assert not before_release["available"]
+
+    for index, exposure in enumerate((fixtures / "legacy-exposure" / "export.json",
+                                      parquet_manifest.parent / "exposure" / "export.json")):
+        original_exposure = json.loads(exposure.read_text())
+        original_manifest = inputs / "interbank_bilateral_exposures.manifest.json"
+        original_manifest.write_text(json.dumps(original_exposure["manifest"]))
+        payload = exposure.with_name(original_exposure["matrix"]["filename"]).read_bytes()
+        matrix = inputs / (original_exposure["manifest"]["matrix_file"] if index else "normalized.csv")
+        matrix.write_bytes(payload)
+        override = [] if index else ["--matrix", matrix]
+        folder = root / f"prepared-exposure-{index}"
+        command("legacy", "export", "exposure", original_manifest, *override, "--unit", "usd",
+                "--output", folder, workspace=unused_db)
+        portable = folder / "export.json"
+        data = json.loads(portable.read_text())
+        assert data["matrix"]["sha256"] == sha256(payload).hexdigest()
+        assert (folder / data["matrix"]["filename"]).read_bytes() == payload
+        assert data["orientation"] == "debtor_to_creditor" and data["manifest"] == original_exposure["manifest"]
+        result = command("legacy", "exposure", "import", portable, workspace=imported_db)
+        assert command("legacy", "exposure", "import", exposure, workspace=imported_db) == {**result, "inserted": False}
+
+    fixture = fixtures / "legacy-job" / "export.json"
+    original_job = json.loads(fixture.read_text())
+    job = inputs / "job-response.json"
+    job.write_text(json.dumps(original_job["job"]))
+    attachment = fixture.with_name("summary.json")
+    job_folder = root / "prepared-job"
+    job_args = ("legacy", "export", "job", job, "--instance", original_job["instance"])
+    command(*job_args, "--attach", attachment, "--output", job_folder, workspace=unused_db)
+    portable = job_folder / "export.json"
+    assert (job_folder / attachment.name).read_bytes() == attachment.read_bytes()
+    result = command("legacy", "job", "import", portable, workspace=imported_db)
+    assert command("legacy", "job", "import", fixture, workspace=imported_db) == {**result, "inserted": False}
+    refused_job = root / "refused-job-packet"
+    command(*job_args, "--attach", portable, "--output", refused_job, workspace=unused_db,
+            error="reserve export.json")
+    assert not refused_job.exists()
+    job.write_text(json.dumps({**original_job["job"], "status": "running"}))
+    command(*job_args, "--output", refused_job, workspace=unused_db, error="after it finishes or fails")
+    assert not refused_job.exists()
+    assert not unused_db.exists()
+    assert not list(root.glob(".beacon-export-*"))
+    print("Legacy exports from original CSV, Parquet, exposure and job files passed exact round-trip and refusal checks.")
+
+
 def compare_reference(kernel, report):
     data = report["inputs"]["network"]["data"]
     results = report["result"]
@@ -767,6 +887,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         command("legacy", "job", "extract", job_id, "summary.json", extracted, workspace=restored_db, error="Save a new file")
         assert command("job", "list", workspace=restored_db) == settled
         assert command("job", "result", queued["id"], workspace=restored_db) == early
+        verify_legacy_exports(command, root, fixture.parent, parquet_manifest)
         verify_local_tools(binary, root, version)
         verify_local_tools(binary, root, version, modern=True)
         verify_assistant_provider(binary, root)

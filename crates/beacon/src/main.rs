@@ -43,7 +43,7 @@ use std::sync::atomic::AtomicBool;
 
 use anyhow::Result;
 use beacon_core::monitoring::{Direction, Feed, Threshold};
-use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, parse_cutoff};
+use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, Unit, parse_cutoff};
 use chrono::Utc;
 use clap::{Args, Parser, Subcommand};
 use serde::Serialize;
@@ -117,7 +117,7 @@ enum Command {
         #[command(subcommand)]
         command: BackupCommand,
     },
-    /// Import or inspect historical BEACON 6.2.4 data.
+    /// Prepare, import, or inspect historical BEACON 6.2.4 data.
     Legacy {
         #[command(subcommand)]
         command: LegacyCommand,
@@ -220,6 +220,11 @@ enum BackupCommand {
 
 #[derive(Subcommand)]
 enum LegacyCommand {
+    /// Prepare a portable folder from original files without changing them.
+    Export {
+        #[command(subcommand)]
+        command: LegacyExportCommand,
+    },
     /// Verify and archive the declared legacy files alongside this manifest.
     Import { manifest: PathBuf },
     /// List imported snapshots and their original capture and Rust import clocks.
@@ -239,6 +244,46 @@ enum LegacyCommand {
     Job {
         #[command(subcommand)]
         command: LegacyJobCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum LegacyExportCommand {
+    /// Copy the tables beside an original snapshot.json into a verified export.
+    Snapshot {
+        #[arg(value_name = "SNAPSHOT_JSON")]
+        original: PathBuf,
+        /// JSON object keyed by original dataset code, with explicit series mappings.
+        #[arg(long, value_name = "MAPPINGS_JSON")]
+        mappings: Option<PathBuf>,
+        #[arg(long, value_name = "NEW_FOLDER")]
+        output: PathBuf,
+    },
+    /// Copy the normalized matrix and preserve its original upload evidence.
+    Exposure {
+        #[arg(value_name = "ORIGINAL_MANIFEST")]
+        original: PathBuf,
+        /// Use this normalized matrix instead of the one beside the manifest.
+        #[arg(long, value_name = "MATRIX_FILE")]
+        matrix: Option<PathBuf>,
+        /// Record the currency if independently documented, such as USD.
+        #[arg(long, value_name = "CURRENCY", value_parser = parse_legacy_currency)]
+        unit: Option<Unit>,
+        #[arg(long, value_name = "NEW_FOLDER")]
+        output: PathBuf,
+    },
+    /// Archive a finished job response with any result files you select.
+    Job {
+        #[arg(value_name = "JOB_JSON")]
+        original: PathBuf,
+        /// Short label for the original deployment, such as previous-workspace.
+        #[arg(long, value_name = "LABEL")]
+        instance: String,
+        /// Copy a local result file. Repeat this option for more files.
+        #[arg(long, value_name = "FILE")]
+        attach: Vec<PathBuf>,
+        #[arg(long, value_name = "NEW_FOLDER")]
+        output: PathBuf,
     },
 }
 
@@ -519,6 +564,9 @@ fn main() -> Result<()> {
             fire_sale_scenario,
         }),
         Some(Command::Assistant { command }) => assistant_command(args.db, command),
+        Some(Command::Legacy {
+            command: LegacyCommand::Export { command },
+        }) => prepare_legacy_export(command),
         Some(Command::Models { id }) => match id {
             Some(id) => print_json(
                 model_inventory::card(&id)
@@ -547,6 +595,9 @@ fn main() -> Result<()> {
                     print_json(&Store::open(&db)?.import(&manifest)?)
                 }
                 Some(Command::Legacy { command }) => match command {
+                    LegacyCommand::Export { .. } => {
+                        unreachable!("Handled before opening a workspace")
+                    }
                     LegacyCommand::Import { manifest } => {
                         print_json(&legacy::import(&db, &manifest)?)
                     }
@@ -650,6 +701,34 @@ fn main() -> Result<()> {
             }
         }
     }
+}
+
+fn parse_legacy_currency(value: &str) -> Result<Unit> {
+    serde_json::from_value(serde_json::Value::String(value.trim().to_ascii_uppercase()))
+        .map_err(|_| anyhow::anyhow!("Use USD, EUR, GBP, JPY, CHF, TRY, CAD or AUD."))
+}
+
+fn prepare_legacy_export(command: LegacyExportCommand) -> Result<()> {
+    let written = match command {
+        LegacyExportCommand::Snapshot {
+            original,
+            mappings,
+            output,
+        } => legacy::prepare::snapshot(&original, mappings.as_deref(), &output)?,
+        LegacyExportCommand::Exposure {
+            original,
+            matrix,
+            unit,
+            output,
+        } => legacy::prepare::exposure(&original, matrix.as_deref(), unit, &output)?,
+        LegacyExportCommand::Job {
+            original,
+            instance,
+            attach,
+            output,
+        } => legacy::prepare::job(&original, instance, &attach, &output)?,
+    };
+    print_json(&written)
 }
 
 fn job(db: &Path, command: JobCommand) -> Result<()> {

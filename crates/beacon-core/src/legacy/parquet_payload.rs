@@ -7,12 +7,58 @@ use parquet::basic::{ConvertedType, LogicalType, TimeUnit, Type as PhysicalType}
 use parquet::file::reader::{FileReader, SerializedFileReader};
 use parquet::record::Field;
 use parquet::schema::types::Type;
+use serde::Deserialize;
 
 use super::{
     Fingerprint, ParquetSpec, Parsed, Row, column_positions, mapping_review, projected_series,
     timestamp,
 };
 use crate::{Result, invalid};
+
+#[derive(Deserialize)]
+struct PandasMetadata {
+    index_columns: Vec<PandasIndex>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum PandasIndex {
+    Column(String),
+    Inline { kind: String },
+}
+
+pub(super) fn pandas_index_columns(payload: Vec<u8>) -> Result<Vec<String>> {
+    let file = SerializedFileReader::new(Bytes::from(payload)).map_err(parquet_error)?;
+    let metadata = file.metadata().file_metadata();
+    let mut entries = metadata
+        .key_value_metadata()
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry.key == "pandas");
+    let Some(entry) = entries.next() else {
+        return Ok(Vec::new());
+    };
+    let raw = entry
+        .value
+        .as_deref()
+        .filter(|_| entries.next().is_none())
+        .ok_or_else(|| invalid("The Parquet file has ambiguous pandas index metadata."))?;
+    let pandas: PandasMetadata = serde_json::from_str(raw)
+        .map_err(|_| invalid("The Parquet file has unreadable pandas index metadata."))?;
+    let mut columns = Vec::new();
+    for index in pandas.index_columns {
+        match index {
+            PandasIndex::Column(name) => columns.push(name),
+            PandasIndex::Inline { kind } if kind == "range" => {}
+            PandasIndex::Inline { .. } => {
+                return Err(invalid(
+                    "The Parquet file has an unsupported pandas index type.",
+                ));
+            }
+        }
+    }
+    Ok(columns)
+}
 
 pub(super) fn parse(
     fingerprint: &Fingerprint,

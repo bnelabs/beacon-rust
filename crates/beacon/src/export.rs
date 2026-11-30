@@ -65,7 +65,7 @@ pub(crate) fn write_starter_files(destination: &Path) -> Result<()> {
     publish_folder(staging.path(), destination, "starter files")
 }
 
-fn stage_export(destination: &Path) -> Result<tempfile::TempDir> {
+pub(crate) fn stage_export(destination: &Path) -> Result<tempfile::TempDir> {
     let parent = destination
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
@@ -148,7 +148,7 @@ fn write_bundle(run: &Run, destination: &Path, report: bool) -> Result<()> {
     publish_folder(staging.path(), destination, "result")
 }
 
-fn publish_folder(staging: &Path, destination: &Path, contents: &str) -> Result<()> {
+pub(crate) fn publish_folder(staging: &Path, destination: &Path, contents: &str) -> Result<()> {
     renameat_with(CWD, staging, CWD, destination, RenameFlags::NOREPLACE)
         .with_context(|| format!("Publish {contents} folder {}", destination.display()))?;
     Ok(())
