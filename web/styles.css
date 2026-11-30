@@ -115,6 +115,9 @@ details label { margin-top: .65rem; }
 .release-list small { display: block; padding-top: .2rem; overflow-wrap: anywhere; }
 #releases-empty { margin-top: .75rem; }
 #releases-import { margin-top: .75rem; }
+.connections-heading { margin-top: 1.2rem; }
+.connection-links { padding-inline-start: 1.12rem; margin-block: .55rem; }
+.connection-links li + li { margin-top: .36rem; }
 .map-status { overflow-wrap: anywhere; }
 #scenario-edit { max-width: 29rem; width: 100%; }
 #scenario-template { margin-top: .7rem; }

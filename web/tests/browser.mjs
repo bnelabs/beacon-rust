@@ -376,3 +376,140 @@ test("updates the offline app when requested and keeps workspace data", { timeou
     await browser.close();
   }
 });
+
+test("the browser connects to modern and handshake-based MCP endpoints", { timeout: 60_000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const modernCalls = [];
+    const earlierCalls = [];
+    const sample = " test Ω ";
+    const base = "examples/bis-march-2023/";
+    const [manifest_json, observations_csv, exposures_csv] = await Promise.all(datasetFiles.map(([, name]) => readFile(base + name, "utf8")));
+    const beacon_dataset = { schema_version: 1, manifest_json, observations_csv, exposures_csv };
+    await context.route("https://mcp.fixture.example/*", async (route) => {
+      const request = route.request();
+      const headers = request.headers();
+      const cors = {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": headers["access-control-request-headers"] ?? "authorization, content-type",
+        "Access-Control-Expose-Headers": "Mcp-Session-Id",
+      };
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+      const body = request.postDataJSON();
+      const envelope = (result) => ({ jsonrpc: "2.0", id: body.id, result });
+      const inputSchema = { type: "object", properties: {
+        series: { type: "string", "x-mcp-header": "Series" },
+      }, required: ["series"] };
+      assert.equal(headers.authorization, "Bearer fixture-mcp-token");
+      assert.equal(headers.cookie, undefined);
+      if (request.url().endsWith("/modern")) {
+        modernCalls.push(body.method);
+        assert.equal(headers["mcp-method"], body.method);
+        assert.equal(headers["mcp-protocol-version"], "2026-07-28");
+        assert.equal(body.params._meta["io.modelcontextprotocol/protocolVersion"], "2026-07-28");
+        switch (body.method) {
+          case "server/discover":
+            return route.fulfill({ headers: cors, json: envelope({ serverInfo: { name: "Modern test server" }, capabilities: { tools: {} } }) });
+          case "tools/list":
+            return route.fulfill({ headers: cors, json: envelope({ tools: [{ name: "read_series", inputSchema }] }) });
+          case "tools/call":
+            assert.equal(headers["mcp-name"], "read_series");
+            assert.equal(headers["mcp-param-series"], "=?base64?" + Buffer.from(sample).toString("base64") + "?=");
+            assert.equal(body.params.arguments.series, sample);
+            return route.fulfill({ headers: cors, contentType: "text/event-stream",
+              body: 'data: {"jsonrpc":"2.0","method":"notifications/progress"}\n\n'
+                + "data: " + JSON.stringify(envelope({ structuredContent: { points: 7, beacon_dataset } })) + "\n\n" });
+        }
+      } else {
+        earlierCalls.push(body.method);
+        switch (body.method) {
+          case "server/discover":
+            return route.fulfill({ status: 400, headers: cors, json: { jsonrpc: "2.0", id: body.id, error: { code: -32601, message: "Requires initialization" } } });
+          case "initialize":
+            return route.fulfill({ headers: { ...cors, "Mcp-Session-Id": "fixture-session" },
+              json: envelope({ serverInfo: { name: "Earlier test server" }, protocolVersion: "2025-11-25", capabilities: { tools: {} } }) });
+          case "notifications/initialized":
+            assert.equal(headers["mcp-session-id"], "fixture-session");
+            return route.fulfill({ status: 202, headers: cors });
+          case "tools/list":
+            assert.equal(headers["mcp-session-id"], "fixture-session");
+            assert.equal(headers["mcp-protocol-version"], "2025-11-25");
+            return route.fulfill({ headers: cors, json: envelope({ tools: [{ name: "read_series", inputSchema }] }) });
+          case "tools/call":
+            assert.equal(headers["mcp-session-id"], "fixture-session");
+            assert.equal(headers["mcp-method"], undefined);
+            assert.equal(body.params.arguments.series, sample);
+            return route.fulfill({ headers: cors, json: envelope({ structuredContent: { points: 9 } }) });
+        }
+      }
+      throw new Error("Unexpected test request " + body.method);
+    });
+
+    const page = await context.newPage();
+    await page.goto(url + "#connections");
+    for (const [era, count] of [["modern", 7], ["earlier", 9]]) {
+      await page.getByLabel("MCP server address").fill("https://mcp.fixture.example/" + era);
+      await page.getByLabel("Access token (if required)").fill("fixture-mcp-token");
+      await page.getByRole("button", { name: "Connect and list tools" }).click();
+      await page.getByText(era === "modern" ? /Modern test server · 1 tool/ : /Earlier test server · 1 tool/).waitFor();
+      await page.getByLabel("Tool input (JSON)").fill(JSON.stringify({ series: sample }));
+      await page.getByRole("button", { name: "Run selected tool" }).click();
+      await page.locator("#mcp-output").filter({ hasText: '"points": ' + count }).waitFor();
+      if (era === "modern") {
+        await page.getByRole("button", { name: "Check and save dataset", exact: true }).click();
+        await page.getByText(/Checked and saved 1 observation and 1 network version/).waitFor();
+      }
+      await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+      assert.equal(await page.getByLabel("Access token (if required)").inputValue(), "");
+    }
+    assert.deepEqual(modernCalls, ["server/discover", "tools/list", "tools/call"]);
+    assert.deepEqual(earlierCalls, ["server/discover", "initialize", "notifications/initialized", "tools/list", "tools/call"]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("Claude Messages can run a certified BEACON tool and receive its receipt", { timeout: 60_000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const calls = [];
+    await context.route("https://api.anthropic.com/v1/*", async (route) => {
+      const request = route.request();
+      const headers = request.headers();
+      const cors = { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": headers["access-control-request-headers"] ?? "content-type" };
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+      assert.equal(headers["x-api-key"], "fixture-claude-key");
+      assert.equal(headers["anthropic-version"], "2023-06-01");
+      assert.equal(headers["anthropic-dangerous-direct-browser-access"], "true");
+      assert.equal(headers.authorization, undefined);
+      if (request.url().endsWith("/models")) return route.fulfill({ headers: cors, json: { data: [{ id: "mock-claude" }] } });
+      const body = request.postDataJSON();
+      calls.push(body);
+      if (calls.length === 1) return route.fulfill({ headers: cors, json: {
+        content: [{ type: "tool_use", id: "tooluse-stress", name: "run_march_2023_study", input: { funding_freeze: true } }],
+      } });
+      return route.fulfill({ headers: cors, json: { content: [{ type: "text", text: "The certified tool found unpaid claims." }] } });
+    });
+    const page = await context.newPage();
+    await page.goto(url + "#connections");
+    await page.locator("#assistant-provider").selectOption("anthropic");
+    await page.getByLabel("API key or token").fill("fixture-claude-key");
+    await page.getByRole("button", { name: "List models", exact: true }).click();
+    await page.getByText("1 model available.", { exact: false }).waitFor();
+    await page.getByLabel("Model name").fill("mock-claude");
+    await page.getByLabel("Task", { exact: true }).fill("Run the real banking study.");
+    await page.getByRole("button", { name: "Run task" }).click();
+    await page.getByText("The certified tool found unpaid claims.", { exact: true }).waitFor();
+    assert.equal(calls.length, 2);
+    assert.ok(calls[0].tools.find((tool) => tool.name === "run_march_2023_study")?.input_schema);
+    const toolReply = calls[1].messages.at(-1).content[0];
+    assert.equal(toolReply.tool_use_id, "tooluse-stress");
+    assert.equal(JSON.parse(toolReply.content).institutions_with_shortfall, 8);
+  } finally {
+    await browser.close();
+  }
+});

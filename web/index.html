@@ -459,17 +459,18 @@
       </section>
       <section id="connections" hidden>
         <header class="section-head">
-          <h1>Connect an assistant</h1>
-          <p>Use an AI model you choose to run BEACON calculations and explain their results.</p>
+          <h1>Connect data and tools</h1>
+          <p>Use an AI provider, bring in your own data, or run tools from an MCP server you choose.</p>
         </header>
         <div class="columns">
           <section aria-labelledby="task-title">
-            <h2 id="task-title">Calculation task</h2>
+            <h2 id="task-title">AI provider</h2>
             <form id="assistant-form">
               <label>Provider
                 <select id="assistant-provider" required>
                   <option value="">Choose a provider</option>
                   <option value="openai">OpenAI</option>
+                  <option value="anthropic">Claude (Anthropic API)</option>
                   <option value="gemini">Google Gemini</option>
                   <option value="hf">Hugging Face</option>
                   <option value="compatible">OpenAI-compatible server</option>
@@ -505,9 +506,53 @@
             <h2 id="connection-help-title">What the assistant can use</h2>
             <p>Each connection can use published study data, scenario examples, and model cards. Choosing workspace access allows calculation summaries and dataset names from that workspace for this task.</p>
             <p>The selected provider receives the task and any tool replies. This page uses your key for provider requests during this tab session.</p>
-            <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/model-tools.md">See local command-line assistant setup</a>
+            <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/model-tools.md#connect-a-command-line-assistant">Connect a signed-in desktop assistant</a>
+            <h2 class="connections-heading">Data sources</h2>
+            <ul class="connection-links">
+              <li><a href="#monitoring">Official rates, credit and prices</a></li>
+              <li><a href="#releases">Federal Reserve releases</a></li>
+              <li><a href="#data">Your own files or an HTTPS source</a></li>
+              <li><a href="#workspace">BEACON 6.2.4 archives</a></li>
+            </ul>
           </aside>
         </div>
+        <section class="result" aria-labelledby="mcp-title">
+          <h2 id="mcp-title">Connect to a tool server (MCP)</h2>
+          <div class="columns">
+            <section aria-label="Remote tool settings">
+              <form id="mcp-connection">
+                <label>MCP server address <input id="mcp-address" type="url" required autocomplete="off" placeholder="https://server.example/mcp"></label>
+                <label>Access token (if required) <input id="mcp-token" type="password" autocomplete="off"></label>
+                <div class="actions">
+                  <button class="primary">Connect and list tools</button>
+                  <button id="mcp-disconnect" type="button" hidden>Disconnect</button>
+                </div>
+              </form>
+              <p id="mcp-status" class="status" role="status"></p>
+              <form id="mcp-tool-form" hidden>
+                <label>Tool <select id="mcp-tools"></select></label>
+                <p id="mcp-description"></p>
+                <p id="mcp-required" class="quiet"></p>
+                <details><summary>Input field settings</summary><pre id="mcp-schema"></pre></details>
+                <label>Tool input (JSON) <textarea id="mcp-arguments" rows="5" spellcheck="false">{}</textarea></label>
+                <button id="mcp-call">Run selected tool</button>
+              </form>
+              <p id="mcp-call-status" class="status" role="status"></p>
+              <details id="mcp-result" open hidden>
+                <summary>Tool response</summary>
+                <pre id="mcp-output"></pre>
+                <div class="actions">
+                  <button id="mcp-download" type="button">Save response JSON</button>
+                  <button id="mcp-import" type="button" hidden>Check and save dataset</button>
+                </div>
+              </details>
+            </section>
+            <aside>
+              <p>Use a server you trust that accepts browser requests over HTTPS. The server receives the values you enter for its tool. Your token stays in this tab until you disconnect.</p>
+              <a href="https://github.com/bnelabs/beacon-rust/blob/codex/browser-wasm/web/README.md#remote-tool-servers">Connection requirements</a>
+            </aside>
+          </div>
+        </section>
       </section>
       <footer>BEACON Rust · Browser preview · Work in progress.</footer>
     </main>

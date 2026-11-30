@@ -3,6 +3,7 @@ import { readWorkspace } from "./workspace.js";
 
 const bases = {
   openai: "https://api.openai.com/v1/",
+  anthropic: "https://api.anthropic.com/v1/",
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai/",
   hf: "https://router.huggingface.co/v1/",
 };
@@ -112,7 +113,7 @@ export function assistantConnections({ run, currentWorkspace, perform, showStudy
     const endpoint = new URL("models", base());
     const token = selected === "hf" ? "" : key.value.trim();
     if (!token && selected !== "hf" && selected !== "compatible") throw new Error("Enter the provider key to list its models.");
-    const body = await request(endpoint, token);
+    const body = await request(endpoint, token, undefined, selected);
     if (!Array.isArray(body.data)) throw new Error("The provider returned an invalid model list.");
     if (provider.value !== selected || new URL("models", base()).href !== endpoint.href) return;
     models = body.data.filter((row) => typeof row.id === "string" && modelId.test(row.id))
@@ -174,7 +175,7 @@ export function assistantConnections({ run, currentWorkspace, perform, showStudy
     event.preventDefault();
     void perform("assistant-status", "Waiting for the selected assistant…", async () => {
       const selected = provider.value;
-      const endpoint = new URL("chat/completions", base());
+      const endpoint = new URL(selected === "anthropic" ? "messages" : "chat/completions", base());
       const token = key.value.trim();
       if (!token && selected !== "compatible") throw new Error("Enter the provider key or token for this task.");
       const name = model.value.trim();
@@ -224,17 +225,22 @@ export function assistantConnections({ run, currentWorkspace, perform, showStudy
 }
 
 async function complete(endpoint, token, provider, model, task, tools, invoke, progress) {
-  const messages = [
-    { role: "system", content: "Use BEACON tools for numerical work. Explain results in plain English with units and cutoff. State which inputs are reported and which are assumed. Describe only calculations verified by a tool." },
-    { role: "user", content: task },
-  ];
+  const system = "Use BEACON tools for numerical work. Explain results in plain English with units and cutoff. State which inputs are reported and which are assumed. Describe only calculations verified by a tool.";
+  const claude = provider === "anthropic";
+  const messages = [{ role: "user", content: task }];
+  if (!claude) messages.unshift({ role: "system", content: system });
   const receipts = [];
   const seen = new Set();
   for (let round = 0; round < 5; round++) {
-    const body = { model, messages, tools, tool_choice: "auto", stream: false };
-    body[provider === "openai" || provider === "gemini" ? "max_completion_tokens" : "max_tokens"] = 1400;
-    const response = await request(endpoint, token, body);
-    const answer = response.choices?.[0]?.message;
+    const body = claude ? {
+      model, system, messages, max_tokens: 1400,
+      tools: tools.map(({ function: tool }) => ({ name: tool.name, description: tool.description, input_schema: tool.parameters })),
+    } : {
+      model, messages, tools, tool_choice: "auto", stream: false,
+      [provider === "openai" || provider === "gemini" ? "max_completion_tokens" : "max_tokens"]: 1400,
+    };
+    const response = await request(endpoint, token, body, provider);
+    const answer = claude ? anthropicMessage(response) : response.choices?.[0]?.message;
     if (!answer) throw new Error("The provider returned no usable answer.");
     if (!Array.isArray(answer.tool_calls) || !answer.tool_calls.length) {
       if (typeof answer.content !== "string" || !answer.content.trim()) throw new Error("The provider returned no readable answer.");
@@ -251,7 +257,9 @@ async function complete(endpoint, token, provider, model, task, tools, invoke, p
       seen.add(call.id);
       return { id: call.id, type: "function", function: { name: fn.name, arguments: fn.arguments } };
     });
-    messages.push({ role: "assistant", content: typeof answer.content === "string" ? answer.content : null, tool_calls: calls });
+    messages.push(claude ? { role: "assistant", content: response.content }
+      : { role: "assistant", content: typeof answer.content === "string" ? answer.content : null, tool_calls: calls });
+    const claudeResults = [];
     for (const call of calls) {
       let result;
       try {
@@ -260,21 +268,42 @@ async function complete(endpoint, token, provider, model, task, tools, invoke, p
         result = await invoke(call.function.name, args);
       } catch (error) { result = { error: error.message }; }
       const content = JSON.stringify(result);
-      messages.push({ role: "tool", tool_call_id: call.id,
-        content: content.length <= 40_000 ? content : JSON.stringify({ error: "The result is too large to send to the provider. Inspect the local receipt." }) });
+      const bounded = content.length <= 40_000 ? content
+        : JSON.stringify({ error: "The result is too large to send to the provider. Inspect the local receipt." });
+      if (claude) {
+        claudeResults.push({ type: "tool_result", tool_use_id: call.id, content: bounded, is_error: !!result.error || bounded !== content });
+      } else {
+        messages.push({ role: "tool", tool_call_id: call.id, content: bounded });
+      }
       receipts.push({ tool: call.function.name, result });
       progress(receipts.length);
     }
+    if (claude) messages.push({ role: "user", content: claudeResults });
   }
   throw new Error("This task reached its five-request limit without a final answer.");
 }
 
-async function request(url, token, body) {
+function anthropicMessage(response) {
+  if (!Array.isArray(response.content)) return null;
+  return {
+    content: response.content.filter((part) => part.type === "text").map((part) => part.text).join("\n"),
+    tool_calls: response.content.filter((part) => part.type === "tool_use")
+      .map(({ id, name, input }) => ({ id, function: { name, arguments: JSON.stringify(input) } })),
+  };
+}
+
+async function request(url, token, body, provider) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
   try {
     const headers = { Accept: "application/json" };
-    if (token) headers.Authorization = "Bearer " + token;
+    if (provider === "anthropic") {
+      headers["anthropic-version"] = "2023-06-01";
+      headers["anthropic-dangerous-direct-browser-access"] = "true";
+      headers["x-api-key"] = token;
+    } else if (token) {
+      headers.Authorization = "Bearer " + token;
+    }
     if (body) headers["Content-Type"] = "application/json";
     const response = await fetch(url, { headers, method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined,
       credentials: "omit", redirect: "error", signal: controller.signal });
