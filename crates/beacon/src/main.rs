@@ -15,6 +15,8 @@ mod desktop_monitor;
 #[cfg(target_os = "macos")]
 mod desktop_network;
 #[cfg(target_os = "macos")]
+mod desktop_probe;
+#[cfg(target_os = "macos")]
 mod desktop_scenarios;
 #[cfg(target_os = "macos")]
 mod desktop_storage;
@@ -98,6 +100,9 @@ enum Command {
         #[command(subcommand)]
         command: LegacyCommand,
     },
+    #[cfg(target_os = "macos")]
+    /// Launch an isolated desktop, measure readiness and idle memory, and exit.
+    DesktopCheck,
     /// Recompute and verify the result using only the exported JSON.
     Replay { result: PathBuf },
 }
@@ -285,6 +290,8 @@ fn main() -> Result<()> {
             };
             print_json(&summary)
         }
+        #[cfg(target_os = "macos")]
+        Some(Command::DesktopCheck) => print_json(&desktop::profile()?),
         Some(Command::Replay { result }) => print_json(&workflow::replay(&result)?),
         Some(Command::Demo {
             cutoff,
@@ -333,6 +340,8 @@ fn main() -> Result<()> {
                     output.as_deref(),
                 ),
                 Some(Command::Monitor { command }) => monitor(&db, command),
+                #[cfg(target_os = "macos")]
+                Some(Command::DesktopCheck) => unreachable!("Handled desktop performance check"),
                 None => launch(db),
                 Some(
                     Command::Replay { .. }

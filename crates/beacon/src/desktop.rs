@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use beacon_core::legacy::ImportedSnapshot;
 use beacon_core::monitoring::{Feed, View};
 use beacon_core::{Assumptions, Clock, EXAMPLE_AFTER, EXAMPLE_BEFORE, Run, parse_cutoff};
@@ -10,6 +10,7 @@ use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 
 use crate::desktop_monitor::{self, Action};
 use crate::desktop_network::{self, NetworkView};
+use crate::desktop_probe::{Measurement, Metrics, Probe};
 use crate::desktop_scenarios::{self, Action as ScenarioAction};
 use crate::desktop_storage::{self, Action as StorageAction};
 use crate::store::Store;
@@ -24,6 +25,22 @@ pub(crate) const ACCENT: Color32 = Color32::from_rgb(29, 96, 89);
 pub(crate) const ALERT: Color32 = Color32::from_rgb(150, 53, 35);
 
 pub fn launch(db: PathBuf) -> Result<()> {
+    run_window(db, None)
+}
+
+pub(crate) fn profile() -> Result<Metrics> {
+    let temporary = tempfile::tempdir()?;
+    let measurement = Measurement::default();
+    let probe = Probe::new(measurement.clone());
+    run_window(temporary.path().join("beacon.redb"), Some(probe))?;
+    let result = measurement
+        .borrow_mut()
+        .take()
+        .context("The desktop closed before the measurement completed.")?;
+    result
+}
+
+fn run_window(db: PathBuf, probe: Option<Probe>) -> Result<()> {
     let mark =
         eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/beacon-mark.png"))?;
     let options = eframe::NativeOptions {
@@ -50,6 +67,7 @@ pub fn launch(db: PathBuf) -> Result<()> {
                 egui::TextureOptions::LINEAR,
             );
             let mut app = Desktop::new(db, logo);
+            app.probe = probe;
             app.open_workspace(ctx, app.db.clone(), false);
             Ok(Box::new(app))
         }),
@@ -85,6 +103,7 @@ struct Desktop {
     amount: String,
     job: Option<Receiver<Result<Update>>>,
     status: Option<(bool, String)>,
+    probe: Option<Probe>,
 }
 
 enum Update {
@@ -137,6 +156,7 @@ impl Desktop {
             amount: "0".to_owned(),
             job: None,
             status: None,
+            probe: None,
         }
     }
 
@@ -937,6 +957,13 @@ impl eframe::App for Desktop {
                         });
                     });
             });
+        if let Some(probe) = &mut self.probe {
+            let error = self
+                .status
+                .as_ref()
+                .and_then(|(failed, message)| failed.then_some(message.as_str()));
+            probe.update(ui.ctx(), self.job.is_none(), error);
+        }
     }
 }
 

@@ -74,6 +74,25 @@ jobs:
           cargo test -p beacon-core --locked --release benchmark_single_layer -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --test layered benchmark_three_layers -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --test fire_sale benchmark_coupled_fire_sale -- --ignored --nocapture
+      - name: Measure desktop launch where a GUI session is available
+        run: |
+          if ! launchctl print "gui/$(id -u)" >/dev/null 2>&1; then
+            echo "No macOS GUI session is available on this runner."
+            exit 0
+          fi
+          python - "$RUNNER_TEMP/beacon-unpacked/BEACON.app/Contents/MacOS/beacon" <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          result = subprocess.run([sys.argv[1], "desktop-check"], timeout=25, capture_output=True, text=True)
+          if result.returncode:
+              raise SystemExit(result.stderr or f"Desktop check exited {result.returncode}")
+          metrics = json.loads(result.stdout)
+          assert metrics["architecture"] == "aarch64"
+          assert metrics["settle_ms"] == 2000 and metrics["settled_idle_rss_bytes"] > 0
+          print(json.dumps(metrics, indent=2))
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: BEACON-macos-arm64
