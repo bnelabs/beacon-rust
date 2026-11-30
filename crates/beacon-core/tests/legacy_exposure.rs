@@ -11,6 +11,13 @@ fn import(manifest: Value, matrix: Vec<u8>) -> Result<ImportedExposure, Error> {
     export.import(parse_cutoff("2026-11-30").unwrap(), |_| Ok(matrix))
 }
 
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 #[test]
 fn archived_exposures_keep_directed_edges_and_separate_digest_evidence() {
     let manifest: Value = serde_json::from_slice(MANIFEST).unwrap();
@@ -100,12 +107,11 @@ fn original_snappy_matrix_retains_exact_reporting_time() {
     let mut manifest: Value = serde_json::from_slice(MANIFEST).unwrap();
     manifest["manifest"]["uploaded_at"] = json!("2025-01-06T12:00:00.000000031Z");
     manifest["manifest"]["byte_size"] = json!(raw_matrix.len());
-    manifest["manifest"]["content_hash"] =
-        json!(format!("sha256:{:x}", Sha256::digest(raw_matrix)));
+    manifest["manifest"]["content_hash"] = json!(format!("sha256:{}", sha256(raw_matrix)));
     manifest["manifest"]["gross_notional"] = json!(33);
     manifest["matrix"] = json!({
         "filename": "matrix.parquet",
-        "sha256": format!("{:x}", Sha256::digest(&payload)),
+        "sha256": sha256(&payload),
         "format": "parquet"
     });
     if let Some(directory) = std::env::var_os("BEACON_LEGACY_PARQUET_TEST_DIR") {
