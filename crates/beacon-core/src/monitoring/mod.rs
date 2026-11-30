@@ -260,6 +260,8 @@ pub struct ResponseEvidence {
     pub response_sha256: String,
     pub metadata_sha256: Option<String>,
     pub request_window: Window,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hosted_retrieved_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -410,6 +412,9 @@ impl MonitorHistory {
             let evidence = &row.response;
             let window = evidence.request_window;
             if row.certified_at < row.first_seen_at
+                || evidence
+                    .hosted_retrieved_at
+                    .is_some_and(|at| at > row.first_seen_at)
                 || !(window.from..=window.through).contains(&data.period)
                 || !valid_sha256(&evidence.response_sha256)
                 || evidence
@@ -527,7 +532,13 @@ impl MonitorHistory {
         if self.obsolete(started_at) {
             return Ok(None);
         }
-        if batch.feed != self.feed || !(started_at <= received_at && received_at <= certified_at) {
+        if batch.feed != self.feed
+            || !(started_at <= received_at && received_at <= certified_at)
+            || batch
+                .evidence
+                .hosted_retrieved_at
+                .is_some_and(|at| at > received_at)
+        {
             return Err(invalid(
                 "Refresh identity or timestamps do not match the feed.",
             ));

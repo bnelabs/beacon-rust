@@ -12,7 +12,10 @@ use wasm_bindgen::prelude::*;
 #[cfg(target_arch = "wasm32")]
 mod archive;
 mod monitor;
+mod published;
 mod queue;
+#[path = "../../beacon/src/news/rss.rs"]
+mod rss;
 
 #[path = "../../beacon/src/model_inventory.rs"]
 mod model_inventory;
@@ -74,6 +77,10 @@ enum Request {
         id: Option<String>,
     },
     Monitor(Box<monitor::Request>),
+    Releases {
+        history: Option<beacon_core::news::History>,
+        cutoff: Option<String>,
+    },
     Queue(Box<queue::Command>),
     InspectLegacy {
         snapshot: Box<beacon_core::legacy::ImportedSnapshot>,
@@ -125,10 +132,54 @@ pub fn render_report(format: &str, report_json: &str) -> std::result::Result<Vec
 
 /// Certify the exact bytes retrieved by the browser and bind them to a refresh attempt.
 #[wasm_bindgen]
-pub fn finish_monitor(check_json: &str, payload: &[u8]) -> std::result::Result<String, JsValue> {
+pub fn finish_monitor(
+    check_json: &str,
+    payload: &[u8],
+    metadata: Option<Vec<u8>>,
+) -> std::result::Result<String, JsValue> {
     let execute = || {
         let check = serde_json::from_str(check_json)?;
-        Ok(serde_json::to_string(&monitor::finish(check, payload)?)?)
+        Ok(serde_json::to_string(&monitor::finish(
+            check,
+            payload,
+            metadata.as_deref(),
+        )?)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
+#[wasm_bindgen]
+pub fn finish_releases(
+    history_json: &str,
+    payload: &[u8],
+    published: bool,
+) -> std::result::Result<String, JsValue> {
+    use beacon_core::news::{FEED_ID, History};
+
+    let execute = || {
+        let mut history: Option<History> = serde_json::from_str(history_json)?;
+        let history = history.get_or_insert_with(History::default);
+        let seen = Utc::now();
+        let snapshot;
+        let (body, hosted_retrieved_at) = if published {
+            snapshot = published::Snapshot::parse(payload, FEED_ID, seen)?;
+            anyhow::ensure!(
+                snapshot.window.is_none()
+                    && beacon_core::sha256(snapshot.payload.as_bytes()) == snapshot.sha256,
+                "The published releases do not match their checksum."
+            );
+            (snapshot.payload.as_bytes(), Some(snapshot.retrieved_at))
+        } else {
+            anyhow::ensure!(
+                payload.len() <= 512 * 1024,
+                "Choose an RSS file under 512 KiB."
+            );
+            (payload, None)
+        };
+        let added = history.accept(rss::parse(body)?, seen)?;
+        Ok(serde_json::to_string(&json!({
+            "history": history, "added": added, "hosted_retrieved_at": hosted_retrieved_at,
+        }))?)
     };
     execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }
@@ -211,6 +262,14 @@ fn run(request: Request) -> Result<Value> {
             None => serde_json::to_value(model_inventory::CARDS)?,
         },
         Request::Monitor(request) => monitor::run(*request)?,
+        Request::Releases { history, cutoff } => {
+            let at = cutoff
+                .as_deref()
+                .map(parse_cutoff)
+                .transpose()?
+                .unwrap_or_else(Utc::now);
+            serde_json::to_value(history.unwrap_or_default().as_of(at))?
+        }
         Request::Queue(command) => queue::run(*command)?,
         Request::InspectLegacy { snapshot, cutoff } => {
             snapshot.verify()?;

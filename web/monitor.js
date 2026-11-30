@@ -1,3 +1,4 @@
+import { providerBytes } from "./provider.js";
 import { readWorkspace, saveWorkspace, updateWorkspace } from "./workspace.js";
 
 const element = (id) => document.getElementById(id);
@@ -94,7 +95,11 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
       "Known by " + view.cutoff,
     ];
     if (checked) checks.push("Last check " + checked.finished_at + " · " + checked.detail);
-    if (latest) checks.push("First seen " + latest.first_seen_at + " · provider publication " + (latest.observation.published_at ?? "unknown"));
+    if (latest) {
+      checks.push("First seen " + latest.first_seen_at + " · provider publication " + (latest.observation.published_at ?? "unknown"));
+      if (latest.response.hosted_retrieved_at) checks.push("The hosted copy was retrieved " + latest.response.hosted_retrieved_at);
+      if (latest.response.metadata_sha256) checks.push("File metadata checksum " + latest.response.metadata_sha256);
+    }
     if (view.schedule) checks.push("Next check due " + view.schedule.due_at);
     const proof = checks.map((line) => text("p", line));
     if (view.input_digest) proof.push(text("code", view.input_digest));
@@ -107,35 +112,53 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
     const { state } = await readWorkspace(workspace);
     const item = (await feeds()).find(({ contract }) => contract.id === id);
     if (id !== select.value || workspace !== currentWorkspace() || !item) return;
-    refresh.disabled = !item.direct;
-    interval.disabled = !item.direct;
-    element("feed-direct").textContent = item.direct
-      ? "Automatic refresh runs while this page is open and active."
-      : "This provider requires a separate connection. Saved records can be opened from a workspace backup.";
+    const canRefresh = item.direct || item.snapshot;
+    refresh.hidden = !canRefresh;
+    refresh.disabled = !canRefresh;
+    interval.disabled = !canRefresh;
+    element("feed-files").hidden = canRefresh;
+    element("feed-direct").textContent = item.snapshot
+      ? "Checks the latest official Bank of England copy on the site while this page is active."
+      : item.direct ? "Automatic refresh runs while this app is open and active."
+        : "Import the files provided by FRED or open a backup from the Mac app.";
     element("feed-link").href = item.contract.source_url;
+    element("feed-terms").href = item.contract.terms_url;
+    element("feed-citation").textContent = item.contract.citation;
     const view = await call("inspect", { id, history: historyFor(state, id), cutoff: cutoff.value.trim() || null });
     if (workspace === currentWorkspace()) show(view, loadSettings);
   }
 
-  async function refreshFeed(id, workspaceId, scheduled = false) {
+  async function refreshFeed(id, workspaceId, scheduled = false, localFiles) {
     const workspace = await readWorkspace(workspaceId);
-    const prepared = await call("prepare", { id, history: historyFor(workspace.state, id), scheduled });
+    const prepared = await call("prepare", {
+      id, history: historyFor(workspace.state, id), scheduled, file_window: localFiles?.window,
+    });
     if (!prepared) return;
     if (scheduled) {
       replaceHistory(workspace.state, prepared.history);
       await saveWorkspace(workspace);
     }
-    let payload = new Uint8Array();
+    let payload = localFiles?.payload ?? new Uint8Array();
     let failure = null;
-    try {
-      payload = await providerBytes(prepared.request);
-    } catch (error) {
-      failure = error.message;
+    if (!localFiles) {
+      try {
+        const plan = prepared.request;
+        const target = new URL(plan.url, import.meta.url);
+        target.search = new URLSearchParams(plan.parameters);
+        payload = await providerBytes(target, { accept: plan.accept, limit: plan.snapshot ? 1024 * 1024 : undefined });
+      } catch (error) {
+        failure = error.message;
+      }
     }
     const { started, window, ticket } = prepared;
     const view = await updateWorkspace(workspaceId, async (state) => {
       const history = historyFor(state, id) ?? prepared.history;
-      const outcome = await run({ action: "finish_monitor", check: { history, started, window, ticket, failure }, payload });
+      const outcome = await run({
+        action: "finish_monitor",
+        check: { history, started, window, ticket, failure, file: Boolean(localFiles) },
+        payload,
+        metadata: localFiles?.metadata,
+      });
       if (!outcome) return null;
       replaceHistory(state, outcome.history);
       return outcome.view;
@@ -155,7 +178,7 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
       const { state } = await readWorkspace(workspaceId);
       const overdue = state.monitoring.filter((row) => row.schedule && Date.parse(row.schedule.due_at) <= Date.now());
       if (!overdue.length) return;
-      const due = (await feeds()).find((item) => item.direct && overdue.some(({ feed }) => feed === item.feed));
+      const due = (await feeds()).find((item) => (item.direct || item.snapshot) && overdue.some(({ feed }) => feed === item.feed));
       if (due) await refreshFeed(due.contract.id, workspaceId, true);
     } catch (error) {
       if (location.hash === "#monitoring") status("feed-status", error.message, true);
@@ -170,6 +193,19 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
     void perform("feed-status", "Checking the saved records…", () => inspect(false), event.submitter);
   });
   refresh.addEventListener("click", () => perform("feed-status", "Requesting the official series…", () => refreshFeed(select.value, currentWorkspace()), refresh));
+  element("feed-file-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const workspace = currentWorkspace();
+    void perform("feed-status", "Checking FRED's files…", async () => {
+      const window = { from: element("feed-from").value, through: element("feed-through").value };
+      const [payload, metadata] = await Promise.all(["feed-payload", "feed-metadata"].map(async (id) => {
+        const file = element(id).files[0];
+        if (!file || file.size > 512 * 1024) throw new Error("Choose a JSON file under 512 KiB for each FRED response.");
+        return new Uint8Array(await file.arrayBuffer());
+      }));
+      return refreshFeed("fred-rrp", workspace, false, { window, payload, metadata });
+    }, event.submitter);
+  });
   element("rule-form").addEventListener("submit", (event) => {
     event.preventDefault();
     void perform("rule-status", "Saving the series rules…", async () => {
@@ -188,6 +224,10 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
       return "Rules saved for this workspace.";
     }, event.submitter);
   });
+  const today = new Date();
+  element("feed-through").value = today.toISOString().slice(0, 10);
+  today.setUTCDate(today.getUTCDate() - 45);
+  element("feed-from").value = today.toISOString().slice(0, 10);
   setInterval(tick, 30_000);
   document.addEventListener("visibilitychange", tick);
 
@@ -201,45 +241,4 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
     }),
     clear: () => { element("feed-result").hidden = true; cutoff.value = ""; },
   };
-}
-
-async function providerBytes(plan) {
-  const target = new URL(plan.url);
-  target.search = new URLSearchParams(plan.parameters);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10_000);
-  try {
-    const response = await fetch(target, {
-      headers: plan.accept ? { Accept: plan.accept } : {},
-      credentials: "omit",
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error("Provider returned HTTP " + response.status + ".");
-    if (!response.body) throw new Error("The provider returned an empty response.");
-    const reader = response.body.getReader();
-    const parts = [];
-    let length = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      length += value.length;
-      if (length > 512 * 1024) {
-        await reader.cancel();
-        throw new Error("Provider response exceeds the size limit.");
-      }
-      parts.push(value);
-    }
-    const bytes = new Uint8Array(length);
-    let offset = 0;
-    for (const part of parts) { bytes.set(part, offset); offset += part.length; }
-    return bytes;
-  } catch (error) {
-    if (error.name === "AbortError" || error.name === "TypeError") {
-      throw new Error("The provider could not be reached. Saved records remain available.");
-    }
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-  }
 }

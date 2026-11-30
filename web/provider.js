@@ -1,0 +1,39 @@
+export async function providerBytes(url, { accept, limit = 512 * 1024 } = {}) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const response = await fetch(url, {
+      headers: accept ? { Accept: accept } : {},
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error("Source returned HTTP " + response.status + ".");
+    if (!response.body) throw new Error("The source returned an empty response.");
+    const reader = response.body.getReader();
+    const parts = [];
+    let length = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.length;
+      if (length > limit) {
+        await reader.cancel();
+        throw new Error("The response exceeds the size limit.");
+      }
+      parts.push(value);
+    }
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const part of parts) { bytes.set(part, offset); offset += part.length; }
+    return bytes;
+  } catch (error) {
+    if (error.name === "AbortError" || error.name === "TypeError") {
+      throw new Error("The source could not be reached. Saved records remain available.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}

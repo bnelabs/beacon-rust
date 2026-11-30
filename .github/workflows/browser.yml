@@ -4,13 +4,18 @@ on:
   push:
     branches: [codex/browser-wasm]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      refresh_public_feeds:
+        type: boolean
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
   group: beacon-browser-pages
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   test-and-build:
@@ -20,6 +25,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          ref: ${{ inputs.refresh_public_feeds && 'refs/heads/codex/browser-wasm' || github.sha }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
@@ -46,7 +52,8 @@ jobs:
           cp web/*.html web/*.css web/*.js dist/site/
           cp assets/beacon-mark.png dist/site/assets/
           cp assets/natural-earth-land-lines.json dist/site/assets/
-          sed -i "s/__ASSET_VERSION__/$GITHUB_SHA/g" dist/site/service-worker.js
+          checked_revision="$(git rev-parse HEAD)"
+          sed -i "s/__ASSET_VERSION__/$checked_revision/g" dist/site/service-worker.js
           wasm-bindgen --target web --out-dir dist/site/pkg --out-name beacon_wasm target/wasm32-unknown-unknown/release/beacon_wasm.wasm
       - name: Check the built WebAssembly
         run: node --test web/tests/engine.mjs
@@ -55,6 +62,8 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1
           npx --no-install playwright install --with-deps chromium webkit
           node --test web/tests/browser.mjs
+      - name: Collect and certify the three public-source copies
+        run: bash scripts/publish-browser-feeds.sh dist/site/public-feeds
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist/site
@@ -66,7 +75,7 @@ jobs:
           if-no-files-found: ignore
 
   deploy:
-    if: github.ref == 'refs/heads/codex/browser-wasm'
+    if: github.ref == 'refs/heads/codex/browser-wasm' || inputs.refresh_public_feeds
     needs: test-and-build
     runs-on: ubuntu-latest
     timeout-minutes: 10

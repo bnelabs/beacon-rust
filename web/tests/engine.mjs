@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatch, finish_monitor, import_archive, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
+import { dispatch, finish_monitor, finish_releases, import_archive, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
 
 initSync({ module: readFileSync(new URL("../../dist/site/pkg/beacon_wasm_bg.wasm", import.meta.url)) });
 const run = (request) => JSON.parse(dispatch(JSON.stringify(request)));
@@ -77,7 +78,7 @@ test("monitoring certifies exact provider bytes and stores a scheduled alert", (
   assert.equal(view.alerts.length, 1);
   assert.equal(call("prepare", { id, history: saved, scheduled: true }), null);
   assert.deepEqual(call("inspect", { id, history: saved }).alerts, view.alerts);
-  assert.throws(() => call("prepare", { id: "boe-bank-rate", scheduled: false }), /requires an approved connection/);
+  assert.throws(() => call("prepare", { id: "fred-rrp", scheduled: false }), /requires its two official response files/);
 });
 
 test("saved jobs keep exact inputs and fence results from canceled attempts", () => {
@@ -123,4 +124,44 @@ test("the browser imports portable snapshots, exposures and job attachments", ()
   }
   const saved = run({ action: "backup", state });
   assert.deepEqual(run({ action: "verify_backup", archive: saved }).state, saved.state);
+});
+
+test("the WASM engine certifies official source copies and retains their local receipts", () => {
+  const asTimestamp = new Date();
+  const today = asTimestamp.toISOString().slice(0, 10);
+  const [year, month, day] = today.split("-");
+  const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+  const source = "DATE,IUDBEDR\n" + day + " " + months[Number(month) - 1] + " " + year + ",4.25\n";
+  const envelope = (id, payload, window) => ({
+    schema_version: 1, id, payload, window, retrieved_at: asTimestamp.toISOString(),
+    sha256: createHash("sha256").update(payload).digest("hex"),
+  });
+  const bytes = (value) => new Uint8Array(Buffer.from(typeof value === "string" ? value : JSON.stringify(value)));
+  const prepare = (id, file_window) => run({ action: "monitor", operation: "prepare", id, scheduled: false, file_window });
+  const { request: bankRequest, ...bank } = prepare("boe-bank-rate");
+  assert.equal(bankRequest.snapshot, true);
+  const rate = envelope("boe-bank-rate", source, { from: today, through: today });
+  const checked = JSON.parse(finish_monitor(JSON.stringify(bank), bytes(rate)));
+  assert.equal(checked.view.observations[0].observation.value, 4.25);
+  assert.equal(Date.parse(checked.view.observations[0].response.hosted_retrieved_at), +asTimestamp);
+  const tampered = JSON.parse(finish_monitor(JSON.stringify(bank), bytes({ ...rate, sha256: "0".repeat(64) })));
+  assert.equal(tampered.view.latest_refresh.health, "rejected");
+  const { request: fredRequest, ...fred } = prepare("fred-rrp", { from: "2025-01-01", through: "2025-01-15" });
+  assert.equal(fredRequest, null);
+  const fixture = (name) => new Uint8Array(readFileSync("fixtures/monitoring/" + name));
+  const confirmed = JSON.parse(finish_monitor(JSON.stringify({ ...fred, file: true }),
+    fixture("fred-observations.json"), fixture("fred-metadata.json")));
+  assert.equal(confirmed.view.observations.length, 2);
+  assert.ok(confirmed.view.observations[0].response.metadata_sha256);
+  assert.equal(run({ action: "monitor", operation: "inspect", id: "fred-rrp", cutoff: "2025-01-15", history: confirmed.history }).observations.length, 0);
+
+  const feed = '<?xml version="1.0"?><rss version="2.0"><channel><item><title>Test policy release</title>'
+    + '<link>https://www.federalreserve.gov/newsevents/pressreleases/test-release.htm</link>'
+    + '<pubDate>Mon, 06 Jan 2025 12:00:00 GMT</pubDate></item></channel></rss>';
+  const saved = JSON.parse(finish_releases("null", bytes(envelope("fed-monetary-policy", feed, null)), true));
+  assert.equal(saved.added, 1);
+  assert.equal(run({ action: "releases", history: saved.history, cutoff: "2025-01-06" }).releases.length, 0);
+  assert.equal(run({ action: "releases", history: saved.history }).releases[0].headline.title, "Test policy release");
+  const archive = run({ action: "backup", state: { datasets: [], monitoring: [checked.history, confirmed.history], news: saved.history } });
+  assert.deepEqual(run({ action: "verify_backup", archive }), archive);
 });

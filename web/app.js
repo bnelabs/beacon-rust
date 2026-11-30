@@ -6,6 +6,7 @@ import { legacyArchives } from "./legacy.js";
 import { networkPanel } from "./network.js";
 import { assistantConnections } from "./assistant.js";
 import { scenarioResult } from "./scenario-results.js";
+import { releaseHistory } from "./releases.js";
 
 const get = (id) => document.getElementById(id);
 const { run } = connectEngine();
@@ -14,6 +15,7 @@ let workspaceId = "default";
 
 const pages = Array.from(document.querySelectorAll("main > section"));
 const monitor = monitoring({ run, currentWorkspace: () => workspaceId, perform, status });
+const releases = releaseHistory({ run, currentWorkspace: () => workspaceId, perform });
 const queue = jobQueue({ run, currentWorkspace: () => workspaceId, perform, status, showResult: showDataResult });
 const archives = legacyArchives({ run, currentWorkspace: () => workspaceId, perform, download });
 const dataMap = networkPanel(get("data-map"), run);
@@ -30,6 +32,7 @@ function navigate() {
   }
   if (page.id === "scenarios" && !get("models").children.length) void loadModels();
   if (page.id === "monitoring") void monitor.open();
+  if (page.id === "releases") void releases.open();
   if (page.id === "jobs") void queue.open();
   if (page.id === "workspace") void archives.open();
 }
@@ -223,6 +226,7 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   get("data-result").hidden = true;
   reports.delete("data");
   monitor.clear();
+  releases.clear();
   void archives.open();
   assistant.clear();
   try { await loadWorkspace(); } catch (error) { status("workspace-status", error.message, true); }
@@ -412,6 +416,7 @@ get("restore-form").addEventListener("submit", (event) => {
     await saveWorkspace({ id, title, revision: 0, state: archive.state });
     workspaceId = id;
     monitor.clear();
+    releases.clear();
     void archives.open();
     assistant.clear();
     await loadWorkspace();

@@ -103,6 +103,12 @@ details label { margin-top: .65rem; }
 #scenario-summary .table-wrap { margin-block: 1rem; }
 #scenario-summary caption { text-align: left; font-weight: 650; margin-bottom: .35rem; }
 #scenario-summary p + p { margin-top: .55rem; }
+.release-list { list-style: none; padding: 0; margin: .6rem 0; }
+.release-list li { border-block-start: 1px solid var(--rule); padding-block: .72rem; }
+.release-list small { display: block; padding-top: .2rem; overflow-wrap: anywhere; }
+#releases-empty { margin-top: .75rem; }
+#releases-import { margin-top: .75rem; }
+.map-status { overflow-wrap: anywhere; }
 #scenario-edit { max-width: 29rem; width: 100%; }
 #scenario-template { margin-top: .7rem; }
 #scenario-edit textarea { max-width: none; font-family: ui-monospace, Menlo, monospace; font-size: .9rem; }

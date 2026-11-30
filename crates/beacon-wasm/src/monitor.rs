@@ -9,6 +9,8 @@ use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::published::Snapshot;
+
 #[derive(Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Request {
@@ -28,6 +30,7 @@ pub(super) enum Request {
         id: String,
         history: Option<MonitorHistory>,
         scheduled: bool,
+        file_window: Option<Window>,
     },
 }
 
@@ -39,12 +42,14 @@ pub(super) struct Check {
     window: Window,
     ticket: Option<RefreshTicket>,
     failure: Option<String>,
+    #[serde(default)]
+    file: bool,
 }
 
 pub(super) fn run(request: Request) -> Result<Value> {
     Ok(match request {
         Request::List => json!(Feed::ALL.map(|feed| json!({
-            "feed": feed, "contract": feed.contract(), "direct": direct(feed),
+            "feed": feed, "contract": feed.contract(), "direct": direct(feed), "snapshot": snapshot_feed(feed),
         }))),
         Request::Inspect {
             id,
@@ -66,13 +71,13 @@ pub(super) fn run(request: Request) -> Result<Value> {
         } => {
             let mut history = pick_history(&id, history)?;
             ensure!(
-                interval.is_none() || direct(history.feed()),
+                interval.is_none() || has_network_route(history.feed()),
                 "This provider requires an approved connection for automatic refresh."
             );
             let now = Utc::now();
             history.set_threshold(threshold)?;
             history.evaluate_threshold(now);
-            if direct(history.feed()) {
+            if has_network_route(history.feed()) {
                 history.set_schedule(interval, now)?;
             }
             json!({"history": history, "view": history.as_of(now)?})
@@ -81,11 +86,19 @@ pub(super) fn run(request: Request) -> Result<Value> {
             id,
             history,
             scheduled,
+            file_window,
         } => {
             let mut history = pick_history(&id, history)?;
             let started = Utc::now();
             let through = started.date_naive();
-            let window = if history.feed() == Feed::BlsCpi {
+            let window = if let Some(window) = file_window {
+                ensure!(
+                    history.feed() == Feed::FredRrp && !scheduled
+                        && window.from <= window.through && window.through <= through,
+                    "Choose ordered observation dates through today for FRED file import."
+                );
+                window
+            } else if history.feed() == Feed::BlsCpi {
                 // The public GET endpoint returns the three current calendar-year blocks.
                 Window {
                     from: NaiveDate::from_ymd_opt(through.year() - 2, 1, 1).context(
@@ -96,8 +109,12 @@ pub(super) fn run(request: Request) -> Result<Value> {
             } else {
                 history.window(through)
             };
-            let request = provider_request(history.feed(), window)
-                .context("This provider requires an approved connection for direct refresh.")?;
+            let request = if file_window.is_some() {
+                Value::Null
+            } else {
+                provider_request(history.feed(), window)
+                    .context("This source requires its two official response files.")?
+            };
             let ticket = if scheduled {
                 let Some(ticket) = history.claim_scheduled(started) else {
                     return Ok(Value::Null);
@@ -111,13 +128,14 @@ pub(super) fn run(request: Request) -> Result<Value> {
     })
 }
 
-pub(super) fn finish(check: Check, data: &[u8]) -> Result<Value> {
+pub(super) fn finish(check: Check, data: &[u8], metadata: Option<&[u8]>) -> Result<Value> {
     let Check {
         mut history,
         started,
         window,
         ticket,
         failure,
+        file,
     } = check;
     let finished = Utc::now().max(started);
     if let Some(ticket) = ticket
@@ -125,10 +143,23 @@ pub(super) fn finish(check: Check, data: &[u8]) -> Result<Value> {
     {
         return Ok(Value::Null);
     }
+    let feed = history.feed();
+    let parse = || -> Result<ProviderBatch> {
+        if snapshot_feed(feed) {
+            Snapshot::parse(data, feed.contract().id, finished)?.rates(feed)
+        } else {
+            ensure!(
+                data.len() <= 512 * 1024
+                    && metadata.is_none_or(|body| body.len() <= 512 * 1024)
+                    && file == (feed == Feed::FredRrp),
+                "The response exceeds the size limit or does not match the expected connection."
+            );
+            Ok(ProviderBatch::parse(feed, window, data, metadata)?)
+        }
+    };
     let result = match failure {
         Some(detail) => Err((Health::Unavailable, detail)),
-        None => ProviderBatch::parse(history.feed(), window, data, None)
-            .map_err(|error| (Health::Rejected, error.to_string())),
+        None => parse().map_err(|error| (Health::Rejected, error.to_string())),
     };
     match result {
         Ok(batch) => {
@@ -170,6 +201,14 @@ fn direct(feed: Feed) -> bool {
     )
 }
 
+fn snapshot_feed(feed: Feed) -> bool {
+    matches!(feed, Feed::BoeBankRate | Feed::BoeSonia)
+}
+
+fn has_network_route(feed: Feed) -> bool {
+    direct(feed) || snapshot_feed(feed)
+}
+
 fn provider_request(feed: Feed, window: Window) -> Option<Value> {
     let Window { from, through } = window;
     Some(match feed {
@@ -204,7 +243,13 @@ fn provider_request(feed: Feed, window: Window) -> Option<Value> {
             "url": "https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0",
             "parameters": {},
         }),
-        _ => return None,
+        Feed::BoeBankRate | Feed::BoeSonia => json!({
+            "url": format!("./public-feeds/{}.json", feed.contract().id),
+            "parameters": {},
+            "accept": "application/json",
+            "snapshot": true,
+        }),
+        Feed::FredRrp => return None,
     })
 }
 

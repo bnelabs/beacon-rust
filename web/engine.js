@@ -1,4 +1,4 @@
-import init, { dispatch, finish_monitor, import_archive, render_report } from "./pkg/beacon_wasm.js";
+import init, { dispatch, finish_monitor, finish_releases, import_archive, render_report } from "./pkg/beacon_wasm.js";
 
 const ready = init();
 self.addEventListener("message", async ({ data: { id, request } }) => {
@@ -8,7 +8,9 @@ self.addEventListener("message", async ({ data: { id, request } }) => {
       const result = render_report(request.format, JSON.stringify(request.result));
       self.postMessage({ id, result }, [result.buffer]);
     } else if (request.action === "finish_monitor") {
-      self.postMessage({ id, result: JSON.parse(finish_monitor(JSON.stringify(request.check), request.payload)) });
+      self.postMessage({ id, result: JSON.parse(finish_monitor(JSON.stringify(request.check), request.payload, request.metadata)) });
+    } else if (request.action === "finish_releases") {
+      self.postMessage({ id, result: JSON.parse(finish_releases(JSON.stringify(request.history), request.payload, request.published)) });
     } else if (request.action === "import_archive") {
       self.postMessage({ id, result: JSON.parse(import_archive(request.kind, request.manifest, request.files, request.options && JSON.stringify(request.options))) });
     } else {

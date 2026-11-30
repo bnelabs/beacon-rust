@@ -498,6 +498,7 @@ dependencies = [
  "csv",
  "js-sys",
  "pdf-writer",
+ "quick-xml",
  "rust_xlsxwriter",
  "serde",
  "serde_json",

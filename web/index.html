@@ -19,6 +19,7 @@
     <nav aria-label="BEACON">
       <a href="#data" aria-current="page">Import data</a>
       <a href="#monitoring">Monitoring</a>
+      <a href="#releases">Releases</a>
       <a href="#scenarios">Scenarios</a>
       <a href="#jobs">Jobs</a>
       <a href="#workspace">Workspaces</a>
@@ -202,11 +203,56 @@
               <button id="feed-save">Save rules</button>
             </form>
             <p id="rule-status" class="status" role="status"></p>
-            <p><a id="feed-link" href="#monitoring">Open the source</a></p>
+            <p id="feed-citation" class="quiet"></p>
+            <p><a id="feed-link" href="#monitoring">Open the source</a> · <a id="feed-terms" href="#monitoring">Terms</a></p>
+            <details id="feed-files" hidden>
+              <summary>Import from FRED</summary>
+              <p>Download the official metadata and observation JSON for series RRPONTSYD. Choose the dates used to request the observations.</p>
+              <a href="https://fred.stlouisfed.org/docs/api/fred/">FRED API guide</a>
+              <form id="feed-file-form">
+                <label>Metadata JSON <input id="feed-metadata" type="file" accept=".json" required></label>
+                <label>Observations JSON <input id="feed-payload" type="file" accept=".json" required></label>
+                <label>Requested from <input id="feed-from" type="date" required></label>
+                <label>Requested through <input id="feed-through" type="date" required></label>
+                <button>Check and save FRED data</button>
+              </form>
+            </details>
           </aside>
         </div>
       </section>
 
+      <section id="releases" hidden>
+        <header class="section-head">
+          <h1>Federal Reserve releases</h1>
+          <p>Follow monetary policy announcements and see when this workspace first received them.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="release-list-title">
+            <h2 id="release-list-title">Saved announcements</h2>
+            <form id="releases-form">
+              <label>UTC cutoff <input id="releases-cutoff" type="text" placeholder="Now or YYYY-MM-DD"></label>
+              <div class="actions">
+                <button>Show saved releases</button>
+                <button id="releases-refresh" class="primary" type="button">Refresh official releases</button>
+              </div>
+            </form>
+            <p id="releases-status" class="status" role="status"></p>
+            <p id="releases-receipt" class="quiet"></p>
+            <p id="releases-empty">No announcements were available by this cutoff.</p>
+            <ul id="releases-list" class="release-list"></ul>
+          </section>
+          <aside aria-labelledby="release-source-title">
+            <h2 id="release-source-title">Source</h2>
+            <p>Federal Reserve Board · Monetary policy. The public site provides a recent copy of the official feed. This workspace records when you collect it.</p>
+            <a href="https://www.federalreserve.gov/feeds/feeds.htm">Federal Reserve Board feeds</a>
+            <details>
+              <summary>Import a saved feed</summary>
+              <label>RSS file <input id="releases-file" type="file" accept=".xml,.rss"></label>
+              <button id="releases-import" type="button">Check and save releases</button>
+            </details>
+          </aside>
+        </div>
+      </section>
       <section id="scenarios" hidden>
         <header class="section-head">
           <h1>Scenarios</h1>
