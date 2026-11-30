@@ -13,6 +13,10 @@ on:
         description: Run the historical funding review against both official providers
         type: boolean
         default: false
+      review_filings:
+        description: Check one public EDGAR submissions response in WebAssembly
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       refresh_public_feeds:
@@ -70,6 +74,15 @@ jobs:
           wasm-bindgen --target web --out-dir dist/site/pkg --out-name beacon_wasm target/wasm32-unknown-unknown/release/beacon_wasm.wasm
       - name: Check the built WebAssembly
         run: node --test web/tests/engine.mjs
+      - name: Check one official EDGAR submissions response
+        if: inputs.review_filings
+        run: |
+          response="$RUNNER_TEMP/beacon-edgar.json"
+          curl --fail --silent --show-error --compressed --max-time 15 --max-filesize 2097152 \
+            --user-agent 'BEACON Rust verification (https://github.com/bnelabs/beacon-rust)' \
+            --header 'Accept: application/json' \
+            'https://data.sec.gov/submissions/CIK0000019617.json' --output "$response"
+          node web/tests/filings-review.mjs "$response"
       - name: Check the liquidity detector on official market history
         if: inputs.review_liquidity
         run: node web/tests/liquidity-review.mjs
