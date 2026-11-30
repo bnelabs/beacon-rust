@@ -223,6 +223,8 @@ canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(-
 #liquidity-proof .table-wrap { margin: 1rem 0; max-height: 20rem; }
 #weekly-form { display: grid; gap: .75rem; justify-items: start; margin-top: .75rem; }
 #weekly-map { display: block; width: 100%; height: clamp(8rem, 24vw, 15rem); border: 1px solid var(--rule); margin-top: .6rem; }
+#weekly-week-result { margin-top: .5rem; }
+#weekly-periods th, #weekly-details th { white-space: normal; }
 #weekly-details a + a { margin-inline-start: 1rem; }
 @media (min-width: 1250px) {
   .liquidity-layout { grid-template-columns: minmax(14rem, .72fr) minmax(0, 2fr); align-items: start; }

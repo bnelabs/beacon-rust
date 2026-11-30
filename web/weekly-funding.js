@@ -10,6 +10,7 @@ const methods = {
   funding_markets: "Funding markets",
   joint_funding: "Markets and Fed borrowing",
 };
+const summaryMethods = ["Repo rate", "Fed borrowing", "Market signals", "Combined"];
 const reasons = {
   weekly_cutoff_pending: "Weekly review time still ahead",
   missing_fed_release: "Fed release missing",
@@ -77,7 +78,7 @@ export function weeklyFunding({ run, download, currentWorkspace }) {
   }
 
   function summary(title, windows) {
-    return table(title, ["Window", "Weeks scored", ...Object.values(methods)], windows.map(
+    return table(title, ["Window", "Weeks scored", ...summaryMethods], windows.filter(({ eligible }) => eligible > 0).map(
       ({ label, scored, eligible, methods: scores }) => [label, scored + " of " + eligible,
         ...scores.map(({ weeks_alerted }) => weeks_alerted + " flagged")],
     ));
@@ -102,7 +103,7 @@ export function weeklyFunding({ run, download, currentWorkspace }) {
     sources.append(terms);
     get("details").replaceChildren(
       summary("Alerts in documented windows", episodes),
-      table("First alerts in documented windows (UTC)", ["Window", ...Object.values(methods)], episodes.map(
+      table("First alerts in documented windows (UTC)", ["Window", ...summaryMethods], episodes.map(
         ({ label, methods: scores }) => [label, ...scores.map(({ first_alert }) => first_alert ?? "—")],
       )),
       table("Weeks without a score", ["Wednesday", "Reason"], next.unavailable.map(({ wednesday, reason }) => [wednesday, reasons[reason]])),
