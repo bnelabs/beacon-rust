@@ -13,11 +13,13 @@ The study, import and vintage checks, clearing, scenarios, model fits, and backu
 | Workspace backup | Verify and open portable archives in a separate browser workspace. Save an archive from the browser. | Exercise native-to-browser and browser-to-native transfer, larger workspaces and failure recovery. |
 | Official refresh, news, and alerts | Monitoring data can travel in a portable backup. | Verify each provider's browser access (CORS), require an explicit connection for the others, and add the monitoring UI and recorded alert history. |
 | Reports, maps, legacy import and saved jobs | Clearing JSON/CSV, scenario JSON and portable backup cover the initial workflow. | Add matching PDF/spreadsheet exports, maps, the original file importers and durable browser jobs. |
-| Inference, Hugging Face and local assistants | Model inventory and an explicit calculation interface run in the worker. | Verify user-selected inference and Hugging Face on browser-safe routes. Local signed-in clients need a user-authorized connection to the native tools. A public page cannot start a desktop CLI or read macOS Keychain. |
+| Inference, Hugging Face and local assistants | Compatible browsers can offer the public study and model cards to an assistant through WebMCP. | Verify user-selected inference and Hugging Face on browser-safe routes. Local signed-in clients need a user-authorized connection to the native tools. A public page cannot start a desktop CLI or read macOS Keychain. |
 
 Unkernel demonstrates a browser worker with a separate storage interface. BEACON follows that separation and compiles its own Rust engine directly to WebAssembly. It uses the browser’s own storage and keeps payment calculations runnable without a network relay. [Unkernel worker design](https://github.com/pithings/unkernel/blob/3ef745b6d1bbe3c0af1f96cb0ed5591bf7ea2d56/README.md) · [Web Worker reference](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers) · [Native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)
 
 The worker interface accepts named operations with JSON inputs and produces a result or validation error. For a new operation, use the existing Rust routine and add the same success, error, and replay examples to the desktop and browser checks before claiming parity. GitHub Pages hosts only the application files.
+
+WebMCP is an experimental browser interface. When available, the registered tools can run the same public study shown on screen or read published model cards. The public tools carry no workspace or credential access. Hosted tests check registration and execution using a compatible test interface. [Chrome's WebMCP guide](https://developer.chrome.com/docs/ai/webmcp)
 
 ## Screen review
 

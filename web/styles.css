@@ -122,7 +122,9 @@ pre { overflow: auto; max-height: 28rem; }
   .metrics { gap: .3rem; }
   .metrics output { font-size: 1.03rem; }
   .section-toolbar button { min-height: 2.4rem; padding: .36rem .55rem; }
-  th, td { padding-inline: .5rem; }
+  table { font-size: .88rem; }
+  th, td { padding-inline: .32rem; }
+  th:first-child { white-space: normal; }
   .column-unit { display: none; }
   .mobile-units { display: table-caption; text-align: right; font-size: .81rem; color: var(--muted); margin-bottom: .3rem; }
 }

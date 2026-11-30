@@ -147,21 +147,27 @@ function showProof(id, report) {
 for (const [id, fundingFreeze] of [["baseline", false], ["freeze", true]]) {
   const button = get(id);
   button.addEventListener("click", () => perform("study-status", "Calculating payments…", async () => {
-    const report = await run({ action: "study", funding_freeze: fundingFreeze });
-    reports.set("study", report);
-    const shortfall = report.result.total_shortfall;
-    const failures = report.result.institutions.filter((row) => row.defaulted).length;
-    const unpaid = get(id + "-unpaid");
-    unpaid.textContent = money(shortfall, true) + " billion USD";
-    unpaid.classList.toggle("loss", failures > 0);
-    get(id + "-note").textContent = failures > 0
-      ? "unpaid · " + failures + " of " + report.result.institutions.length + " systems fell short"
-      : "unpaid · All systems settled";
-    get("selected-study").textContent = fundingFreeze ? "France funding freeze" : "Baseline";
-    get("study-result").hidden = false;
-    payments("study-table", report, true);
-    showProof("study-proof", report);
+    await showStudy(fundingFreeze);
   }, button));
+}
+
+async function showStudy(fundingFreeze) {
+  const report = await run({ action: "study", funding_freeze: fundingFreeze });
+  reports.set("study", report);
+  const id = fundingFreeze ? "freeze" : "baseline";
+  const shortfall = report.result.total_shortfall;
+  const failures = report.result.institutions.filter((row) => row.defaulted).length;
+  const unpaid = get(id + "-unpaid");
+  unpaid.textContent = money(shortfall, true) + " billion USD";
+  unpaid.classList.toggle("loss", failures > 0);
+  get(id + "-note").textContent = failures > 0
+    ? "unpaid · " + failures + " of " + report.result.institutions.length + " systems fell short"
+    : "unpaid · All systems settled";
+  get("selected-study").textContent = fundingFreeze ? "France funding freeze" : "Baseline";
+  get("study-result").hidden = false;
+  payments("study-table", report, true);
+  showProof("study-proof", report);
+  return report;
 }
 
 function download(name, content, mime) {
@@ -360,3 +366,44 @@ if ("serviceWorker" in navigator) {
     get("offline-status").textContent = "This browser could not save the app for offline use.";
   });
 }
+
+async function registerPublicTools(context) {
+  if (!context?.registerTool) return;
+  const reply = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+  const tools = [{
+    name: "beacon_run_march_2023_study",
+    description: "Run the public BIS March 2023 scenario with its baseline or the illustrative France funding freeze. Returns model outcomes and verification evidence.",
+    inputSchema: {
+      type: "object",
+      properties: { scenario: { type: "string", enum: ["baseline", "france_funding_freeze"] } },
+      required: ["scenario"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, untrustedContentHint: false },
+    execute: async ({ scenario }) => {
+      if (scenario !== "baseline" && scenario !== "france_funding_freeze") {
+        throw new Error("Choose the baseline or France funding freeze.");
+      }
+      location.hash = "study";
+      const result = await showStudy(scenario === "france_funding_freeze");
+      return reply({
+        scenario, currency: "USD", cutoff: result.inputs.as_of, source: result.inputs.manifest.network.source,
+        assumptions: result.inputs.manifest.network.terms, input_checksum: result.certificate.input_digest,
+        result_checksum: result.scenario_digest, result: result.result,
+      });
+    },
+  }, {
+    name: "beacon_read_model_cards",
+    description: "Read BEACON's public model cards and evaluation notes. Optionally choose a model by ID.",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, additionalProperties: false },
+    annotations: { readOnlyHint: true, untrustedContentHint: false },
+    execute: async ({ id } = {}) => reply(await run({ action: "models", id })),
+  }];
+  for (const tool of tools) {
+    await context.registerTool(tool);
+  }
+}
+
+void registerPublicTools(document.modelContext ?? navigator.modelContext).catch((error) => {
+  console.warn("Could not register the browser assistant tools.", error);
+});
