@@ -1,0 +1,76 @@
+name: Check the public Mac download
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published version to check
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  first-launch:
+    runs-on: macos-15
+    timeout-minutes: 8
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Verify the public Apple Silicon download
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(uname -m)" = arm64
+          mkdir "$RUNNER_TEMP/public-beacon"
+          cd "$RUNNER_TEMP/public-beacon"
+          source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
+          curl --fail --silent --show-error --location --max-time 45 --max-filesize 33554432 \
+            "$source_url/BEACON-macos-arm64.zip" --output BEACON-macos-arm64.zip
+          curl --fail --silent --show-error --location --max-time 15 --max-filesize 2048 \
+            "$source_url/SHA256SUMS.txt" --output SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
+          ditto -x -k BEACON-macos-arm64.zip .
+          codesign --verify --strict BEACON.app
+          binary="$PWD/BEACON.app/Contents/MacOS/beacon"
+          test "$(lipo -archs "$binary")" = arm64
+          test "$("$binary" --version)" = "beacon ${RELEASE_TAG#v}"
+      - name: Open through Launch Services in a fresh user workspace
+        run: |
+          set -euo pipefail
+          launchctl print "gui/$(id -u)" > /dev/null
+          bundle="$RUNNER_TEMP/public-beacon/BEACON.app"
+          binary="$bundle/Contents/MacOS/beacon"
+          workspace="$HOME/Library/Application Support/BEACON/beacon.redb"
+          test ! -e "$(dirname "$workspace")"
+          app_pid=""
+          close_app() {
+            if [[ -n "$app_pid" ]] && kill -0 "$app_pid" 2>/dev/null; then
+              kill -TERM "$app_pid"
+            fi
+          }
+          trap close_app EXIT
+          open -n -a "$bundle"
+          for (( attempt = 0; attempt < 30; attempt++ )); do
+            app_pid="$(ps -axo pid=,comm= | awk -v binary="$binary" '$0 ~ /beacon$/ { id=$1; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, ""); if ($0==binary) print id }')"
+            if [[ -n "$app_pid" && -s "$workspace" ]]; then break; fi
+            sleep 1
+          done
+          [[ "$app_pid" =~ ^[0-9]+$ ]]
+          kill -0 "$app_pid"
+          test -s "$workspace"
+          close_app
+          for (( attempt = 0; attempt < 10; attempt++ )); do
+            if ! kill -0 "$app_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          ! kill -0 "$app_pid" 2>/dev/null
+          app_pid=""
+          profile='(version 1)(allow default)(deny network*)'
+          sandbox-exec -p "$profile" "$binary" list | jq -e 'length == 0'
+          sandbox-exec -p "$profile" "$binary" demo --cutoff 2025-01-06 \
+            --output "$RUNNER_TEMP/offline-clearing" \
+            | jq -e '.result.total_shortfall == 14 and .result.residual_max_abs == 0'
+          sandbox-exec -p "$profile" "$binary" replay "$RUNNER_TEMP/offline-clearing/result.json" \
+            | jq -e '.result.total_shortfall == 14'
