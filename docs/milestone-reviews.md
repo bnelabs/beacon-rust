@@ -42,4 +42,4 @@ Layered clearing, coupled fire sales, funding, balance sheet stress, and network
 
 ## Milestone 4
 
-Portable backup and restore passed the hosted and native workspace checks. Legacy snapshot migration, run recovery, additional report formats, and release verification remain open. [Migration and release process review](reviews/migration-release.md)
+Portable backup and restore and legacy CSV snapshot intake passed the hosted and native workspace checks. Legacy Parquet projection, network and job artifacts, run recovery, additional report formats, and release verification remain open. [Migration and release process review](reviews/migration-release.md)

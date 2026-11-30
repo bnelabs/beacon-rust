@@ -44,3 +44,7 @@ beacon --db workspace.redb legacy import fixtures/legacy-snapshot/export.json
 beacon --db workspace.redb legacy list
 beacon --db workspace.redb legacy as-of <snapshot-id> --cutoff 2025-01-04
 ```
+
+Reviewed revision `a540a9e` on 30 November 2026. **The portable CSV snapshot slice passed.** Hosted verification calculated the original canonical fingerprint independently, confirmed idempotent import, and preserved the three panel rows, their entity keys and the missing value. The tests refused a modified payload and an ambiguous mapping. The archived rows returned unchanged from a restored workspace. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46407274628)
+
+The native review imported the portable example and displayed separate capture and Rust import times. Its panel appeared at the exact capture cutoff and was unavailable one second earlier. The review verified all three rows, including two entities at the same period and one unavailable value. A fresh restoration returned byte-identical archive details with networking denied. The native test instance was closed and the isolated files removed. Parquet projection, legacy network and job imports, and existing report compatibility remain open.
