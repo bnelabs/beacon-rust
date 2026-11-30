@@ -1,0 +1,583 @@
+//! Retrospective detection of unusual daily wholesale funding conditions.
+mod sources;
+
+use sources::Signal;
+pub use sources::{Batch, Part, Request, plan};
+
+use crate::{Result, digest, invalid};
+use chrono::{Datelike, NaiveDate};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+pub const RECIPE: &str = "funding-neighbors-1.0.0";
+const TRAIN: usize = 252;
+const CALIBRATE: usize = 60;
+const VOLUME_HISTORY: usize = 20;
+const NEIGHBORS: usize = 8;
+const ALERT_QUANTILE_PER_THOUSAND: usize = 975;
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Market {
+    Us,
+    EuroArea,
+}
+
+impl Market {
+    fn first_day(self) -> NaiveDate {
+        match self {
+            Self::Us => date(2018, 4, 3),
+            Self::EuroArea => date(2019, 10, 1),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Selection {
+    pub from: NaiveDate,
+    pub through: NaiveDate,
+    pub markets: Vec<Market>,
+}
+
+impl Selection {
+    fn validate(&self) -> Result<()> {
+        if self.from < date(2018, 4, 3)
+            || self.through < self.from
+            || self.through.year() - self.from.year() > 11
+            || self.markets.is_empty()
+            || self.markets.len() > 2
+            || (self.markets.len() == 2 && self.markets[0] == self.markets[1])
+        {
+            return Err(invalid(
+                "Choose one or both markets and dates in up to 12 calendar years, starting April 2018 or later.",
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn date(year: i32, month: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(year, month, day).expect("valid calendar day")
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Input {
+    pub selection: Selection,
+    pub batches: Vec<Batch>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Report {
+    pub recipe: String,
+    pub input_sha256: String,
+    pub input: Input,
+    pub markets: Vec<MarketResult>,
+    pub episodes: Vec<EpisodeResult>,
+}
+
+impl Report {
+    pub fn fit(mut input: Input) -> Result<Self> {
+        let expected: BTreeSet<_> = plan(&input.selection)?
+            .into_iter()
+            .map(|request| request.part)
+            .collect();
+        let received: BTreeSet<_> = input.batches.iter().map(|batch| batch.part).collect();
+        if received != expected || received.len() != input.batches.len() {
+            return Err(invalid(
+                "Complete every requested funding source and date range before training.",
+            ));
+        }
+        input.selection.markets.sort_unstable();
+        input.batches.sort_by_key(|batch| batch.part);
+        for batch in &input.batches {
+            batch.validate()?;
+        }
+        let markets: Vec<_> = input
+            .selection
+            .markets
+            .iter()
+            .map(|&market| fit_market(market, &input.batches))
+            .collect();
+        let episodes = episodes(&markets);
+        Ok(Self {
+            recipe: RECIPE.into(),
+            input_sha256: digest(&input)?,
+            input,
+            markets,
+            episodes,
+        })
+    }
+
+    pub fn replay(&self) -> Result<Self> {
+        if self.recipe != RECIPE || digest(&self.input)? != self.input_sha256 {
+            return Err(invalid(
+                "The liquidity model version or input checksum differs from the saved report.",
+            ));
+        }
+        let verified = Self::fit(self.input.clone())?;
+        if &verified != self {
+            return Err(invalid("The saved liquidity result did not reproduce."));
+        }
+        Ok(verified)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Feature {
+    pub label: String,
+    pub unit: String,
+    pub minimum_scale: f64,
+}
+
+fn features(market: Market) -> Vec<Feature> {
+    let descriptions: &[(&str, &str, f64)] = match market {
+        Market::Us => &[
+            (
+                "Secured borrowing premium (SOFR minus federal funds rate)",
+                "bp",
+                1.0,
+            ),
+            (
+                "Spread between expensive and cheaper repo trades",
+                "bp",
+                1.0,
+            ),
+            ("Spread between broad and tri-party repo rates", "bp", 1.0),
+            (
+                "Wholesale bank funding premium (OBFR minus federal funds rate)",
+                "bp",
+                1.0,
+            ),
+            ("Repo trading volume versus its recent median", "%", 5.0),
+            (
+                "Spread between expensive and cheaper federal funds trades",
+                "bp",
+                1.0,
+            ),
+        ],
+        Market::EuroArea => &[
+            (
+                "Bank funding premium (€STR minus ECB deposit rate)",
+                "bp",
+                1.0,
+            ),
+            (
+                "Spread within the middle half of overnight trades",
+                "bp",
+                1.0,
+            ),
+            (
+                "Overnight trading volume versus its recent median",
+                "%",
+                5.0,
+            ),
+            ("Active reporting banks", "banks", 2.0),
+            ("Share of trades by the five largest participants", "%", 2.0),
+        ],
+    };
+    descriptions
+        .iter()
+        .map(|&(label, unit, minimum_scale)| Feature {
+            label: label.into(),
+            unit: unit.into(),
+            minimum_scale,
+        })
+        .collect()
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct MarketResult {
+    pub market: Market,
+    pub features: Vec<Feature>,
+    pub source_fields: usize,
+    pub withheld_fields: usize,
+    pub observations_before_first_score: usize,
+    pub excluded: Vec<Exclusion>,
+    pub fits: Vec<FitWindow>,
+    pub sessions: Vec<Session>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct FitWindow {
+    pub training_from: NaiveDate,
+    pub training_through: NaiveDate,
+    pub calibration_from: NaiveDate,
+    pub calibration_through: NaiveDate,
+    pub first_score: NaiveDate,
+    pub last_score: NaiveDate,
+    pub threshold: f64,
+    pub rate_threshold: f64,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Session {
+    pub day: NaiveDate,
+    pub fit: usize,
+    pub score: f64,
+    pub alert: bool,
+    pub spread_only_alert: bool,
+    pub quarter_end: bool,
+    pub values: Vec<f64>,
+    pub deviations: Vec<f64>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Exclusion {
+    pub day: NaiveDate,
+    pub reason: ExclusionReason,
+    pub missing: Vec<Signal>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExclusionReason {
+    Missing,
+    Contingency,
+    UnorderedRates,
+}
+
+struct SessionValues {
+    day: NaiveDate,
+    values: Vec<f64>,
+}
+
+fn fit_market(market: Market, batches: &[Batch]) -> MarketResult {
+    use Signal::*;
+    let features = features(market);
+    let days = sources::group(batches, market);
+    let (mut source_fields, mut withheld_fields) = (0, 0);
+    let mut volume_history = VecDeque::new();
+    let mut ready = Vec::new();
+    let mut excluded = Vec::new();
+    let mut context_days = 0;
+    let required: &[Signal] = match market {
+        Market::Us => &[Sofr, SofrTail, SofrVolume, Tgcr, Effr, EffrTail, Obfr],
+        Market::EuroArea => &[
+            Estr,
+            EstrP25,
+            EstrP75,
+            EstrVolume,
+            EstrBanks,
+            EstrConcentration,
+            EstrContingency,
+            EcbDeposit,
+        ],
+    };
+    for (day, signals) in days {
+        source_fields += signals.len();
+        withheld_fields += signals.values().filter(|value| value.is_none()).count();
+        if market == Market::EuroArea && signals.keys().all(|signal| *signal == EcbDeposit) {
+            continue;
+        }
+        let missing = required
+            .iter()
+            .copied()
+            .filter(|signal| signals.get(signal).copied().flatten().is_none())
+            .collect::<Vec<_>>();
+        let get = |signal: Signal| signals[&signal].expect("required signal was verified");
+        let exclusion = if !missing.is_empty() {
+            Some(ExclusionReason::Missing)
+        } else if market == Market::EuroArea && get(EstrContingency) == 1.0 {
+            Some(ExclusionReason::Contingency)
+        } else if market == Market::EuroArea && get(EstrP75) < get(EstrP25) {
+            Some(ExclusionReason::UnorderedRates)
+        } else {
+            None
+        };
+        if let Some(reason) = exclusion {
+            excluded.push(Exclusion {
+                day,
+                reason,
+                missing,
+            });
+            continue;
+        }
+        let volume = get(if market == Market::Us {
+            SofrVolume
+        } else {
+            EstrVolume
+        });
+        if volume_history.len() == VOLUME_HISTORY {
+            let reference = median(volume_history.iter().copied());
+            let volume_change = 100.0 * (volume / reference - 1.0);
+            let values = match market {
+                Market::Us => vec![
+                    100.0 * (get(Sofr) - get(Effr)),
+                    100.0 * get(SofrTail),
+                    100.0 * (get(Sofr) - get(Tgcr)),
+                    100.0 * (get(Obfr) - get(Effr)),
+                    volume_change,
+                    100.0 * get(EffrTail),
+                ],
+                Market::EuroArea => vec![
+                    100.0 * (get(Estr) - get(EcbDeposit)),
+                    100.0 * (get(EstrP75) - get(EstrP25)),
+                    volume_change,
+                    get(EstrBanks),
+                    get(EstrConcentration),
+                ],
+            };
+            ready.push(SessionValues {
+                day,
+                values: values.into_iter().map(rounded).collect(),
+            });
+            volume_history.pop_front();
+        } else {
+            context_days += 1;
+        }
+        volume_history.push_back(volume);
+    }
+    let (fits, sessions) = walk_forward(&features, &ready);
+    MarketResult {
+        market,
+        features,
+        source_fields,
+        withheld_fields,
+        observations_before_first_score: context_days + ready.len().min(TRAIN + CALIBRATE),
+        excluded,
+        fits,
+        sessions,
+    }
+}
+
+struct Model {
+    scales: Vec<(f64, f64)>,
+    training: Vec<Vec<f64>>,
+    threshold: f64,
+    rate_threshold: f64,
+}
+
+impl Model {
+    fn fit(features: &[Feature], history: &[SessionValues]) -> Self {
+        let (training, calibration) = history.split_at(TRAIN);
+        let scales = features
+            .iter()
+            .enumerate()
+            .map(|(index, feature)| {
+                let center = median(training.iter().map(|session| session.values[index]));
+                let mad = median(
+                    training
+                        .iter()
+                        .map(|session| (session.values[index] - center).abs()),
+                );
+                (center, (1.4826 * mad).max(feature.minimum_scale))
+            })
+            .collect::<Vec<_>>();
+        let mut model = Self {
+            training: training
+                .iter()
+                .map(|session| deviations(&scales, &session.values))
+                .collect(),
+            scales,
+            threshold: 0.0,
+            rate_threshold: 0.0,
+        };
+        model.threshold = alert_quantile(
+            calibration
+                .iter()
+                .map(|session| model.score(&deviations(&model.scales, &session.values))),
+        );
+        model.rate_threshold = alert_quantile(
+            calibration
+                .iter()
+                .map(|session| model.rate_distance(&session.values)),
+        );
+        model
+    }
+
+    fn score(&self, point: &[f64]) -> f64 {
+        let mut distances: Vec<_> = self
+            .training
+            .iter()
+            .map(|neighbor| {
+                neighbor
+                    .iter()
+                    .zip(point)
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f64>()
+            })
+            .collect();
+        let (closest, _, _) = distances.select_nth_unstable_by(NEIGHBORS, f64::total_cmp);
+        closest.sort_unstable_by(f64::total_cmp);
+        rounded((closest.iter().sum::<f64>() / (point.len() * NEIGHBORS) as f64).sqrt())
+    }
+
+    fn rate_distance(&self, values: &[f64]) -> f64 {
+        rounded((values[0] - self.scales[0].0).abs())
+    }
+}
+
+fn deviations(scales: &[(f64, f64)], values: &[f64]) -> Vec<f64> {
+    values
+        .iter()
+        .zip(scales)
+        .map(|(&value, &(center, scale))| (value - center) / scale)
+        .collect()
+}
+
+fn rounded(value: f64) -> f64 {
+    if value.abs() < 0.00005 {
+        0.0
+    } else {
+        (value * 10_000.0).round() / 10_000.0
+    }
+}
+
+fn median(values: impl Iterator<Item = f64>) -> f64 {
+    let mut values: Vec<_> = values.collect();
+    values.sort_unstable_by(f64::total_cmp);
+    (values[values.len() / 2] + values[(values.len() - 1) / 2]) / 2.0
+}
+
+fn alert_quantile(values: impl Iterator<Item = f64>) -> f64 {
+    let mut values: Vec<_> = values.collect();
+    values.sort_unstable_by(f64::total_cmp);
+    values[(values.len() * ALERT_QUANTILE_PER_THOUSAND).div_ceil(1000) - 1]
+}
+
+fn quarter_end(day: NaiveDate) -> bool {
+    if !day.month().is_multiple_of(3) {
+        return false;
+    }
+    let last = if day.month() == 9 || day.month() == 6 {
+        30
+    } else {
+        31
+    };
+    day.day() + 3 >= last
+}
+
+fn walk_forward(features: &[Feature], days: &[SessionValues]) -> (Vec<FitWindow>, Vec<Session>) {
+    let mut fits = Vec::new();
+    let mut sessions = Vec::new();
+    let mut first = TRAIN + CALIBRATE;
+    while first < days.len() {
+        let first_day = days[first].day;
+        let count = days[first..].partition_point(|session| {
+            (session.day.year(), session.day.month()) <= (first_day.year(), first_day.month())
+        });
+        let history = &days[first - TRAIN - CALIBRATE..first];
+        let model = Model::fit(features, history);
+        fits.push(FitWindow {
+            training_from: history[0].day,
+            training_through: history[TRAIN - 1].day,
+            calibration_from: history[TRAIN].day,
+            calibration_through: history[TRAIN + CALIBRATE - 1].day,
+            first_score: first_day,
+            last_score: days[first + count - 1].day,
+            threshold: model.threshold,
+            rate_threshold: model.rate_threshold,
+        });
+        for session in &days[first..first + count] {
+            let deviations = deviations(&model.scales, &session.values);
+            let score = model.score(&deviations);
+            sessions.push(Session {
+                day: session.day,
+                fit: fits.len() - 1,
+                score,
+                alert: score > model.threshold,
+                spread_only_alert: model.rate_distance(&session.values) > model.rate_threshold,
+                quarter_end: quarter_end(session.day),
+                values: session.values.clone(),
+                deviations: deviations.into_iter().map(rounded).collect(),
+            });
+        }
+        first += count;
+    }
+    (fits, sessions)
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct EpisodeResult {
+    pub id: String,
+    pub name: String,
+    pub source: Option<String>,
+    pub from: NaiveDate,
+    pub through: NaiveDate,
+    pub market: Market,
+    pub sessions: usize,
+    pub alerts: usize,
+    pub spread_only_alerts: usize,
+    pub first_alert: Option<NaiveDate>,
+}
+
+fn episodes(markets: &[MarketResult]) -> Vec<EpisodeResult> {
+    let windows = [
+        (
+            "repo_2019",
+            "September 2019 US repo stress",
+            Some(
+                "https://www.federalreserve.gov/econres/notes/feds-notes/what-happened-in-money-markets-in-september-2019-20200227.html",
+            ),
+            date(2019, 9, 16),
+            date(2019, 9, 18),
+            Some(Market::Us),
+        ),
+        (
+            "cash_2020",
+            "March 2020 dash for cash",
+            Some(
+                "https://www.federalreserve.gov/publications/2020-november-financial-stability-report-borrowing.htm",
+            ),
+            date(2020, 3, 16),
+            date(2020, 3, 20),
+            None,
+        ),
+        (
+            "banks_2023",
+            "March 2023 banking stress",
+            Some(
+                "https://www.ecb.europa.eu/press/financial-stability-publications/fsr/html/ecb.fsr202305~65f8cb74d7.en.html",
+            ),
+            date(2023, 3, 13),
+            date(2023, 3, 17),
+            None,
+        ),
+        (
+            "comparison",
+            "Comparison period outside these episodes",
+            None,
+            date(2023, 7, 3),
+            date(2023, 8, 31),
+            None,
+        ),
+    ];
+    let mut episodes = Vec::new();
+    for (id, name, source, from, through, scope) in windows {
+        for market in markets
+            .iter()
+            .filter(|market| scope.is_none_or(|scope| scope == market.market))
+        {
+            let sessions: Vec<_> = market
+                .sessions
+                .iter()
+                .filter(|session| (from..=through).contains(&session.day))
+                .collect();
+            episodes.push(EpisodeResult {
+                id: id.into(),
+                name: name.into(),
+                source: source.map(str::to_owned),
+                from,
+                through,
+                market: market.market,
+                sessions: sessions.len(),
+                alerts: sessions.iter().filter(|session| session.alert).count(),
+                spread_only_alerts: sessions
+                    .iter()
+                    .filter(|session| session.spread_only_alert)
+                    .count(),
+                first_alert: sessions
+                    .iter()
+                    .find(|session| session.alert)
+                    .map(|session| session.day),
+            });
+        }
+    }
+    episodes
+}
+
+#[cfg(test)]
+mod tests;
