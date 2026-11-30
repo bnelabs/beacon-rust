@@ -347,7 +347,10 @@ mod tests {
             max_iterations: 1,
             ..Solver::default()
         };
-        let result = clear(&fixed_network(3), &Assumptions::default(), &solver).unwrap();
+        let result = clear(&fixed_network(3), &Assumptions::default(), &solver, || {
+            Ok(())
+        })
+        .unwrap();
         assert!(!result.converged);
         assert_eq!(result.iterations, 1);
         assert_eq!(result.residual_max_abs, 998.0);
@@ -362,7 +365,8 @@ mod tests {
         let mut times = Vec::new();
         for _ in 0..31 {
             let start = Instant::now();
-            let result = black_box(clear(black_box(&edition), &assumptions, &solver).unwrap());
+            let result =
+                black_box(clear(black_box(&edition), &assumptions, &solver, || Ok(())).unwrap());
             times.push(start.elapsed());
             assert!(result.converged && result.iterations > 100);
         }
