@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
 use beacon_core::legacy::ImportedSnapshot;
+use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::parse_cutoff;
+use chrono::{DateTime, Utc};
 use eframe::egui::{self, Color32, RichText};
 
 use crate::desktop::{ACCENT, ALERT, MUTED, utc};
@@ -17,6 +19,11 @@ pub(crate) enum Action {
     Open(PathBuf),
     ImportLegacy(PathBuf),
     OpenLegacy(String),
+    ImportExposures(PathBuf),
+    FindExposures {
+        source: String,
+        cutoff: DateTime<Utc>,
+    },
 }
 
 pub(crate) fn sidebar(ui: &mut egui::Ui) -> Option<Action> {
@@ -60,7 +67,140 @@ pub(crate) fn sidebar(ui: &mut egui::Ui) -> Option<Action> {
     {
         return Some(Action::ImportLegacy(path));
     }
+    if ui.button("Import legacy exposures…").clicked()
+        && let Some(path) = rfd::FileDialog::new()
+            .add_filter("Legacy exposure export", &["json"])
+            .pick_file()
+    {
+        return Some(Action::ImportExposures(path));
+    }
     None
+}
+
+#[derive(Default)]
+pub(crate) struct Exposures {
+    sources: Vec<String>,
+    source: String,
+    cutoff: String,
+    archived: Option<Box<ImportedExposure>>,
+    searched: bool,
+}
+
+impl Exposures {
+    pub(crate) fn new(sources: Vec<String>) -> Self {
+        let source = sources.first().cloned().unwrap_or_default();
+        Self {
+            sources,
+            source,
+            cutoff: Utc::now().date_naive().to_string(),
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn imported(&mut self, sources: Vec<String>, archived: Box<ImportedExposure>) {
+        *self = Self {
+            sources,
+            source: archived.manifest.source_institution.clone(),
+            cutoff: archived.manifest.uploaded_at.to_rfc3339(),
+            archived: Some(archived),
+            searched: true,
+        };
+    }
+
+    pub(crate) fn show_result(&mut self, archived: Option<Box<ImportedExposure>>) {
+        self.archived = archived;
+        self.searched = true;
+    }
+
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        ui.label(RichText::new("Legacy exposure history").size(19.0).strong());
+        if self.sources.is_empty() {
+            ui.label("Import a bilateral exposure archive to inspect its vintages.");
+            return None;
+        }
+        let before = self.source.clone();
+        ui.horizontal(|ui| {
+            ui.label("Reporting institution");
+            egui::ComboBox::from_id_salt("archived-exposure-source")
+                .selected_text(&self.source)
+                .show_ui(ui, |ui| {
+                    for source in &self.sources {
+                        ui.selectable_value(&mut self.source, source.clone(), source);
+                    }
+                });
+        });
+        let (edited, inspect) = ui
+            .horizontal(|ui| {
+                ui.label("Exposure as of (UTC)");
+                let edited =
+                    ui.add(egui::TextEdit::singleline(&mut self.cutoff).desired_width(220.0));
+                let inspect = ui.button("Inspect vintage").clicked()
+                    || edited.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                (edited.changed(), inspect)
+            })
+            .inner;
+        if self.source != before || edited {
+            self.archived = None;
+            self.searched = false;
+        }
+        let cutoff = match parse_cutoff(&self.cutoff) {
+            Ok(cutoff) => cutoff,
+            Err(error) => {
+                ui.colored_label(ALERT, error.to_string());
+                return None;
+            }
+        };
+        if inspect {
+            return Some(Action::FindExposures {
+                source: self.source.clone(),
+                cutoff,
+            });
+        }
+        if let Some(archived) = &self.archived {
+            exposure_view(ui, archived);
+        } else if self.searched {
+            ui.label("No matrix was available from this institution at the selected cutoff.");
+        }
+        None
+    }
+}
+
+fn exposure_view(ui: &mut egui::Ui, archived: &ImportedExposure) {
+    let manifest = &archived.manifest;
+    let unit = archived
+        .unit
+        .map_or("Unit undeclared", |unit| unit.as_str());
+    ui.label(format!(
+        "{} institutions · {} directed edges · {unit}",
+        manifest.n_institutions, manifest.n_edges
+    ));
+    ui.label(format!("Economic time {}", utc(manifest.economic_at())));
+    ui.label(format!("Historical upload {}", utc(manifest.uploaded_at)));
+    ui.label(format!("Gross notional {}", manifest.gross_notional));
+    table(
+        ui,
+        "legacy-exposure-edges",
+        &["Debtor", "Creditor", "Amount"],
+        archived.liabilities.len(),
+        |ui, index| {
+            let edge = &archived.liabilities[index];
+            ui.label(&edge.debtor);
+            ui.label(&edge.creditor);
+            ui.monospace(edge.amount.to_string());
+        },
+    );
+    egui::CollapsingHeader::new("Archive evidence").show(ui, |ui| {
+        ui.label(format!(
+            "Imported {} · {} original rows · {} duplicate rows aggregated",
+            utc(archived.imported_at),
+            manifest.n_rows,
+            manifest.duplicate_edges_aggregated
+        ));
+        ui.label("Legacy upload digest");
+        ui.monospace(&manifest.content_hash);
+        ui.label("Verified archived matrix SHA-256");
+        ui.monospace(&archived.matrix_sha256);
+    });
 }
 
 pub(crate) fn legacy_view(ui: &mut egui::Ui, snapshot: &ImportedSnapshot, cutoff: &mut String) {

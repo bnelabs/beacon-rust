@@ -4,7 +4,9 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::{Dataset, Result, digest, invalid};
-use crate::{legacy::ImportedSnapshot, monitoring::MonitorHistory};
+use crate::{
+    legacy::ImportedSnapshot, legacy::exposure::ImportedExposure, monitoring::MonitorHistory,
+};
 
 const VERSION: u32 = 1;
 
@@ -24,6 +26,8 @@ pub struct State {
     pub monitoring: Vec<MonitorHistory>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub legacy: Vec<ImportedSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub legacy_exposures: Vec<ImportedExposure>,
 }
 
 impl Archive {
@@ -37,6 +41,10 @@ impl Archive {
         state
             .legacy
             .sort_unstable_by(|a, b| a.snapshot.snapshot_id.cmp(&b.snapshot.snapshot_id));
+        state.legacy_exposures.sort_unstable_by(|a, b| {
+            (&a.manifest.source_institution, a.manifest.uploaded_at)
+                .cmp(&(&b.manifest.source_institution, b.manifest.uploaded_at))
+        });
         state.validate()?;
         let content_sha256 = digest(&(VERSION, created_at, &state))?;
         Ok(Self {
@@ -82,6 +90,14 @@ impl State {
                 return Err(invalid("The backup repeats a legacy snapshot ID."));
             }
             snapshot.verify()?;
+        }
+        let mut exposures = BTreeSet::new();
+        for exposure in &self.legacy_exposures {
+            let manifest = &exposure.manifest;
+            if !exposures.insert((manifest.source_institution.as_str(), manifest.uploaded_at)) {
+                return Err(invalid("The backup repeats a legacy exposure vintage."));
+            }
+            exposure.verify()?;
         }
         Ok(())
     }

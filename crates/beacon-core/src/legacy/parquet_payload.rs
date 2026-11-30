@@ -52,10 +52,7 @@ pub(super) fn parse(
     let names: csv::StringRecord = fields.iter().map(|field| field.name()).collect();
     let (period, value, entities) = column_positions(&names, &mapping)?;
     let period_type = &fields[period];
-    let period_is_nanos = matches!(
-        period_type.get_basic_info().logical_type_ref(),
-        Some(LogicalType::Timestamp(timestamp)) if timestamp.unit == TimeUnit::NANOS
-    );
+    let period_is_nanos = nanos_timestamp(period_type);
     if !period_field(period_type, period_is_nanos)
         || !number_field(&fields[value])
         || entities
@@ -119,7 +116,14 @@ pub(super) fn parse(
     ))
 }
 
-fn period_field(field: &Type, nanos: bool) -> bool {
+pub(super) fn nanos_timestamp(field: &Type) -> bool {
+    matches!(
+        field.get_basic_info().logical_type_ref(),
+        Some(LogicalType::Timestamp(timestamp)) if timestamp.unit == TimeUnit::NANOS
+    )
+}
+
+pub(super) fn period_field(field: &Type, nanos: bool) -> bool {
     if !field.is_primitive() {
         return false;
     }
@@ -134,7 +138,7 @@ fn period_field(field: &Type, nanos: bool) -> bool {
             ) || nanos && converted == ConvertedType::NONE))
 }
 
-fn text_field(field: &Type) -> bool {
+pub(super) fn text_field(field: &Type) -> bool {
     field.is_primitive()
         && field.get_physical_type() == PhysicalType::BYTE_ARRAY
         && field.get_basic_info().converted_type() == ConvertedType::UTF8
@@ -155,7 +159,7 @@ fn integer_field(field: &Type) -> bool {
         )
 }
 
-fn number_field(field: &Type) -> bool {
+pub(super) fn number_field(field: &Type) -> bool {
     integer_field(field)
         || (field.is_primitive()
             && matches!(
@@ -164,7 +168,7 @@ fn number_field(field: &Type) -> bool {
             ))
 }
 
-fn read_period(field: &Field, nanos: bool) -> Option<DateTime<Utc>> {
+pub(super) fn read_period(field: &Field, nanos: bool) -> Option<DateTime<Utc>> {
     match field {
         Field::Str(value) => timestamp(value),
         Field::Date(days) => DateTime::from_timestamp(i64::from(*days) * 86_400, 0),
@@ -175,7 +179,7 @@ fn read_period(field: &Field, nanos: bool) -> Option<DateTime<Utc>> {
     }
 }
 
-fn read_value(field: &Field) -> Option<Option<f64>> {
+pub(super) fn read_value(field: &Field) -> Option<Option<f64>> {
     if matches!(field, Field::Null) {
         return Some(None);
     }
@@ -210,6 +214,6 @@ fn entity(field: &Field) -> Option<String> {
     }
 }
 
-fn parquet_error(error: parquet::errors::ParquetError) -> crate::Error {
+pub(super) fn parquet_error(error: parquet::errors::ParquetError) -> crate::Error {
     invalid(format!("Read the legacy Parquet payload: {error}"))
 }

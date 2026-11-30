@@ -18,6 +18,7 @@ pub struct Summary {
     pub datasets: usize,
     pub monitoring_histories: usize,
     pub legacy_snapshots: usize,
+    pub legacy_exposures: usize,
 }
 
 pub fn create(db: &Path, destination: &Path) -> Result<Summary> {
@@ -72,6 +73,7 @@ fn summary(archive: &Archive) -> Summary {
         datasets: archive.state.datasets.len(),
         monitoring_histories: archive.state.monitoring.len(),
         legacy_snapshots: archive.state.legacy.len(),
+        legacy_exposures: archive.state.legacy_exposures.len(),
     }
 }
 
@@ -106,6 +108,7 @@ mod tests {
                 datasets: vec![dataset],
                 monitoring: vec![history],
                 legacy: Vec::new(),
+                legacy_exposures: Vec::new(),
             })
             .unwrap();
         drop(source);

@@ -1,3 +1,4 @@
+pub mod exposure;
 mod parquet_payload;
 
 use std::collections::{BTreeMap, BTreeSet};

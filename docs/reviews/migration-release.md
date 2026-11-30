@@ -53,6 +53,20 @@ The native review imported the portable example and displayed separate capture a
 
 Reviewed revision `a4338d6` on 30 November 2026. **The Snappy Parquet snapshot slice passed.** The Rust suite generated a Parquet panel with a nanosecond timestamp and a missing value. The fresh signed bundle imported it under the same original snapshot ID and retained the two entity keys, null and timestamp through the historical query. The hosted desktop check measured 1,152 ms to its first usable frame and 104.09 MiB idle RSS with the Parquet reader included. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46410656757)
 
+## Legacy bilateral exposures
+
+Wrap the persisted 6.2.4 `interbank_bilateral_exposures.manifest.json` as `manifest` in the portable version 1 export. Declare the adjacent normalized matrix filename, byte SHA-256 and format under `matrix`. This supports the original Snappy Parquet matrix and a CSV export of the same normalized rows. Use the original column order, `debtor,creditor,amount` with `as_of` when the manifest gives an economic date. Set `orientation` to `debtor_to_creditor` and set `unit` to the independently documented currency, or leave it undeclared. [Synthetic export](../../fixtures/legacy-exposure/export.json) · [Original matrix and manifest writer](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/services/bilateral_exposure_store.py#L689-L745)
+
+The import checks the archived bytes, directed rows, institution list, gross notional and the consistency of legacy count and duplicate evidence. The original upload hash is retained as legacy evidence. The original upload bytes are needed to recheck that hash. The archive carries the separate economic time, historical upload time and receipt into the Rust workspace. Historical inspection selects the most recent matrix uploaded by the requested institution at the cutoff. The economic time falls back to upload time for an undated original. Use the regular certified input workflow to supply currency, source terms and endowments for clearing. [Original historical query](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/services/bilateral_exposure_store.py#L919-L975)
+
+In **Workspace**, select **Import legacy exposures**, then use **Exposure as of (UTC)** and **Inspect vintage**. The archive travels in portable workspace backups.
+
+```sh
+beacon --db workspace.redb legacy exposure import fixtures/legacy-exposure/export.json
+beacon --db workspace.redb legacy exposure list
+beacon --db workspace.redb legacy exposure as-of "Synthetic Reporting Desk" --cutoff 2025-01-02
+```
+
 ## Release measurement
 
 Run the bundled `beacon desktop-check` to open a fresh temporary workspace using the normal desktop renderer. Readiness is the first frame with workspace data loaded and controls enabled. The probe samples process resident memory after two seconds of settled time, closes the app, and removes the temporary workspace. It prints the elapsed milliseconds and resident bytes as JSON. The hosted workflow runs the probe wherever its arm64 runner has a macOS GUI session. The migration targets are a two-second startup and at most 200 MiB settled resident memory.

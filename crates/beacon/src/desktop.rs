@@ -3,6 +3,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use anyhow::{Context, Result};
 use beacon_core::legacy::ImportedSnapshot;
+use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::monitoring::{Feed, View};
 use beacon_core::{Assumptions, Clock, EXAMPLE_AFTER, EXAMPLE_BEFORE, Run, parse_cutoff};
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -91,6 +92,7 @@ struct Desktop {
     legacy_catalogue: Vec<legacy::Summary>,
     legacy_snapshot: Option<Box<ImportedSnapshot>>,
     legacy_cutoff: String,
+    legacy_exposures: desktop_storage::Exposures,
     db: PathBuf,
     catalogue: Vec<(String, String)>,
     selected: Option<Selection>,
@@ -111,6 +113,7 @@ enum Update {
         catalogue: Vec<(String, String)>,
         monitoring: Vec<View>,
         legacy: Vec<legacy::Summary>,
+        exposure_sources: Vec<String>,
     },
     Monitoring(Vec<View>),
     Scenario(desktop_scenarios::Report),
@@ -131,6 +134,12 @@ enum Update {
         inserted: bool,
     },
     LegacyOpened(Box<ImportedSnapshot>),
+    LegacyExposureImported {
+        archived: Box<ImportedExposure>,
+        sources: Vec<String>,
+        inserted: bool,
+    },
+    LegacyExposureOpened(Option<Box<ImportedExposure>>),
 }
 
 impl Desktop {
@@ -144,6 +153,7 @@ impl Desktop {
             legacy_catalogue: Vec::new(),
             legacy_snapshot: None,
             legacy_cutoff: today(),
+            legacy_exposures: desktop_storage::Exposures::default(),
             db,
             catalogue: Vec::new(),
             selected: None,
@@ -184,11 +194,13 @@ impl Desktop {
             };
             let monitoring = monitoring::views(&path, &Feed::ALL, Utc::now())?;
             let legacy = legacy::list(&path)?;
+            let exposure_sources = Store::open(&path)?.legacy_exposure_sources()?;
             Ok(Update::Opened {
                 path,
                 catalogue,
                 monitoring,
                 legacy,
+                exposure_sources,
             })
         });
     }
@@ -205,6 +217,12 @@ impl Desktop {
                 ("Verifying legacy export…", "Legacy snapshot imported")
             }
             StorageAction::OpenLegacy(_) => ("Reading legacy snapshot…", "Legacy snapshot opened"),
+            StorageAction::ImportExposures(_) => {
+                ("Verifying legacy exposures…", "Legacy exposures imported")
+            }
+            StorageAction::FindExposures { .. } => {
+                ("Reading exposure history…", "Exposure vintage opened")
+            }
         };
         if let StorageAction::Open(path) = action {
             self.open_workspace(ctx, path, true);
@@ -236,10 +254,23 @@ impl Desktop {
                         Store::open(&db)?.legacy_snapshot(&id)?,
                     )));
                 }
+                StorageAction::ImportExposures(path) => {
+                    let (archived, inserted) = legacy::import_exposure(&db, &path)?;
+                    let sources = Store::open(&db)?.legacy_exposure_sources()?;
+                    return Ok(Update::LegacyExposureImported {
+                        archived: Box::new(archived),
+                        sources,
+                        inserted,
+                    });
+                }
+                StorageAction::FindExposures { source, cutoff } => {
+                    let archived = Store::open(&db)?.legacy_exposure_as_of(&source, cutoff)?;
+                    return Ok(Update::LegacyExposureOpened(archived.map(Box::new)));
+                }
             };
             Ok(Update::Notice(format!(
-                "{verb} · Datasets {} · Monitoring histories {} · Legacy snapshots {}",
-                summary.datasets, summary.monitoring_histories, summary.legacy_snapshots
+                "{verb} · Datasets {} · Monitoring histories {} · Legacy snapshots {} · Exposure vintages {}",
+                summary.datasets, summary.monitoring_histories, summary.legacy_snapshots, summary.legacy_exposures
             )))
         });
     }
@@ -255,6 +286,14 @@ impl Desktop {
             "A backup includes data vintages, provider history, thresholds and legacy imports.",
         );
         ui.add_space(18.0);
+        self.legacy_snapshot_workspace(ui);
+        ui.add_space(18.0);
+        if let Some(action) = self.legacy_exposures.show(ui) {
+            self.storage_action(&ui.ctx().clone(), action);
+        }
+    }
+
+    fn legacy_snapshot_workspace(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new("Legacy archives").size(19.0).strong());
         if self.legacy_catalogue.is_empty() {
             ui.label("Import a BEACON 6.2.4 export manifest to inspect a captured snapshot.");
@@ -783,6 +822,7 @@ impl eframe::App for Desktop {
                 catalogue,
                 monitoring,
                 legacy,
+                exposure_sources,
             }) => {
                 self.db = path;
                 self.catalogue = catalogue;
@@ -796,6 +836,7 @@ impl eframe::App for Desktop {
                 self.legacy_catalogue = legacy;
                 self.legacy_snapshot = None;
                 self.legacy_cutoff = today();
+                self.legacy_exposures = desktop_storage::Exposures::new(exposure_sources);
                 self.reset_override();
             }
             Ok(Update::Monitoring(views)) => self.monitor.update(views),
@@ -842,6 +883,25 @@ impl eframe::App for Desktop {
             Ok(Update::LegacyOpened(snapshot)) => {
                 self.legacy_snapshot = Some(snapshot);
                 self.legacy_cutoff = today();
+            }
+            Ok(Update::LegacyExposureImported {
+                archived,
+                sources,
+                inserted,
+            }) => {
+                self.legacy_exposures.imported(sources, archived);
+                self.status = Some((
+                    false,
+                    if inserted {
+                        "Legacy exposures imported"
+                    } else {
+                        "Exposure vintage already imported"
+                    }
+                    .to_owned(),
+                ));
+            }
+            Ok(Update::LegacyExposureOpened(archived)) => {
+                self.legacy_exposures.show_result(archived)
             }
             Err(error) => self.status = Some((true, format!("{error:#}"))),
         }

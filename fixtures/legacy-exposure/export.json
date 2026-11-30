@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "manifest": {
+    "schema_version": 1,
+    "matrix_file": "interbank_bilateral_exposures.parquet",
+    "source_institution": "Synthetic Reporting Desk",
+    "as_of": "2025-01-02T00:00:00Z",
+    "uploaded_at": "2025-01-02T12:00:00Z",
+    "format": "csv",
+    "byte_size": 137,
+    "content_hash": "sha256:272f34461c8619d7043e03e70a0c3be5ee04c35288984e19dd7cf0f37ec4a454",
+    "n_rows": 4,
+    "n_edges": 3,
+    "n_institutions": 3,
+    "gross_notional": 27.0,
+    "duplicate_edges_aggregated": 1,
+    "duplicate_pairs": [["A", "B"]],
+    "institutions": ["A", "B", "C"],
+    "columns": ["debtor", "creditor", "amount", "as_of"]
+  },
+  "matrix": {"filename": "matrix.csv", "sha256": "bc025b79c82d96e138c8fb22608e2a08b2479a0a66494e5c25234f83cb830555", "format": "csv"},
+  "unit": "USD",
+  "orientation": "debtor_to_creditor"
+}

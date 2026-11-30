@@ -412,12 +412,42 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         parquet_rows = parquet["tables"][0]["rows"]
         assert len(parquet_rows) == 3 and parquet_rows[1]["entities"] == ["B"] and parquet_rows[1]["value"] is None
         assert parquet_rows[1]["period"] == "2025-01-02T00:00:00.000000031Z"
+        exposure = fixture.parent / "legacy-exposure" / "export.json"
+        restatement = Path(parquet_manifest).parent / "exposure" / "export.json"
+        first = command("legacy", "exposure", "import", exposure)
+        later = command("legacy", "exposure", "import", restatement)
+        assert first["inserted"] and later["inserted"]
+        source = first["source_institution"]
+        repeat = command("legacy", "exposure", "import", exposure)
+        assert repeat == {**first, "inserted": False}
+        assert command("legacy", "exposure", "list") == [source]
+        assert not command(
+            "legacy", "exposure", "as-of", source, "--cutoff", "2025-01-02T11:59:59Z"
+        )["available"]
+        first_cutoff = "2025-01-06T12:00:00.000000030Z"
+        later_cutoff = "2025-01-06T12:00:00.000000031Z"
+        first_matrix = command("legacy", "exposure", "as-of", source, "--cutoff", first_cutoff)["matrix"]
+        later_view = command("legacy", "exposure", "as-of", source, "--cutoff", later_cutoff)
+        later_matrix = later_view["matrix"]
+        assert first_matrix["liabilities"][0] == {"debtor": "A", "creditor": "B", "amount": 15.0}
+        assert later_matrix["liabilities"][0] == {"debtor": "A", "creditor": "B", "amount": 21.0}
+        assert later_matrix["manifest"]["as_of"] == first_matrix["manifest"]["as_of"] == "2025-01-02T00:00:00Z"
+        assert later_matrix["manifest"]["duplicate_edges_aggregated"] == 1
+        assert later_matrix["matrix_sha256"] != later_matrix["manifest"]["content_hash"].removeprefix("sha256:")
+        conflict = root / "conflict"
+        conflict.mkdir()
+        modified = json.loads(exposure.read_text())
+        modified["unit"] = "EUR"
+        (conflict / "export.json").write_text(json.dumps(modified))
+        (conflict / "matrix.csv").write_bytes(exposure.with_name("matrix.csv").read_bytes())
+        command("legacy", "exposure", "import", conflict / "export.json", error="different exposure evidence")
         command("monitor", "threshold", "ecb-estr", "--above", "3")
         backup_file = root / "workspace.beacon-backup"
         restored_db = root / "restored.redb"
         created = command("backup", "create", backup_file)
         assert created["datasets"] == 1 and created["monitoring_histories"] == 1
         assert created["legacy_snapshots"] == 1
+        assert created["legacy_exposures"] == 2
         assert created == command("backup", "verify", backup_file)
         assert created == command("backup", "restore", backup_file, restored_db)
         assert command("list", workspace=restored_db) == command("list")
@@ -428,10 +458,14 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
             "monitor", "status", "--feed", "ecb-estr", "--cutoff", "2099-12-31"
         )
         assert command("legacy", "as-of", snapshot_id, "--cutoff", "2025-01-04T12:00:00Z", workspace=restored_db) == legacy_view
+        assert command(
+            "legacy", "exposure", "as-of", source, "--cutoff", later_cutoff, workspace=restored_db
+        ) == later_view
         command("backup", "restore", backup_file, restored_db, error="Choose a new file")
         print("A fresh restored database preserved the certified cutoff and monitoring threshold.")
         print("The legacy snapshot kept its original fingerprint, panel grain, missing value and capture cutoff through backup.")
         print("The fresh app imported Snappy Parquet with the same snapshot ID and a nanosecond timestamp.")
+        print("Archived exposure receipts gated the CSV and Snappy Parquet editions at the exact cutoff, including after restore.")
         print("Balance sheet ratios and creditor losses matched BEACON 6.2.4 under its historical factor edition.")
         print("The funding shock, positions, margin and amplification matched the pinned spiral.")
         print("Coupled fire sale matched the pinned round path and zero-impact comparison.")

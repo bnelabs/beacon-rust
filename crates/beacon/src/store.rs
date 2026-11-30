@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -5,9 +6,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use beacon_core::backup::{Archive, State};
 use beacon_core::legacy::ImportedSnapshot;
+use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::monitoring::{Feed, MonitorHistory};
 use beacon_core::{Batch, Dataset, ImportSummary, Manifest};
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use redb::{
     Database, ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable, TableDefinition,
     TableError,
@@ -19,6 +21,9 @@ const DATASETS: TableDefinition<&str, &str> = TableDefinition::new("catalogue_v1
 const VINTAGES: TableDefinition<&str, &[u8]> = TableDefinition::new("dataset_vintages_v1");
 const MONITOR: TableDefinition<&str, &[u8]> = TableDefinition::new("monitoring_v1");
 const LEGACY: TableDefinition<&str, &[u8]> = TableDefinition::new("legacy_snapshots_v1");
+type ExposureKey<'a> = (&'a str, i64, u32);
+const LEGACY_EXPOSURES: TableDefinition<ExposureKey<'_>, &[u8]> =
+    TableDefinition::new("legacy_exposures_v1");
 const MIB: u64 = 1024 * 1024;
 
 pub struct Store(Database);
@@ -62,6 +67,7 @@ impl Store {
         }
         txn.open_table(MONITOR)?;
         txn.open_table(LEGACY)?;
+        txn.open_table(LEGACY_EXPOSURES)?;
         txn.commit()?;
         Ok(Self(db))
     }
@@ -128,11 +134,23 @@ impl Store {
             Err(TableError::TableDoesNotExist(_)) => Vec::new(),
             Err(error) => return Err(error.into()),
         };
+        let legacy_exposures = match txn.open_table(LEGACY_EXPOSURES) {
+            Ok(table) => table
+                .iter()?
+                .map(|entry| {
+                    let (key, bytes) = entry?;
+                    decode_exposure(key.value(), bytes.value())
+                })
+                .collect::<Result<Vec<_>>>()?,
+            Err(TableError::TableDoesNotExist(_)) => Vec::new(),
+            Err(error) => return Err(error.into()),
+        };
         Ok(Archive::new(
             State {
                 datasets,
                 monitoring,
                 legacy: read_legacy_catalogue(&txn)?,
+                legacy_exposures,
             },
             Utc::now(),
         )?)
@@ -145,10 +163,12 @@ impl Store {
             let mut datasets = txn.open_table(VINTAGES)?;
             let mut monitoring = txn.open_table(MONITOR)?;
             let mut legacy = txn.open_table(LEGACY)?;
+            let mut legacy_exposures = txn.open_table(LEGACY_EXPOSURES)?;
             if catalogue.iter()?.next().is_some()
                 || datasets.iter()?.next().is_some()
                 || monitoring.iter()?.next().is_some()
                 || legacy.iter()?.next().is_some()
+                || legacy_exposures.iter()?.next().is_some()
             {
                 bail!("Restore requires an empty workspace.");
             }
@@ -165,6 +185,10 @@ impl Store {
             for snapshot in &state.legacy {
                 let encoded = serde_json::to_vec(snapshot)?;
                 legacy.insert(snapshot.snapshot.snapshot_id.as_str(), encoded.as_slice())?;
+            }
+            for exposure in &state.legacy_exposures {
+                let encoded = serde_json::to_vec(exposure)?;
+                legacy_exposures.insert(exposure_key(exposure), encoded.as_slice())?;
             }
         }
         txn.commit()?;
@@ -196,6 +220,63 @@ impl Store {
 
     pub fn legacy_snapshots(&self) -> Result<Vec<ImportedSnapshot>> {
         read_legacy_catalogue(&self.0.begin_read()?)
+    }
+
+    pub fn save_legacy_exposure(
+        &self,
+        exposure: ImportedExposure,
+    ) -> Result<(ImportedExposure, bool)> {
+        exposure.verify()?;
+        let key = exposure_key(&exposure);
+        let txn = self.0.begin_write()?;
+        {
+            let mut table = txn.open_table(LEGACY_EXPOSURES)?;
+            if let Some(previous) = table.get(key)? {
+                let previous = decode_exposure(key, previous.value())?;
+                previous.verify()?;
+                if previous.import_sha256 != exposure.import_sha256 {
+                    bail!(
+                        "This reporting institution and upload time already have different exposure evidence."
+                    );
+                }
+                return Ok((previous, false));
+            }
+            let bytes = serde_json::to_vec(&exposure)?;
+            table.insert(key, bytes.as_slice())?;
+        }
+        txn.commit()?;
+        Ok((exposure, true))
+    }
+
+    pub fn legacy_exposure_sources(&self) -> Result<Vec<String>> {
+        let txn = self.0.begin_read()?;
+        let table = txn.open_table(LEGACY_EXPOSURES)?;
+        let mut sources = BTreeSet::new();
+        for row in table.iter()? {
+            let (key, _) = row?;
+            let (source, _, _) = key.value();
+            if !sources.contains(source) {
+                sources.insert(source.to_owned());
+            }
+        }
+        Ok(sources.into_iter().collect())
+    }
+
+    pub fn legacy_exposure_as_of(
+        &self,
+        source: &str,
+        cutoff: DateTime<Utc>,
+    ) -> Result<Option<ImportedExposure>> {
+        let txn = self.0.begin_read()?;
+        let table = txn.open_table(LEGACY_EXPOSURES)?;
+        let publication_span = (source, i64::MIN, 0)..=timestamp_key(source, cutoff);
+        let Some(row) = table.range(publication_span)?.next_back() else {
+            return Ok(None);
+        };
+        let (key, bytes) = row?;
+        let exposure = decode_exposure(key.value(), bytes.value())?;
+        exposure.verify()?;
+        Ok(Some(exposure))
     }
 
     pub fn legacy_snapshot(&self, snapshot_id: &str) -> Result<ImportedSnapshot> {
@@ -318,6 +399,25 @@ fn read_legacy_catalogue(txn: &ReadTransaction) -> Result<Vec<ImportedSnapshot>>
         Err(TableError::TableDoesNotExist(_)) => Ok(Vec::new()),
         Err(error) => Err(error.into()),
     }
+}
+
+fn timestamp_key(source: &str, date: DateTime<Utc>) -> ExposureKey<'_> {
+    (source, date.timestamp(), date.timestamp_subsec_nanos())
+}
+
+fn exposure_key(exposure: &ImportedExposure) -> ExposureKey<'_> {
+    timestamp_key(
+        &exposure.manifest.source_institution,
+        exposure.manifest.uploaded_at,
+    )
+}
+
+fn decode_exposure(key: ExposureKey<'_>, bytes: &[u8]) -> Result<ImportedExposure> {
+    let exposure = serde_json::from_slice(bytes)?;
+    if exposure_key(&exposure) != key {
+        bail!("An archived exposure disagrees with its stored source or upload time.");
+    }
+    Ok(exposure)
 }
 
 pub fn default_path() -> Result<PathBuf> {

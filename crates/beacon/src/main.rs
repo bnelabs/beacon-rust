@@ -95,7 +95,7 @@ enum Command {
         #[command(subcommand)]
         command: BackupCommand,
     },
-    /// Import or inspect historical BEACON 6.2.4 snapshots.
+    /// Import or inspect historical BEACON 6.2.4 data.
     Legacy {
         #[command(subcommand)]
         command: LegacyCommand,
@@ -159,6 +159,25 @@ enum LegacyCommand {
     /// Inspect the mapped rows available at a legacy cutoff.
     AsOf {
         snapshot: String,
+        #[arg(long)]
+        cutoff: String,
+    },
+    /// Import and query archived bilateral exposure vintages.
+    Exposure {
+        #[command(subcommand)]
+        command: LegacyExposureCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum LegacyExposureCommand {
+    /// Verify and archive an exposure matrix and its original manifest.
+    Import { manifest: PathBuf },
+    /// List reporting institutions with archived exposure vintages.
+    List,
+    /// Show the latest matrix the institution had uploaded by the cutoff.
+    AsOf {
+        source: String,
         #[arg(long)]
         cutoff: String,
     },
@@ -322,6 +341,33 @@ fn main() -> Result<()> {
                         let archive = Store::open(&db)?.legacy_snapshot(&snapshot)?;
                         print_json(&archive.as_of(beacon_core::parse_cutoff(&cutoff)?))
                     }
+                    LegacyCommand::Exposure { command } => match command {
+                        LegacyExposureCommand::Import { manifest } => {
+                            let (exposure, inserted) = legacy::import_exposure(&db, &manifest)?;
+                            print_json(&serde_json::json!({
+                                "inserted": inserted,
+                                "source_institution": exposure.manifest.source_institution,
+                                "uploaded_at": exposure.manifest.uploaded_at,
+                                "imported_at": exposure.imported_at,
+                                "import_sha256": exposure.import_sha256,
+                                "edges": exposure.liabilities.len()
+                            }))
+                        }
+                        LegacyExposureCommand::List => {
+                            print_json(&Store::open(&db)?.legacy_exposure_sources()?)
+                        }
+                        LegacyExposureCommand::AsOf { source, cutoff } => {
+                            let cutoff = parse_cutoff(&cutoff)?;
+                            let matrix =
+                                Store::open(&db)?.legacy_exposure_as_of(&source, cutoff)?;
+                            print_json(&serde_json::json!({
+                                "cutoff": cutoff,
+                                "availability_basis": "legacy_upload_receipt",
+                                "available": matrix.is_some(),
+                                "matrix": matrix,
+                            }))
+                        }
+                    },
                 },
                 Some(Command::List) => print_json(&Store::open(&db)?.catalogue()?),
                 Some(Command::AsOf { dataset, cutoff }) => {
