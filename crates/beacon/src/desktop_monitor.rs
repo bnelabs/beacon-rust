@@ -71,14 +71,16 @@ impl Panel {
         );
         ui.add_space(12.0);
         ui.separator();
-        ui.label(RichText::new("As of (UTC)").strong());
-        let cutoff = ui.add(
-            egui::TextEdit::singleline(&mut self.cutoff)
-                .desired_width(f32::INFINITY)
-                .hint_text("Now or YYYY-MM-DD"),
-        );
+        let date_label = ui.label(RichText::new("What was known by").strong());
+        let cutoff = ui
+            .add(
+                egui::TextEdit::singleline(&mut self.cutoff)
+                    .desired_width(f32::INFINITY)
+                    .hint_text("Now or YYYY-MM-DD"),
+            )
+            .labelled_by(date_label.id);
         ui.label(
-            RichText::new("Date or exact UTC timestamp")
+            RichText::new("Leave blank for now, or enter a date in UTC.")
                 .small()
                 .color(MUTED),
         );
@@ -110,7 +112,8 @@ impl Panel {
     }
 
     pub fn workspace(&mut self, ui: &mut egui::Ui) -> Option<Action> {
-        ui.heading("Liquidity monitor");
+        ui.heading("Rates and indicators");
+        ui.label(RichText::new("Refresh to check for new values. Open a source’s details to see when it was received or set an alert.").color(MUTED));
         if let Some(view) = self.views.first() {
             ui.label(
                 RichText::new(format!(

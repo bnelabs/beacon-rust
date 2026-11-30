@@ -82,8 +82,9 @@ fn run_window(db: PathBuf, probe: Option<Probe>) -> Result<()> {
     .map_err(|error| anyhow::anyhow!("{error}"))
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
 enum Page {
+    Guide,
     Clearing,
     Monitoring,
     Scenarios,
@@ -188,7 +189,7 @@ impl Desktop {
     fn new(db: PathBuf, logo: egui::TextureHandle) -> Self {
         Self {
             logo,
-            page: Page::Clearing,
+            page: Page::Guide,
             monitor: desktop_monitor::Panel::default(),
             scenarios: desktop_scenarios::Panel::default(),
             network_map: desktop_network::Panel::default(),
@@ -473,9 +474,7 @@ impl Desktop {
         }
         ui.add_space(7.0);
         ui.label(format!("Imported datasets {}", self.catalogue.len()));
-        ui.label(
-            "A backup includes data vintages, provider history, thresholds and legacy imports.",
-        );
+        ui.label("Save a backup to move your work or recover it later. A restore creates a new workspace file. Use Open workspace to switch to it.");
         ui.add_space(18.0);
         self.legacy_snapshot_workspace(ui);
         ui.add_space(18.0);
@@ -624,11 +623,15 @@ impl Desktop {
         let cutoff = self.cutoff.clone();
         self.run = None;
         self.inspected = None;
-        self.work(ctx, "Certifying the selected vintage…", move || {
-            Ok(Update::Inspected(Box::new(preview(
-                &db, &selected, &cutoff,
-            )?)))
-        });
+        self.work(
+            ctx,
+            "Checking what was available by this date…",
+            move || {
+                Ok(Update::Inspected(Box::new(preview(
+                    &db, &selected, &cutoff,
+                )?)))
+            },
+        );
     }
 
     fn import(&mut self, ctx: &egui::Context, manifest: PathBuf) {
@@ -639,7 +642,7 @@ impl Desktop {
                 (store.import(&manifest)?, store.catalogue()?)
             };
             let message = format!(
-                "Certified {} new observations and {} network editions. {} already present.",
+                "Checked and added {} observations and {} versions of the payment network. {} already saved.",
                 summary.inserted_observations,
                 summary.inserted_network_editions,
                 summary.already_present,
@@ -667,10 +670,10 @@ impl Desktop {
             .then(|| format!("{}={}", self.bank, self.amount.trim()));
         let db = self.db.clone();
         let caption = if queue {
-            "Freezing certified clearing inputs…"
+            "Saving these inputs for the job…"
         } else {
             self.run = None;
-            "Running Eisenberg–Noe clearing…"
+            "Calculating what each institution can pay…"
         };
         self.work(ctx, caption, move || {
             let assumptions = Assumptions {
@@ -689,7 +692,7 @@ impl Desktop {
     fn export(&mut self, ctx: &egui::Context, report: bool) {
         let Some(run) = &self.run else { return };
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Create an export folder")
+            .set_title("Choose a name for a new results folder")
             .set_file_name(if report {
                 "BEACON Clearing Report"
             } else {
@@ -721,6 +724,124 @@ impl Desktop {
         self.amount = "0".to_owned();
     }
 
+    fn example_date(&mut self, ctx: &egui::Context, date: &str) {
+        if self.selected != Some(Selection::Example) {
+            self.reset_override();
+        }
+        self.page = Page::Clearing;
+        self.selected = Some(Selection::Example);
+        self.cutoff = date.to_owned();
+        self.inspect(ctx);
+    }
+
+    fn pick_dataset(&mut self, ctx: &egui::Context) {
+        if let Some(manifest) = rfd::FileDialog::new()
+            .set_title("Open manifest.json next to the two CSV files")
+            .add_filter("Dataset settings (JSON)", &["json"])
+            .pick_file()
+        {
+            self.page = Page::Clearing;
+            self.import(ctx, manifest);
+        }
+    }
+
+    fn save_starter_files(&mut self, ctx: &egui::Context) {
+        if let Some(path) = rfd::FileDialog::new()
+            .set_title("Choose a new folder for the starter files")
+            .set_file_name("BEACON Starter Data")
+            .save_file()
+        {
+            self.work(ctx, "Saving the starter files…", move || {
+                export::write_starter_files(&path)?;
+                Ok(Update::Notice(format!(
+                    "Starter files saved in {}. Open manifest.json to try an import.",
+                    path.display()
+                )))
+            });
+        }
+    }
+
+    fn guide(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        ui.add_space(6.0);
+        ui.heading("See how financial stress spreads");
+        ui.label(
+            RichText::new("Check what was known on a date, see who can pay, and save the result so someone else can reproduce it.")
+                .size(16.0)
+                .color(MUTED),
+        );
+        ui.add_space(20.0);
+        panel(Color32::WHITE).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(RichText::new("Try a three-bank example").size(23.0).strong());
+            ui.label("Start with fictional banks. Calculate what each bank can pay, then see how a later correction changes the result.");
+            ui.add_space(5.0);
+            ui.horizontal_wrapped(|ui| {
+                if ui.add(primary_button("Open three-bank example")).clicked() {
+                    self.example_date(&ctx, EXAMPLE_BEFORE);
+                }
+                ui.label(RichText::new("Runs offline with sample data").color(MUTED));
+            });
+        });
+        ui.add_space(15.0);
+        egui::CollapsingHeader::new("Start with your own data").show(ui, |ui| {
+            ui.label("A dataset folder holds two CSVs and a settings file (manifest.json). Start from the example files to see the required columns, units, and who owes whom.");
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Save CSV starter files…").clicked() {
+                    self.save_starter_files(&ctx);
+                }
+                if ui.button("Import CSV dataset…").clicked() {
+                    self.pick_dataset(&ctx);
+                }
+            });
+        });
+        ui.add_space(17.0);
+        ui.separator();
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new("What would you like to do?")
+                .size(19.0)
+                .strong(),
+        );
+        ui.add_space(4.0);
+        ui.columns(2, |columns| {
+            for (ui, links) in columns.iter_mut().zip([
+                [
+                    (
+                        Page::Monitoring,
+                        "Follow rates and releases",
+                        "Check when a source published a number and when BEACON received it.",
+                    ),
+                    (
+                        Page::Workspace,
+                        "Back up or restore data",
+                        "Keep a copy of your data or open an export from BEACON 6.2.4.",
+                    ),
+                ],
+                [
+                    (
+                        Page::Scenarios,
+                        "Try a stress scenario",
+                        "Test what happens if banks sell assets or lose access to funding.",
+                    ),
+                    (
+                        Page::Connections,
+                        "Connect an assistant",
+                        "Let a model you choose run BEACON calculations with the data you choose.",
+                    ),
+                ],
+            ]) {
+                for (page, task, detail) in links {
+                    if ui.button(task).clicked() {
+                        self.page = page;
+                    }
+                    ui.label(RichText::new(detail).color(MUTED));
+                    ui.add_space(12.0);
+                }
+            }
+        });
+    }
+
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let mut chosen = self.selected.clone();
@@ -735,7 +856,7 @@ impl Desktop {
         }
         .to_owned();
 
-        ui.label(RichText::new("Data workspace").size(18.0).strong());
+        ui.label(RichText::new("Choose data").size(18.0).strong());
         ui.add_space(9.0);
         ui.label("Dataset");
         egui::ComboBox::from_id_salt("dataset")
@@ -748,21 +869,15 @@ impl Desktop {
                 }
             });
 
-        if ui.button("Import CSV dataset…").clicked()
-            && let Some(path) = rfd::FileDialog::new()
-                .set_title("Open dataset manifest")
-                .add_filter("JSON manifest", &["json"])
-                .pick_file()
-        {
-            self.import(&ctx, path);
+        if ui.button("Import CSV dataset…").clicked() {
+            self.pick_dataset(&ctx);
+            return;
         }
 
         if ui.button("Open three-bank example").clicked() {
-            chosen = Some(Selection::Example);
-            self.cutoff = EXAMPLE_BEFORE.to_owned();
-            self.selected = chosen.clone();
             self.reset_override();
-            self.inspect(&ctx);
+            self.example_date(&ctx, EXAMPLE_BEFORE);
+            return;
         }
         if chosen != self.selected {
             self.cutoff = if chosen == Some(Selection::Example) {
@@ -775,82 +890,249 @@ impl Desktop {
             self.inspect(&ctx);
         }
 
+        if self.selected.is_none() {
+            return;
+        }
         ui.add_space(16.0);
         ui.separator();
         ui.add_space(9.0);
-        ui.label(RichText::new("Known by (UTC)").strong());
-        let cutoff = ui.add(
-            egui::TextEdit::singleline(&mut self.cutoff)
-                .font(TextStyle::Monospace)
-                .desired_width(f32::INFINITY)
-                .hint_text("YYYY-MM-DD"),
-        );
+        let label = ui.label(RichText::new("What was known by").strong());
+        let cutoff = ui
+            .add(
+                egui::TextEdit::singleline(&mut self.cutoff)
+                    .font(TextStyle::Monospace)
+                    .desired_width(f32::INFINITY)
+                    .hint_text("YYYY-MM-DD"),
+            )
+            .labelled_by(label.id);
         if cutoff.changed() {
             self.inspected = None;
             self.run = None;
             self.status = None;
         }
         ui.label(
-            RichText::new("Date or timestamp with offset")
+            RichText::new("A date includes the whole day in UTC. You can also enter an exact time with its offset.")
                 .small()
                 .color(MUTED),
         );
         let enter = cutoff.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if ui
-            .add_enabled(
-                self.selected.is_some(),
-                egui::Button::new("Show available data"),
-            )
-            .clicked()
-            || (self.selected.is_some() && enter)
-        {
+        if ui.button("Show available data").clicked() || enter {
             self.inspect(&ctx);
         }
         if self.selected == Some(Selection::Example) {
             ui.add_space(8.0);
             let before = ui.button("Before revision");
             let after = ui.button("After revision");
-            if before.clicked() || after.clicked() {
-                self.cutoff = if before.clicked() {
-                    EXAMPLE_BEFORE
-                } else {
-                    EXAMPLE_AFTER
-                }
-                .to_owned();
-                self.inspect(&ctx);
+            if before.clicked() {
+                self.example_date(&ctx, EXAMPLE_BEFORE);
+            } else if after.clicked() {
+                self.example_date(&ctx, EXAMPLE_AFTER);
             }
         }
     }
 
     fn workspace(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
         let Some(inspection) = &self.inspected else {
-            ui.heading(if self.selected.is_some() {
-                "Inspect the selected dataset"
+            ui.heading("See what each bank can pay");
+            if self.selected.is_some() {
+                ui.label("Choose a date and select Show available data to check which records can be used.");
             } else {
-                "Interbank clearing"
-            });
-            ui.label(if self.selected.is_some() {
-                "Inspect a vintage to see the records available at its cutoff."
-            } else {
-                "Import a CSV dataset or open the synthetic three-bank example."
-            });
+                ui.label("Clearing estimates who can pay what they owe when each bank depends on payments from others.");
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add(primary_button("Try the example")).clicked() {
+                        self.example_date(&ctx, EXAMPLE_BEFORE);
+                    }
+                    if ui.button("See the guide").clicked() {
+                        self.page = Page::Guide;
+                    }
+                });
+            }
             return;
         };
         let input = &inspection.inputs;
-        ui.label(
-            RichText::new(input.manifest.data_kind.to_string())
-                .color(ACCENT)
-                .strong(),
-        );
+        let network = &input.manifest.network;
+        let example = self.selected == Some(Selection::Example);
         ui.heading(&input.manifest.title);
-        ui.label(RichText::new(format!("As of {}", utc(input.as_of))).color(MUTED));
-        ui.add_space(12.0);
-        ui.separator();
-        ui.add_space(8.0);
-        ui.label(RichText::new("Observations").size(19.0).strong());
-        if input.observations.is_empty() {
-            ui.label("No observations available at this cutoff.");
+        let date = if self.cutoff.parse::<chrono::NaiveDate>().is_ok() {
+            input.as_of.format("%d %b %Y, end of day UTC")
         } else {
+            input.as_of.format("%d %b %Y, %H:%M:%S UTC")
+        };
+        ui.label(
+            RichText::new(format!(
+                "Known by {date} · {}",
+                if example {
+                    "Fictional data".to_owned()
+                } else {
+                    input.manifest.data_kind.to_string()
+                }
+            ))
+            .color(MUTED),
+        )
+        .on_hover_text(utc(input.as_of));
+        if example {
+            let guidance = if self.cutoff == EXAMPLE_AFTER {
+                "The revised records are now available. Run clearing again and compare the amount unpaid."
+            } else {
+                "Run clearing to see where payments fall short. Then choose After revision and run it again."
+            };
+            ui.label(guidance);
+        }
+        ui.add_space(12.0);
+
+        let mut clear = false;
+        let mut queue = false;
+        let mut export = false;
+        let mut report = false;
+        if let Some(edition) = &input.network {
+            panel(Color32::WHITE).show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.label(RichText::new("Payment calculation").size(19.0).strong());
+                ui.label(RichText::new(format!(
+                    "{} institutions · {} · data version {}",
+                    network.institutions.len(), network.unit, edition.data.revision
+                )).color(MUTED));
+                ui.horizontal_wrapped(|ui| {
+                    if self.run.is_some() {
+                        report = ui.add(primary_button("Save report…")).clicked();
+                        export = ui.button("Export JSON and CSV…").clicked();
+                        clear = ui.button("Run clearing").clicked();
+                    } else {
+                        clear = ui.add(primary_button("Run clearing")).clicked();
+                    }
+                });
+                if let Some(run) = &self.run {
+                    result_view(ui, run);
+                    ui.label(RichText::new("The report includes a PDF, a spreadsheet, and files that can replay this calculation.")
+                        .small()
+                        .color(MUTED));
+                }
+                ui.add_space(5.0);
+                egui::CollapsingHeader::new("Calculation options").show(ui, |ui| {
+                    let mut changed = ui.checkbox(
+                        &mut self.edit_endowment,
+                        "Change one institution’s starting funds",
+                    ).changed();
+                    if self.edit_endowment {
+                        if self.bank.is_empty() {
+                            self.bank = network.institutions[0].clone();
+                        }
+                        ui.horizontal_wrapped(|ui| {
+                            let before = self.bank.clone();
+                            egui::ComboBox::from_id_salt("bank")
+                                .selected_text(&self.bank)
+                                .show_ui(ui, |ui| {
+                                    for id in &network.institutions {
+                                        ui.selectable_value(&mut self.bank, id.clone(), id);
+                                    }
+                                });
+                            changed |= self.bank != before;
+                            let amount = ui.label(format!("Starting funds ({})", network.unit));
+                            changed |= ui
+                                .add(egui::TextEdit::singleline(&mut self.amount).desired_width(85.0))
+                                .labelled_by(amount.id)
+                                .changed();
+                        });
+                    }
+                    if changed {
+                        self.run = None;
+                    }
+                    ui.label(RichText::new("Save the exact inputs for a later run in Jobs.").small().color(MUTED));
+                    queue = ui.button("Queue run").clicked();
+                });
+            });
+
+            ui.add_space(10.0);
+            egui::CollapsingHeader::new("Network data and receipts").show(ui, |ui| {
+                let receipt = &edition.receipt;
+                let edition = &edition.data;
+                ui.label(format!(
+                    "{} / {} · {} · revision {} · {}",
+                    network.provider,
+                    network.network_key,
+                    edition.period,
+                    edition.revision,
+                    network.unit
+                ));
+                ui.label(
+                    RichText::new(format!(
+                        "Published {} · first seen {}",
+                        published(edition.published_at),
+                        utc(receipt.first_seen_at)
+                    ))
+                    .color(MUTED),
+                );
+                ui.label(format!("{} · {}", network.source, network.terms));
+                egui::ScrollArea::both()
+                    .id_salt("network-inputs")
+                    .max_height(210.0)
+                    .show_rows(
+                        ui,
+                        19.0,
+                        edition.endowments.len() + edition.liabilities.len() + 2,
+                        |ui, range| {
+                            egui::Grid::new("network-records")
+                                .striped(true)
+                                .show(ui, |ui| {
+                                    for index in range {
+                                        if index == 0 {
+                                            table_head(
+                                                ui,
+                                                &["Institution", "", "Starting funds (endowment)"],
+                                            );
+                                        } else if index <= edition.endowments.len() {
+                                            let row = &edition.endowments[index - 1];
+                                            ui.label(&row.institution);
+                                            ui.label("");
+                                            ui.monospace(row.amount.to_string());
+                                            ui.end_row();
+                                        } else if index == edition.endowments.len() + 1 {
+                                            table_head(
+                                                ui,
+                                                &["Owes (debtor)", "Is owed (creditor)", "Amount"],
+                                            );
+                                        } else {
+                                            let row = &edition.liabilities
+                                                [index - edition.endowments.len() - 2];
+                                            ui.label(&row.debtor);
+                                            ui.label(&row.creditor);
+                                            ui.monospace(row.amount.to_string());
+                                            ui.end_row();
+                                        }
+                                    }
+                                });
+                        },
+                    );
+            });
+            self.network_map.show(
+                ui,
+                "certified-exposure-map",
+                NetworkView {
+                    scope: &input.manifest.dataset_id,
+                    revision: &inspection.certificate.input_digest,
+                    as_of: input.as_of,
+                    unit: network.unit,
+                    links: &edition.data.liabilities,
+                    example: example.then_some(desktop_network::Example::ThreeBank),
+                },
+            );
+        } else {
+            ui.colored_label(ALERT, "No payment network was available by this date.");
+            ui.label("Try a later date or choose another dataset.");
+        }
+
+        egui::CollapsingHeader::new(format!(
+            "Published observations ({})",
+            input.observations.len()
+        ))
+        .id_salt("clearing-published-observations")
+        .show(ui, |ui| {
+            if input.observations.is_empty() {
+                ui.label("No observations were available by this date.");
+                return;
+            }
             egui::ScrollArea::both()
                 .id_salt("obs-scroll")
                 .max_height(235.0)
@@ -889,157 +1171,27 @@ impl Desktop {
                             }
                         });
                 });
-        }
-
-        ui.add_space(6.0);
-        egui::CollapsingHeader::new("Certification details").show(ui, |ui| {
+        });
+        egui::CollapsingHeader::new("Verification details").show(ui, |ui| {
             ui.label(format!("Policy {}", inspection.certificate.policy_version));
+            ui.label(format!("Exact cutoff {}", utc(input.as_of)));
             if let Some(time) = inspection.certificate.certified_at {
-                ui.label(format!("Records last certified at {}", utc(time)));
+                ui.label(format!("Records last checked at {}", utc(time)));
             }
-            ui.label("Input SHA-256");
+            ui.label("Input checksum (SHA-256)");
             ui.monospace(&inspection.certificate.input_digest);
             if input
                 .network
                 .as_ref()
                 .is_some_and(|row| row.receipt.clock == Clock::Simulated)
             {
-                ui.label("The example uses simulated local receipt and certification times.");
+                ui.label("The example simulates when BEACON received and checked the records.");
             }
         });
-
-        ui.add_space(14.0);
-        ui.separator();
-        ui.add_space(8.0);
-        ui.label(RichText::new("Interbank clearing").size(19.0).strong());
-        let Some(edition) = &input.network else {
-            ui.label("No certified network was available at this cutoff.");
-            return;
-        };
-        let network = &input.manifest.network;
-        ui.label(format!(
-            "{} / {} · {} · revision {} · {}",
-            network.provider,
-            network.network_key,
-            edition.data.period,
-            edition.data.revision,
-            network.unit
-        ));
-        ui.label(
-            RichText::new(format!(
-                "Published {} · first seen {}",
-                published(edition.data.published_at),
-                utc(edition.receipt.first_seen_at),
-            ))
-            .color(MUTED),
-        );
-        egui::CollapsingHeader::new("Network inputs").show(ui, |ui| {
-            let endowments = &edition.data.endowments;
-            let liabilities = &edition.data.liabilities;
-            ui.label(format!("{} · {}", network.source, network.terms));
-            egui::ScrollArea::both()
-                .id_salt("network-inputs")
-                .max_height(210.0)
-                .show_rows(
-                    ui,
-                    19.0,
-                    endowments.len() + liabilities.len() + 2,
-                    |ui, range| {
-                        egui::Grid::new("network-records")
-                            .striped(true)
-                            .show(ui, |ui| {
-                                for index in range {
-                                    if index == 0 {
-                                        table_head(ui, &["Institution", "", "Endowment"]);
-                                    } else if index <= endowments.len() {
-                                        let row = &endowments[index - 1];
-                                        ui.label(&row.institution);
-                                        ui.label("");
-                                        ui.monospace(row.amount.to_string());
-                                        ui.end_row();
-                                    } else if index == endowments.len() + 1 {
-                                        table_head(ui, &["Debtor", "Creditor", "Liability"]);
-                                    } else {
-                                        let row = &liabilities[index - endowments.len() - 2];
-                                        ui.label(&row.debtor);
-                                        ui.label(&row.creditor);
-                                        ui.monospace(row.amount.to_string());
-                                        ui.end_row();
-                                    }
-                                }
-                            });
-                    },
-                );
-        });
-        self.network_map.show(
-            ui,
-            "certified-exposure-map",
-            NetworkView {
-                scope: &input.manifest.dataset_id,
-                revision: &inspection.certificate.input_digest,
-                as_of: input.as_of,
-                unit: network.unit,
-                links: &edition.data.liabilities,
-                example: (self.selected == Some(Selection::Example))
-                    .then_some(desktop_network::Example::ThreeBank),
-            },
-        );
-        let ids = &network.institutions;
-        let mut changed = ui
-            .checkbox(
-                &mut self.edit_endowment,
-                "Override one institution’s endowment",
-            )
-            .changed();
-        if self.edit_endowment {
-            if self.bank.is_empty() {
-                self.bank = ids[0].clone();
-            }
-            ui.horizontal(|ui| {
-                let before = self.bank.clone();
-                egui::ComboBox::from_id_salt("bank")
-                    .selected_text(&self.bank)
-                    .show_ui(ui, |ui| {
-                        for id in ids {
-                            ui.selectable_value(&mut self.bank, id.clone(), id);
-                        }
-                    });
-                changed |= self.bank != before;
-                ui.label(format!("Endowment ({})", network.unit));
-                changed |= ui
-                    .add(egui::TextEdit::singleline(&mut self.amount).desired_width(85.0))
-                    .changed();
-            });
-        }
-        if changed {
-            self.run = None;
-        }
-        ui.add_space(8.0);
-        let mut clear = false;
-        let mut queue = false;
-        let mut export = false;
-        let mut report = false;
-        ui.horizontal(|ui| {
-            clear = ui.button("Run clearing").clicked();
-            queue = ui.button("Queue run").clicked();
-            export = ui
-                .add_enabled(
-                    self.run.is_some(),
-                    egui::Button::new("Export JSON and CSV…"),
-                )
-                .clicked();
-            report = ui
-                .add_enabled(self.run.is_some(), egui::Button::new("Save report…"))
-                .clicked();
-        });
-        let ctx = ui.ctx().clone();
         if clear || queue {
             self.clear(&ctx, queue);
         } else if export || report {
             self.export(&ctx, report);
-        }
-        if let Some(run) = &self.run {
-            result_view(ui, run);
         }
     }
 }
@@ -1195,7 +1347,7 @@ impl eframe::App for Desktop {
                     .inner_margin(egui::Margin::symmetric(20, 12)),
             )
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.image((self.logo.id(), egui::vec2(30.0, 30.0)));
                     ui.label(
                         RichText::new("BEACON")
@@ -1205,6 +1357,7 @@ impl eframe::App for Desktop {
                     );
                     ui.add_space(10.0);
                     for (page, label) in [
+                        (Page::Guide, "Guide"),
                         (Page::Clearing, "Clearing"),
                         (Page::Monitoring, "Monitoring"),
                         (Page::Scenarios, "Scenarios"),
@@ -1223,8 +1376,12 @@ impl eframe::App for Desktop {
                                 .fill(fill),
                             )
                             .clicked()
+                            && self.page != page
                         {
                             self.page = page;
+                            if self.job.is_none() {
+                                self.status = None;
+                            }
                         }
                     }
                 });
@@ -1247,51 +1404,54 @@ impl eframe::App for Desktop {
                 });
         }
         let active = self.job.is_none();
-        egui::Panel::left("data")
-            .resizable(false)
-            .exact_size(262.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(SIDEBAR)
-                    .inner_margin(egui::Margin::same(18)),
-            )
-            .show(ui, |ui| {
-                ui.add_enabled_ui(active, |ui| match self.page {
-                    Page::Clearing => self.sidebar(ui),
-                    Page::Monitoring => {
-                        if let Some(action) = self.monitor.sidebar(ui) {
-                            self.monitor_action(&ui.ctx().clone(), action);
+        if self.page != Page::Guide {
+            egui::Panel::left("data")
+                .resizable(false)
+                .exact_size(262.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(SIDEBAR)
+                        .inner_margin(egui::Margin::same(18)),
+                )
+                .show(ui, |ui| {
+                    ui.add_enabled_ui(active, |ui| match self.page {
+                        Page::Guide => {}
+                        Page::Clearing => self.sidebar(ui),
+                        Page::Monitoring => {
+                            if let Some(action) = self.monitor.sidebar(ui) {
+                                self.monitor_action(&ui.ctx().clone(), action);
+                            }
                         }
-                    }
-                    Page::Scenarios => {
-                        if let Some(action) = self.scenarios.sidebar(ui) {
-                            self.scenario_action(&ui.ctx().clone(), action);
+                        Page::Scenarios => {
+                            if let Some(action) = self.scenarios.sidebar(ui) {
+                                self.scenario_action(&ui.ctx().clone(), action);
+                            }
                         }
-                    }
-                    Page::Jobs => {
-                        let queued = self
-                            .archived_jobs
-                            .queue
-                            .iter()
-                            .any(|entry| matches!(entry.state, State::Queued));
-                        if let Some(action) =
-                            desktop_jobs::sidebar(ui, self.queue_worker.is_some(), queued)
-                        {
-                            self.job_action(&ui.ctx().clone(), action);
+                        Page::Jobs => {
+                            let queued = self
+                                .archived_jobs
+                                .queue
+                                .iter()
+                                .any(|entry| matches!(entry.state, State::Queued));
+                            if let Some(action) =
+                                desktop_jobs::sidebar(ui, self.queue_worker.is_some(), queued)
+                            {
+                                self.job_action(&ui.ctx().clone(), action);
+                            }
                         }
-                    }
-                    Page::Workspace => {
-                        if let Some(action) = desktop_storage::sidebar(ui) {
-                            self.storage_action(&ui.ctx().clone(), action);
+                        Page::Workspace => {
+                            if let Some(action) = desktop_storage::sidebar(ui) {
+                                self.storage_action(&ui.ctx().clone(), action);
+                            }
                         }
-                    }
-                    Page::Connections => {
-                        if let Some(action) = self.assistant.sidebar(ui) {
-                            self.assistant_action(&ui.ctx().clone(), action);
+                        Page::Connections => {
+                            if let Some(action) = self.assistant.sidebar(ui) {
+                                self.assistant_action(&ui.ctx().clone(), action);
+                            }
                         }
-                    }
+                    });
                 });
-            });
+        }
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -1300,9 +1460,14 @@ impl eframe::App for Desktop {
             )
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
+                    .id_salt(self.page)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.add_enabled_ui(active && self.job.is_none(), |ui| match self.page {
+                            Page::Guide => {
+                                ui.set_max_width(850.0);
+                                self.guide(ui);
+                            }
                             Page::Clearing => self.workspace(ui),
                             Page::Scenarios => self.scenarios.workspace(ui),
                             Page::Workspace => self.storage_workspace(ui),
@@ -1339,25 +1504,28 @@ pub(crate) fn result_view(ui: &mut egui::Ui, run: &Run) {
     let unit = run.inputs.manifest.network.unit;
     ui.add_space(13.0);
     ui.label(
-        RichText::new(format!(
-            "Unpaid obligations {} {unit} · paid {} of {}",
-            result.total_shortfall, result.total_paid, result.total_nominal
-        ))
-        .size(17.0)
-        .strong(),
+        RichText::new(format!("{} {unit} unpaid", result.total_shortfall))
+            .size(24.0)
+            .strong()
+            .color(INK),
     );
-    let (state, color) = if result.converged {
-        ("Settled", ACCENT)
-    } else {
-        ("Did not settle", ALERT)
-    };
+    let defaults = result
+        .institutions
+        .iter()
+        .filter(|row| row.defaulted)
+        .count();
     ui.label(
         RichText::new(format!(
-            "{state} after {} rounds · largest remaining error {:.3e} {unit}",
-            result.iterations, result.residual_max_abs,
+            "{} of {} {unit} paid · {defaults} of {} institutions could not pay in full",
+            result.total_paid,
+            result.total_nominal,
+            result.institutions.len()
         ))
-        .color(color),
+        .color(MUTED),
     );
+    if !result.converged {
+        ui.colored_label(ALERT, "The calculation did not settle. Review the remaining error before using these amounts.");
+    }
 
     egui::ScrollArea::horizontal()
         .id_salt("result-scroll")
@@ -1370,7 +1538,7 @@ pub(crate) fn result_view(ui: &mut egui::Ui, run: &Run) {
                         ui,
                         &[
                             "Institution",
-                            "Endowment",
+                            "Starting funds",
                             "Owes",
                             "Pays",
                             "Shortfall",
@@ -1384,7 +1552,9 @@ pub(crate) fn result_view(ui: &mut egui::Ui, run: &Run) {
                         ui.monospace(row.paid.to_string());
                         ui.monospace(row.shortfall.to_string());
                         if row.defaulted {
-                            ui.colored_label(ALERT, "Default");
+                            ui.colored_label(ALERT, "Unpaid balance").on_hover_text(
+                                "This institution did not pay everything it owed (default).",
+                            );
                         } else if row.nominal == 0.0 {
                             ui.label("No liabilities");
                         } else {
@@ -1394,6 +1564,31 @@ pub(crate) fn result_view(ui: &mut egui::Ui, run: &Run) {
                     }
                 });
         });
+    egui::CollapsingHeader::new("Calculation details").show(ui, |ui| {
+        let state = if result.converged {
+            "Settled"
+        } else {
+            "Did not settle"
+        };
+        ui.label(format!(
+            "{state} after {} rounds · largest remaining error {:.3e} {unit}",
+            result.iterations, result.residual_max_abs,
+        ));
+        ui.label("Method: Eisenberg–Noe clearing");
+        ui.label(&run.solver.version);
+    });
+}
+
+pub(crate) fn primary_button(text: &'static str) -> egui::Button<'static> {
+    egui::Button::new(RichText::new(text).strong().color(Color32::WHITE)).fill(ACCENT)
+}
+
+pub(crate) fn panel(fill: Color32) -> egui::Frame {
+    egui::Frame::new()
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(218, 226, 223)))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::same(15))
 }
 
 fn table_head(ui: &mut egui::Ui, entries: &[&str]) {

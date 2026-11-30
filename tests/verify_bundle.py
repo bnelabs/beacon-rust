@@ -414,7 +414,13 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
             assert result.returncode == 0, result.stderr
             return json.loads(result.stdout)
 
-        imported = command("import", fixture / "manifest.json")
+        starter = root / "starter"
+        result = command("starter-files", "--output", starter)
+        for name in result["files"]:
+            assert (starter / name).read_bytes() == (fixture / name).read_bytes()
+        command("starter-files", "--output", starter, error="Publish starter files folder")
+
+        imported = command("import", starter / "manifest.json")
         assert imported["inserted_observations"] == 3
         assert imported["inserted_network_editions"] == 2
         dataset = imported["dataset_id"]

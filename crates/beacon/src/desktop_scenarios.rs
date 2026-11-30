@@ -90,7 +90,7 @@ impl Panel {
             self.run = None;
         }
         let (example_label, filename) = match self.kind {
-            Kind::Layered => ("Run seniority example", "BEACON Layered Result.json"),
+            Kind::Layered => ("Try payment priority", "BEACON Layered Result.json"),
             Kind::FireSale => ("Run fire-sale example", "BEACON Fire Sale Result.json"),
             Kind::Funding => ("Run funding example", "BEACON Funding Result.json"),
             Kind::Regulatory => (
@@ -171,13 +171,14 @@ impl Panel {
             None => {
                 ui.heading(self.kind.label());
                 ui.label(match self.kind {
-                    Kind::Layered => "Run the synthetic example to see how a shortfall moves through secured, margin and unsecured claims.",
-                    Kind::FireSale => "Run the synthetic example to see how forced sales change prices and clearing losses.",
-                    Kind::Funding => "Run the synthetic example to see how clearing shortfalls and tighter margin reduce the position a holder can finance.",
-                    Kind::Regulatory => "Run the synthetic example to compare liquidity, funding and leverage before and after a loss.",
-                    Kind::Estimation => "Run the synthetic example to see how missing bilateral exposures affect clearing results.",
+                    Kind::Layered => "See who gets paid first when a bank owes more than it can pay.",
+                    Kind::FireSale => "See how urgent asset sales can lower prices and leave other banks short.",
+                    Kind::Funding => "See how missed payments and higher collateral requirements can shrink what a bank can finance.",
+                    Kind::Regulatory => "Compare a bank’s reserves, funding and leverage before and after a loss.",
+                    Kind::Estimation => "Estimate who owes whom when you know each bank’s totals. Compare how different estimates affect payments.",
                     Kind::Calibration => "Estimate how much a sale changes the price, then check the estimate against later sales.",
                 });
+                ui.label(RichText::new("Start with the sample on the left. You can open your own scenario file once you know which model you want.").color(MUTED));
                 return;
             }
         };

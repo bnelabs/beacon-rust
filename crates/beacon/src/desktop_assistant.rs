@@ -4,7 +4,7 @@ use eframe::egui::{self, Color32, RichText};
 use serde_json::{Value, json};
 
 use crate::assistant::{Connection, Provider, Report};
-use crate::desktop::{ACCENT, ALERT, MUTED};
+use crate::desktop::{ACCENT, ALERT, MUTED, panel, primary_button};
 use crate::model_tools::Tools;
 
 #[derive(Default)]
@@ -87,12 +87,13 @@ impl Panel {
         }
         self.provider?;
         ui.add_space(7.0);
-        ui.label("API key");
+        let key_label = ui.label("API key");
         ui.add(
             egui::TextEdit::singleline(&mut self.key)
                 .password(true)
                 .hint_text("Paste your key"),
-        );
+        )
+        .labelled_by(key_label.id);
         let connection = self.connection().ok();
         let save = ui.add_enabled(
             connection.is_some() && !self.key.trim().is_empty(),
@@ -107,8 +108,9 @@ impl Panel {
             });
         }
         ui.add_space(9.0);
-        ui.label("Model name");
-        ui.add(egui::TextEdit::singleline(&mut self.model).hint_text("Select or type a model"));
+        let model_label = ui.label("Model name");
+        ui.add(egui::TextEdit::singleline(&mut self.model).hint_text("Select or type a model"))
+            .labelled_by(model_label.id);
         if !self.models.is_empty() {
             egui::ComboBox::from_id_salt("assistant-model")
                 .width(ui.available_width() - 8.0)
@@ -138,24 +140,23 @@ impl Panel {
     pub(crate) fn workspace(&mut self, ui: &mut egui::Ui, db: &Path) -> Option<Action> {
         ui.heading("Run a model with an assistant");
         ui.label(
-            RichText::new("Use sample data or choose the inputs this assistant may use.")
+            RichText::new("Choose an AI service and ask it to use a BEACON tool, or connect the assistant you already use.")
                 .color(MUTED),
         );
         ui.add_space(10.0);
-        egui::Frame::new()
-            .fill(Color32::WHITE)
-            .corner_radius(egui::CornerRadius::same(10))
-            .stroke(egui::Stroke::new(1.0, Color32::from_rgb(218, 226, 223)))
-            .inner_margin(egui::Margin::same(14))
-            .show(ui, |ui| {
-                ui.label(RichText::new("Model task").strong());
+        panel(Color32::WHITE).show(ui, |ui| {
+                let task_label = ui.label(RichText::new("What should the assistant calculate?").strong());
                 ui.add(
                     egui::TextEdit::multiline(&mut self.task)
                         .desired_rows(3)
                         .desired_width(f32::INFINITY)
                         .hint_text("Compare the three-bank example before and after the revision.")
                         .char_limit(8_000),
-                );
+                ).labelled_by(task_label.id);
+                if self.task.trim().is_empty() && ui.button("Use a sample task").clicked() {
+                    self.task = "Compare how much the three sample banks leave unpaid before and after the data revision.".into();
+                }
+                ui.label(RichText::new("Sample data is available by default.").small().color(MUTED));
                 ui.checkbox(
                     &mut self.share_workspace,
                     "Allow access to this workspace's dataset summaries",
@@ -185,11 +186,23 @@ impl Panel {
                 .color(MUTED),
             );
         }
-        let enabled =
-            connection.is_some() && !self.model.trim().is_empty() && !self.task.trim().is_empty();
-        let run = egui::Button::new(RichText::new("Run task").strong().color(Color32::WHITE))
-            .fill(ACCENT);
-        if ui.add_enabled(enabled, run).clicked()
+        let missing = if self.provider.is_none() {
+            Some("Choose a model provider to get started.")
+        } else if connection.is_none() {
+            Some("Enter a valid API address, including the version path if your provider needs it.")
+        } else if self.model.trim().is_empty() {
+            Some("Choose a model from the list or enter its name.")
+        } else if self.task.trim().is_empty() {
+            Some("Enter a task or use the sample.")
+        } else {
+            None
+        };
+        if let Some(message) = missing {
+            ui.label(RichText::new(message).color(MUTED));
+        }
+        if ui
+            .add_enabled(missing.is_none(), primary_button("Run task"))
+            .clicked()
             && let Some(connection) = connection
         {
             self.result = None;

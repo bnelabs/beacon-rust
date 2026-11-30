@@ -8,9 +8,11 @@ An Apple Silicon app for checking local financial data, seeing what was known by
 
 ## Try the three-bank example
 
-Download the `BEACON-macos-arm64` artifact from a successful [Apple Silicon Actions run](https://github.com/bnelabs/beacon-rust/actions/workflows/macos.yml). Unwrap the artifact, verify the bundle archive with `shasum -a 256 -c SHA256SUMS.txt`, and extract `BEACON-macos-arm64.zip`. Open `BEACON.app` and select **Open three-bank example**. The CI build is ad hoc signed for development.
+Download the `BEACON-macos-arm64` artifact from a successful Apple Silicon Actions run. Unwrap the artifact, verify the bundle archive with `shasum -a 256 -c SHA256SUMS.txt`, and extract `BEACON-macos-arm64.zip`. Open `BEACON.app`. The **Guide** opens first and offers a fictional three-bank example you can run offline. The CI build is ad hoc signed for development. [Apple Silicon builds](https://github.com/bnelabs/beacon-rust/actions/workflows/macos.yml)
 
-Start with **Before revision**, run clearing, and compare it with **After revision**. Both the revised rate and the full revised network become visible on 8 January 2025, when the example simulates receiving them. Total shortfall falls from USD 14 to USD 4. **Export JSON and CSV** creates a new folder containing the input, assumptions, solver settings, and results. Use **Import CSV dataset** to select your own manifest with its two adjacent CSV files.
+Select **Open three-bank example**, then **Run clearing** to calculate who can pay. Choose **After revision** and run it again to see what changes when the corrected data arrives. The unpaid amount falls from USD 14 to USD 4. **Save report** creates a new folder with a PDF, a spreadsheet, and files that can replay the calculation. Open **Verification details** for the exact cutoff and input checksum.
+
+To try your own data, choose **Start with your own data** in the Guide. **Save CSV starter files** gives you a working set with a settings file (`manifest.json`) and two CSVs. Keep all three in one folder and select `manifest.json` when you import. You can import the starter files unchanged to test the format.
 
 ## CLI
 
@@ -20,6 +22,7 @@ beacon="$PWD/BEACON.app/Contents/MacOS/beacon"
 "$beacon" demo --cutoff 2025-01-06 --output ./early-result
 "$beacon" replay ./early-result/result.json
 
+"$beacon" starter-files --output ./starter-data
 "$beacon" --db ./sample.redb import fixtures/three-bank/manifest.json
 "$beacon" --db ./sample.redb as-of three-bank-example --cutoff "$(date -u +%F)"
 "$beacon" --db ./sample.redb run three-bank-example --cutoff "$(date -u +%F)" --output ./imported-result

@@ -135,6 +135,11 @@ enum Command {
         #[arg(long, value_name = "NEW_FOLDER")]
         output: PathBuf,
     },
+    /// Save example settings and CSV files to a new folder.
+    StarterFiles {
+        #[arg(long, value_name = "NEW_FOLDER")]
+        output: PathBuf,
+    },
     #[cfg(target_os = "macos")]
     /// Launch an isolated desktop, measure readiness and idle memory, and exit.
     DesktopCheck,
@@ -459,6 +464,12 @@ fn main() -> Result<()> {
                 "files":["summary.pdf","clearing.xlsx","result.json","result.csv"]
             }))
         }
+        Some(Command::StarterFiles { output }) => {
+            export::write_starter_files(&output)?;
+            print_json(&serde_json::json!({
+                "files": ["manifest.json", "observations.csv", "exposures.csv"]
+            }))
+        }
         Some(Command::Mcp {
             sale_history,
             fire_sale_scenario,
@@ -576,6 +587,7 @@ fn main() -> Result<()> {
                     | Command::Mcp { .. }
                     | Command::Assistant { .. }
                     | Command::Report { .. }
+                    | Command::StarterFiles { .. }
                     | Command::Backup { .. },
                 ) => {
                     unreachable!()

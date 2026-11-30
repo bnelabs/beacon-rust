@@ -94,6 +94,7 @@ impl Panel {
 
     pub(crate) fn workspace(&self, ui: &mut egui::Ui) -> Option<Action> {
         ui.heading("Job history");
+        ui.label(RichText::new("Run saved clearing jobs and return to their results. To add one, open Clearing and choose Calculation options → Queue run.").color(MUTED));
         if let Some(action) = self.queue_view(ui) {
             return Some(action);
         }

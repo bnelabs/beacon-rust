@@ -44,15 +44,40 @@ pub(crate) fn write_report(run: &Run, destination: &Path) -> Result<()> {
     write_bundle(run, destination, true)
 }
 
-fn write_bundle(run: &Run, destination: &Path, report: bool) -> Result<()> {
+pub(crate) fn write_starter_files(destination: &Path) -> Result<()> {
+    let staging = stage_export(destination)?;
+    for (name, bytes) in [
+        (
+            "manifest.json",
+            include_bytes!("../../../fixtures/three-bank/manifest.json").as_slice(),
+        ),
+        (
+            "observations.csv",
+            include_bytes!("../../../fixtures/three-bank/observations.csv").as_slice(),
+        ),
+        (
+            "exposures.csv",
+            include_bytes!("../../../fixtures/three-bank/exposures.csv").as_slice(),
+        ),
+    ] {
+        write_bytes(bytes, &staging.path().join(name))?;
+    }
+    publish_folder(staging.path(), destination, "starter files")
+}
+
+fn stage_export(destination: &Path) -> Result<tempfile::TempDir> {
     let parent = destination
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let staging = tempfile::Builder::new()
+    tempfile::Builder::new()
         .prefix(".beacon-export-")
         .tempdir_in(parent)
-        .with_context(|| format!("Create export in {}", parent.display()))?;
+        .with_context(|| format!("Create export in {}", parent.display()))
+}
+
+fn write_bundle(run: &Run, destination: &Path, report: bool) -> Result<()> {
+    let staging = stage_export(destination)?;
     let mut json = BufWriter::new(File::create(staging.path().join("result.json"))?);
     serde_json::to_writer_pretty(&mut json, run)?;
     json.write_all(b"\n")?;
@@ -120,14 +145,12 @@ fn write_bundle(run: &Run, destination: &Path, report: bool) -> Result<()> {
     if report {
         crate::reports::write(run, staging.path())?;
     }
-    renameat_with(
-        CWD,
-        staging.path(),
-        CWD,
-        destination,
-        RenameFlags::NOREPLACE,
-    )
-    .with_context(|| format!("Publish result folder {}", destination.display()))?;
+    publish_folder(staging.path(), destination, "result")
+}
+
+fn publish_folder(staging: &Path, destination: &Path, contents: &str) -> Result<()> {
+    renameat_with(CWD, staging, CWD, destination, RenameFlags::NOREPLACE)
+        .with_context(|| format!("Publish {contents} folder {}", destination.display()))?;
     Ok(())
 }
 
