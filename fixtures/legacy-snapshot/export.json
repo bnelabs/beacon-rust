@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "snapshot": {
+    "job_id": "synthetic-vintage-job",
+    "rows": 3,
+    "columns": 3,
+    "datasets": [
+      {
+        "code": "SYNTHÉTIC_PANEL",
+        "rows": 3,
+        "columns": 3,
+        "column_names": [
+          "Date",
+          "Entity",
+          "Value"
+        ],
+        "content_hash": "sha256:251ae0e0baa26a0acce8ab12cbf208591dcee5e9cf76c25537c97853b3ad11c6",
+        "first_date": "2025-01-02T00:00:00",
+        "last_date": "2025-01-03T00:00:00"
+      }
+    ],
+    "snapshot_id": "sha256:f20a8a9fdc8ab1eed22943f89bbea06cc75a4ca4078def96d8c6822195a0e995",
+    "created_at": "2025-01-04T12:00:00+00:00",
+    "root": "legacy-synthetic",
+    "files": {
+      "SYNTHÉTIC_PANEL": "legacy-synthetic/panel.csv"
+    },
+    "payload_bytes": 75
+  },
+  "files": [
+    {
+      "code": "SYNTHÉTIC_PANEL",
+      "filename": "panel.csv",
+      "sha256": "6aff78bd84a0a3028e6c238ee4dd2827b6d53c694fb79ef8bc784b660ff82a18",
+      "csv": {
+        "index_columns": 1,
+        "mapping": {
+          "provider": "Example",
+          "series_key": "DEMO.PANEL",
+          "unit": "percent",
+          "cadence": "daily",
+          "source": "Synthetic archived fixture",
+          "terms": "Synthetic data",
+          "period_column": "Date",
+          "value_column": "Value",
+          "entity_columns": [
+            "Entity"
+          ]
+        }
+      }
+    }
+  ]
+}

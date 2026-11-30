@@ -30,3 +30,17 @@ beacon --db restored.redb list
 Reviewed revision `e39fbb7` on 30 November 2026. **The backup and restore slice passed.** The hosted arm64 suite verified older workspace compatibility, exact as-of certificates at both synthetic cutoffs, threshold recovery, corrupt archive refusal, and collision protection. The fresh bundle also restored a second workspace and returned the same CLI cutoff and monitoring answers. [Apple Silicon evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46405447585)
 
 The M1 Air review saved a backup through the native file panel, restored it into a new file and reopened it in **Workspace**. The output contained one dataset and one monitoring history. With networking denied, the bundled CLI returned byte-identical as-of and threshold responses from the original and restored databases. The review app was closed and the temporary bundle, databases and backup removed.
+
+## Legacy snapshot export
+
+The version 1 export wraps the BEACON 6.2.4 `snapshot.json` object. Each file declaration gives its original `code`, adjacent `filename`, and SHA-256 of the actual file bytes. The manifest identity is checked using the original sorted JSON fingerprint. The stored archive retains the 6.2.4 frame hash and the portable file digest as separate evidence. The legacy frame digest includes the pandas index and encodes a different hash basis. Original disk paths are discarded during import. [Original hashing contract](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/data/snapshots.py#L43-L58)
+
+For a CSV captured with its original index, set `csv.index_columns` to the number of leading index columns. Provide `mapping` with the provider, exact series key, unit, cadence, source and terms, plus `period_column`, `value_column`, and the ordered `entity_columns`. A scalar series has no entity columns. CSV shape and declared date bounds are checked. Blank values stay unavailable and duplicate dates are accepted when their declared entity keys differ. Known ambiguous BIS gap and ratio codes and the old FRED repo-rate label are held for review. An archival file without a supported mapping retains its digest and a review note.
+
+Select **Import legacy export** in **Workspace**. The archive retains both the historical certified capture time and the local Rust import time. **Legacy as of** uses the former for historical reproduction. Provider publication remains unknown for these snapshots. Reimport of identical content keeps the same local receipt. Backups carry the mapped rows and verification evidence. Rechecking file digests uses the original payload files. [Synthetic export](../../fixtures/legacy-snapshot/export.json)
+
+```sh
+beacon --db workspace.redb legacy import fixtures/legacy-snapshot/export.json
+beacon --db workspace.redb legacy list
+beacon --db workspace.redb legacy as-of <snapshot-id> --cutoff 2025-01-04
+```

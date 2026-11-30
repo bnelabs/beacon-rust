@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::monitoring::MonitorHistory;
 use crate::{Dataset, Result, digest, invalid};
+use crate::{legacy::ImportedSnapshot, monitoring::MonitorHistory};
 
 const VERSION: u32 = 1;
 
@@ -22,6 +22,8 @@ pub struct Archive {
 pub struct State {
     pub datasets: Vec<Dataset>,
     pub monitoring: Vec<MonitorHistory>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub legacy: Vec<ImportedSnapshot>,
 }
 
 impl Archive {
@@ -32,6 +34,9 @@ impl Archive {
         state
             .monitoring
             .sort_unstable_by_key(|history| history.feed().contract().id);
+        state
+            .legacy
+            .sort_unstable_by(|a, b| a.snapshot.snapshot_id.cmp(&b.snapshot.snapshot_id));
         state.validate()?;
         let content_sha256 = digest(&(VERSION, created_at, &state))?;
         Ok(Self {
@@ -70,6 +75,13 @@ impl State {
                 return Err(invalid("The backup repeats a monitoring feed."));
             }
             history.validate_stored()?;
+        }
+        let mut snapshots = BTreeSet::new();
+        for snapshot in &self.legacy {
+            if !snapshots.insert(snapshot.snapshot.snapshot_id.as_str()) {
+                return Err(invalid("The backup repeats a legacy snapshot ID."));
+            }
+            snapshot.verify()?;
         }
         Ok(())
     }

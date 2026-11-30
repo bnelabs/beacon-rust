@@ -4,6 +4,7 @@ import csv
 import importlib.util
 import json
 import math
+from hashlib import sha256
 from pathlib import Path
 import subprocess
 import sys
@@ -390,11 +391,26 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
             unique_solution=True,
         )
         print("Maximum entropy, the constrained sparse case, and clearing matched the pinned network reference.")
+        legacy_manifest = fixture.parent / "legacy-snapshot" / "export.json"
+        declared = json.loads(legacy_manifest.read_text())
+        snapshot = declared["snapshot"]
+        fingerprint = {key: snapshot[key] for key in ("job_id", "rows", "columns", "datasets")}
+        snapshot_id = "sha256:" + sha256(json.dumps(fingerprint, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        assert snapshot_id == snapshot["snapshot_id"]
+        imported_snapshot = command("legacy", "import", legacy_manifest)
+        assert imported_snapshot["inserted"] and imported_snapshot["snapshot"]["snapshot_id"] == snapshot_id
+        repeat = command("legacy", "import", legacy_manifest)
+        assert not repeat["inserted"] and repeat["snapshot"] == imported_snapshot["snapshot"]
+        assert not command("legacy", "as-of", snapshot_id, "--cutoff", "2025-01-04T11:59:59Z")["available"]
+        legacy_view = command("legacy", "as-of", snapshot_id, "--cutoff", "2025-01-04T12:00:00Z")
+        legacy_rows = legacy_view["tables"][0]["rows"]
+        assert len(legacy_rows) == 3 and legacy_rows[1]["entities"] == ["B"] and legacy_rows[1]["value"] is None
         command("monitor", "threshold", "ecb-estr", "--above", "3")
         backup_file = root / "workspace.beacon-backup"
         restored_db = root / "restored.redb"
         created = command("backup", "create", backup_file)
         assert created["datasets"] == 1 and created["monitoring_histories"] == 1
+        assert created["legacy_snapshots"] == 1
         assert created == command("backup", "verify", backup_file)
         assert created == command("backup", "restore", backup_file, restored_db)
         assert command("list", workspace=restored_db) == command("list")
@@ -404,8 +420,10 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         assert command("monitor", "status", "--feed", "ecb-estr", "--cutoff", "2099-12-31", workspace=restored_db) == command(
             "monitor", "status", "--feed", "ecb-estr", "--cutoff", "2099-12-31"
         )
+        assert command("legacy", "as-of", snapshot_id, "--cutoff", "2025-01-04T12:00:00Z", workspace=restored_db) == legacy_view
         command("backup", "restore", backup_file, restored_db, error="Choose a new file")
         print("A fresh restored database preserved the certified cutoff and monitoring threshold.")
+        print("The legacy snapshot kept its original fingerprint, panel grain, missing value and capture cutoff through backup.")
         print("Balance sheet ratios and creditor losses matched BEACON 6.2.4 under its historical factor edition.")
         print("The funding shock, positions, margin and amplification matched the pinned spiral.")
         print("Coupled fire sale matched the pinned round path and zero-impact comparison.")

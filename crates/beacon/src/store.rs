@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use beacon_core::backup::{Archive, State};
+use beacon_core::legacy::ImportedSnapshot;
 use beacon_core::monitoring::{Feed, MonitorHistory};
 use beacon_core::{Batch, Dataset, ImportSummary, Manifest};
 use chrono::Utc;
 use redb::{
-    Database, ReadOnlyDatabase, ReadableDatabase, ReadableTable, TableDefinition, TableError,
+    Database, ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable, TableDefinition,
+    TableError,
 };
 
 const STORE_VERSION: u32 = 1;
@@ -16,6 +18,7 @@ const METADATA: TableDefinition<&str, u32> = TableDefinition::new("metadata");
 const DATASETS: TableDefinition<&str, &str> = TableDefinition::new("catalogue_v1");
 const VINTAGES: TableDefinition<&str, &[u8]> = TableDefinition::new("dataset_vintages_v1");
 const MONITOR: TableDefinition<&str, &[u8]> = TableDefinition::new("monitoring_v1");
+const LEGACY: TableDefinition<&str, &[u8]> = TableDefinition::new("legacy_snapshots_v1");
 const MIB: u64 = 1024 * 1024;
 
 pub struct Store(Database);
@@ -58,6 +61,7 @@ impl Store {
             }
         }
         txn.open_table(MONITOR)?;
+        txn.open_table(LEGACY)?;
         txn.commit()?;
         Ok(Self(db))
     }
@@ -128,6 +132,7 @@ impl Store {
             State {
                 datasets,
                 monitoring,
+                legacy: read_legacy_catalogue(&txn)?,
             },
             Utc::now(),
         )?)
@@ -139,9 +144,11 @@ impl Store {
             let mut catalogue = txn.open_table(DATASETS)?;
             let mut datasets = txn.open_table(VINTAGES)?;
             let mut monitoring = txn.open_table(MONITOR)?;
+            let mut legacy = txn.open_table(LEGACY)?;
             if catalogue.iter()?.next().is_some()
                 || datasets.iter()?.next().is_some()
                 || monitoring.iter()?.next().is_some()
+                || legacy.iter()?.next().is_some()
             {
                 bail!("Restore requires an empty workspace.");
             }
@@ -155,9 +162,51 @@ impl Store {
                 let encoded = serde_json::to_vec(history)?;
                 monitoring.insert(history.feed().contract().id, encoded.as_slice())?;
             }
+            for snapshot in &state.legacy {
+                let encoded = serde_json::to_vec(snapshot)?;
+                legacy.insert(snapshot.snapshot.snapshot_id.as_str(), encoded.as_slice())?;
+            }
         }
         txn.commit()?;
         Ok(())
+    }
+
+    pub fn save_legacy(&self, snapshot: ImportedSnapshot) -> Result<(ImportedSnapshot, bool)> {
+        snapshot.verify()?;
+        let id = snapshot.snapshot.snapshot_id.as_str();
+        let txn = self.0.begin_write()?;
+        {
+            let mut table = txn.open_table(LEGACY)?;
+            let previous = table
+                .get(id)?
+                .map(|row| serde_json::from_slice::<ImportedSnapshot>(row.value()))
+                .transpose()?;
+            if let Some(previous) = previous {
+                if previous.import_sha256 != snapshot.import_sha256 {
+                    bail!("This legacy snapshot already has different import evidence.");
+                }
+                return Ok((previous, false));
+            }
+            let bytes = serde_json::to_vec(&snapshot)?;
+            table.insert(id, bytes.as_slice())?;
+        }
+        txn.commit()?;
+        Ok((snapshot, true))
+    }
+
+    pub fn legacy_snapshots(&self) -> Result<Vec<ImportedSnapshot>> {
+        read_legacy_catalogue(&self.0.begin_read()?)
+    }
+
+    pub fn legacy_snapshot(&self, snapshot_id: &str) -> Result<ImportedSnapshot> {
+        let txn = self.0.begin_read()?;
+        let table = txn.open_table(LEGACY)?;
+        let stored = table
+            .get(snapshot_id)?
+            .context("Unknown legacy snapshot.")?;
+        let snapshot: ImportedSnapshot = serde_json::from_slice(stored.value())?;
+        snapshot.verify()?;
+        Ok(snapshot)
     }
 
     pub fn dataset(&self, name: &str) -> Result<Dataset> {
@@ -251,6 +300,24 @@ fn require_workspace(db: &impl ReadableDatabase) -> Result<()> {
         "Unsupported or missing workspace schema."
     );
     Ok(())
+}
+
+fn read_legacy_catalogue(txn: &ReadTransaction) -> Result<Vec<ImportedSnapshot>> {
+    match txn.open_table(LEGACY) {
+        Ok(table) => table
+            .iter()?
+            .map(|entry| {
+                let (key, payload) = entry?;
+                let snapshot: ImportedSnapshot = serde_json::from_slice(payload.value())?;
+                if snapshot.snapshot.snapshot_id != key.value() {
+                    bail!("An archived snapshot disagrees with its stored ID.");
+                }
+                Ok(snapshot)
+            })
+            .collect(),
+        Err(TableError::TableDoesNotExist(_)) => Ok(Vec::new()),
+        Err(error) => Err(error.into()),
+    }
 }
 
 pub fn default_path() -> Result<PathBuf> {

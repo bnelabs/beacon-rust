@@ -17,6 +17,7 @@ pub struct Summary {
     pub content_sha256: String,
     pub datasets: usize,
     pub monitoring_histories: usize,
+    pub legacy_snapshots: usize,
 }
 
 pub fn create(db: &Path, destination: &Path) -> Result<Summary> {
@@ -70,6 +71,7 @@ fn summary(archive: &Archive) -> Summary {
         content_sha256: archive.content_sha256.clone(),
         datasets: archive.state.datasets.len(),
         monitoring_histories: archive.state.monitoring.len(),
+        legacy_snapshots: archive.state.legacy.len(),
     }
 }
 
@@ -103,6 +105,7 @@ mod tests {
             .restore_empty(&State {
                 datasets: vec![dataset],
                 monitoring: vec![history],
+                legacy: Vec::new(),
             })
             .unwrap();
         drop(source);

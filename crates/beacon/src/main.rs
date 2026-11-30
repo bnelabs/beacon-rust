@@ -1,5 +1,6 @@
 mod backup;
 mod export;
+mod legacy;
 mod monitoring;
 mod scenarios;
 mod store;
@@ -92,6 +93,11 @@ enum Command {
         #[command(subcommand)]
         command: BackupCommand,
     },
+    /// Import or inspect historical BEACON 6.2.4 snapshots.
+    Legacy {
+        #[command(subcommand)]
+        command: LegacyCommand,
+    },
     /// Recompute and verify the result using only the exported JSON.
     Replay { result: PathBuf },
 }
@@ -136,6 +142,20 @@ enum BackupCommand {
         archive: PathBuf,
         #[arg(value_name = "NEW_DATABASE_FILE")]
         destination: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum LegacyCommand {
+    /// Verify and archive the declared legacy files alongside this manifest.
+    Import { manifest: PathBuf },
+    /// List imported snapshots and their original capture and Rust import clocks.
+    List,
+    /// Inspect the mapped rows available at a legacy cutoff.
+    AsOf {
+        snapshot: String,
+        #[arg(long)]
+        cutoff: String,
     },
 }
 
@@ -286,6 +306,16 @@ fn main() -> Result<()> {
                 Some(Command::Import { manifest }) => {
                     print_json(&Store::open(&db)?.import(&manifest)?)
                 }
+                Some(Command::Legacy { command }) => match command {
+                    LegacyCommand::Import { manifest } => {
+                        print_json(&legacy::import(&db, &manifest)?)
+                    }
+                    LegacyCommand::List => print_json(&legacy::list(&db)?),
+                    LegacyCommand::AsOf { snapshot, cutoff } => {
+                        let archive = Store::open(&db)?.legacy_snapshot(&snapshot)?;
+                        print_json(&archive.as_of(beacon_core::parse_cutoff(&cutoff)?))
+                    }
+                },
                 Some(Command::List) => print_json(&Store::open(&db)?.catalogue()?),
                 Some(Command::AsOf { dataset, cutoff }) => {
                     print_json(&preview(&db, &Selection::Imported(dataset), &cutoff)?)

@@ -5,6 +5,7 @@ pub mod fire_sale;
 pub mod funding;
 mod ingest;
 pub mod layered;
+pub mod legacy;
 pub mod locations;
 mod model;
 pub mod monitoring;

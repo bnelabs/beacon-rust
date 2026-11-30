@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use anyhow::Result;
+use beacon_core::legacy::ImportedSnapshot;
 use beacon_core::monitoring::{Feed, View};
 use beacon_core::{Assumptions, Clock, EXAMPLE_AFTER, EXAMPLE_BEFORE, Run, parse_cutoff};
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -13,7 +14,7 @@ use crate::desktop_scenarios::{self, Action as ScenarioAction};
 use crate::desktop_storage::{self, Action as StorageAction};
 use crate::store::Store;
 use crate::workflow::{Preview, Selection, parse_endowment, preview};
-use crate::{backup, export, monitoring, scenarios};
+use crate::{backup, export, legacy, monitoring, scenarios};
 
 pub(crate) const INK: Color32 = Color32::from_rgb(24, 39, 51);
 pub(crate) const MUTED: Color32 = Color32::from_rgb(78, 96, 108);
@@ -70,6 +71,9 @@ struct Desktop {
     monitor: desktop_monitor::Panel,
     scenarios: desktop_scenarios::Panel,
     network_map: desktop_network::Panel,
+    legacy_catalogue: Vec<legacy::Summary>,
+    legacy_snapshot: Option<Box<ImportedSnapshot>>,
+    legacy_cutoff: String,
     db: PathBuf,
     catalogue: Vec<(String, String)>,
     selected: Option<Selection>,
@@ -88,6 +92,7 @@ enum Update {
         path: PathBuf,
         catalogue: Vec<(String, String)>,
         monitoring: Vec<View>,
+        legacy: Vec<legacy::Summary>,
     },
     Monitoring(Vec<View>),
     Scenario(desktop_scenarios::Report),
@@ -102,6 +107,12 @@ enum Update {
     Inspected(Box<Preview>),
     Cleared(Box<Run>),
     Exported(PathBuf),
+    LegacyImported {
+        snapshot: Box<ImportedSnapshot>,
+        catalogue: Vec<legacy::Summary>,
+        inserted: bool,
+    },
+    LegacyOpened(Box<ImportedSnapshot>),
 }
 
 impl Desktop {
@@ -112,6 +123,9 @@ impl Desktop {
             monitor: desktop_monitor::Panel::default(),
             scenarios: desktop_scenarios::Panel::default(),
             network_map: desktop_network::Panel::default(),
+            legacy_catalogue: Vec::new(),
+            legacy_snapshot: None,
+            legacy_cutoff: today(),
             db,
             catalogue: Vec::new(),
             selected: None,
@@ -150,10 +164,12 @@ impl Desktop {
                 Store::open(&path)?.catalogue()?
             };
             let monitoring = monitoring::views(&path, &Feed::ALL, Utc::now())?;
+            let legacy = legacy::list(&path)?;
             Ok(Update::Opened {
                 path,
                 catalogue,
                 monitoring,
+                legacy,
             })
         });
     }
@@ -166,6 +182,10 @@ impl Desktop {
                 ("Restoring to a new workspace…", "Workspace restored")
             }
             StorageAction::Open(_) => ("Opening local workspace…", "Workspace opened"),
+            StorageAction::ImportLegacy(_) => {
+                ("Verifying legacy export…", "Legacy snapshot imported")
+            }
+            StorageAction::OpenLegacy(_) => ("Reading legacy snapshot…", "Legacy snapshot opened"),
         };
         if let StorageAction::Open(path) = action {
             self.open_workspace(ctx, path, true);
@@ -181,12 +201,75 @@ impl Desktop {
                     destination,
                 } => backup::restore(&archive, &destination)?,
                 StorageAction::Open(_) => unreachable!("Handled workspace open"),
+                StorageAction::ImportLegacy(path) => {
+                    let summary = legacy::import(&db, &path)?;
+                    let catalogue = legacy::list(&db)?;
+                    let snapshot =
+                        Store::open(&db)?.legacy_snapshot(&summary.snapshot.snapshot_id)?;
+                    return Ok(Update::LegacyImported {
+                        snapshot: Box::new(snapshot),
+                        catalogue,
+                        inserted: summary.inserted,
+                    });
+                }
+                StorageAction::OpenLegacy(id) => {
+                    return Ok(Update::LegacyOpened(Box::new(
+                        Store::open(&db)?.legacy_snapshot(&id)?,
+                    )));
+                }
             };
             Ok(Update::Notice(format!(
-                "{verb} · Datasets {} · Monitoring histories {}",
-                summary.datasets, summary.monitoring_histories
+                "{verb} · Datasets {} · Monitoring histories {} · Legacy snapshots {}",
+                summary.datasets, summary.monitoring_histories, summary.legacy_snapshots
             )))
         });
+    }
+
+    fn storage_workspace(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Local workspace");
+        if let Some(name) = self.db.file_name() {
+            ui.monospace(name.to_string_lossy());
+        }
+        ui.add_space(7.0);
+        ui.label(format!("Imported datasets {}", self.catalogue.len()));
+        ui.label(
+            "A backup includes data vintages, provider history, thresholds and legacy imports.",
+        );
+        ui.add_space(18.0);
+        ui.label(RichText::new("Legacy archives").size(19.0).strong());
+        if self.legacy_catalogue.is_empty() {
+            ui.label("Import a BEACON 6.2.4 export manifest to inspect a captured snapshot.");
+            return;
+        }
+        let previous = self
+            .legacy_snapshot
+            .as_ref()
+            .map(|snapshot| snapshot.snapshot.snapshot_id.clone());
+        let mut next = previous.clone();
+        let current = self
+            .legacy_snapshot
+            .as_ref()
+            .map(|snapshot| archive_label(&snapshot.snapshot.job_id, snapshot.captured_at))
+            .unwrap_or_else(|| "Choose a legacy snapshot".to_owned());
+        egui::ComboBox::from_id_salt("legacy-snapshot")
+            .selected_text(current)
+            .show_ui(ui, |ui| {
+                for row in &self.legacy_catalogue {
+                    ui.selectable_value(
+                        &mut next,
+                        Some(row.snapshot_id.clone()),
+                        archive_label(&row.job_id, row.captured_at),
+                    );
+                }
+            });
+        if next != previous
+            && let Some(id) = next
+        {
+            self.storage_action(&ui.ctx().clone(), StorageAction::OpenLegacy(id));
+        }
+        if let Some(snapshot) = &self.legacy_snapshot {
+            desktop_storage::legacy_view(ui, snapshot, &mut self.legacy_cutoff);
+        }
     }
 
     fn monitor_action(&mut self, ctx: &egui::Context, action: Action) {
@@ -680,6 +763,7 @@ impl eframe::App for Desktop {
                 path,
                 catalogue,
                 monitoring,
+                legacy,
             }) => {
                 self.db = path;
                 self.catalogue = catalogue;
@@ -690,6 +774,9 @@ impl eframe::App for Desktop {
                 self.inspected = None;
                 self.run = None;
                 self.network_map = desktop_network::Panel::default();
+                self.legacy_catalogue = legacy;
+                self.legacy_snapshot = None;
+                self.legacy_cutoff = today();
                 self.reset_override();
             }
             Ok(Update::Monitoring(views)) => self.monitor.update(views),
@@ -714,6 +801,28 @@ impl eframe::App for Desktop {
             Ok(Update::Cleared(run)) => self.run = Some(run),
             Ok(Update::Exported(path)) => {
                 self.status = Some((false, format!("Exported {}", path.display())))
+            }
+            Ok(Update::LegacyImported {
+                snapshot,
+                catalogue,
+                inserted,
+            }) => {
+                self.legacy_catalogue = catalogue;
+                self.legacy_snapshot = Some(snapshot);
+                self.legacy_cutoff = today();
+                self.status = Some((
+                    false,
+                    if inserted {
+                        "Legacy snapshot imported"
+                    } else {
+                        "Legacy snapshot already imported"
+                    }
+                    .to_owned(),
+                ));
+            }
+            Ok(Update::LegacyOpened(snapshot)) => {
+                self.legacy_snapshot = Some(snapshot);
+                self.legacy_cutoff = today();
             }
             Err(error) => self.status = Some((true, format!("{error:#}"))),
         }
@@ -819,15 +928,7 @@ impl eframe::App for Desktop {
                         ui.add_enabled_ui(active && self.job.is_none(), |ui| match self.page {
                             Page::Clearing => self.workspace(ui),
                             Page::Scenarios => self.scenarios.workspace(ui),
-                            Page::Workspace => {
-                                ui.heading("Local workspace");
-                                if let Some(name) = self.db.file_name() {
-                                    ui.monospace(name.to_string_lossy());
-                                }
-                                ui.add_space(7.0);
-                                ui.label(format!("{} imported datasets", self.catalogue.len()));
-                                ui.label("A backup includes data vintages, provider history and local thresholds.");
-                            }
+                            Page::Workspace => self.storage_workspace(ui),
                             Page::Monitoring => {
                                 if let Some(action) = self.monitor.workspace(ui) {
                                     self.monitor_action(&ui.ctx().clone(), action);
@@ -929,6 +1030,10 @@ fn style(ctx: &egui::Context) {
 
 fn today() -> String {
     Utc::now().date_naive().to_string()
+}
+
+fn archive_label(job_id: &str, captured_at: DateTime<Utc>) -> String {
+    format!("{job_id} · {}", captured_at.date_naive())
 }
 
 fn monitor_cutoff(value: &str) -> Result<DateTime<Utc>> {
