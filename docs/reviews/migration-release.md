@@ -49,7 +49,9 @@ beacon --db workspace.redb legacy as-of <snapshot-id> --cutoff 2025-01-04
 
 Reviewed revision `a540a9e` on 30 November 2026. **The portable CSV snapshot slice passed.** Hosted verification calculated the original canonical fingerprint independently, confirmed idempotent import, and preserved the three panel rows, their entity keys and the missing value. The tests refused a modified payload and an ambiguous mapping. The archived rows returned unchanged from a restored workspace. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46407274628)
 
-The native review imported the portable example and displayed separate capture and Rust import times. Its panel appeared at the exact capture cutoff and was unavailable one second earlier. The review verified all three rows, including two entities at the same period and one unavailable value. A fresh restoration returned byte-identical archive details with networking denied. The native test instance was closed and the isolated files removed. Parquet projection, legacy network and job imports, and existing report compatibility remain open.
+The native review imported the portable example and displayed separate capture and Rust import times. Its panel appeared at the exact capture cutoff and was unavailable one second earlier. The review verified all three rows, including two entities at the same period and one unavailable value. A fresh restoration returned byte-identical archive details with networking denied. The native test instance was closed and the isolated files removed.
+
+Reviewed revision `a4338d6` on 30 November 2026. **The Snappy Parquet snapshot slice passed.** The Rust suite generated a Parquet panel with a nanosecond timestamp and a missing value. The fresh signed bundle imported it under the same original snapshot ID and retained the two entity keys, null and timestamp through the historical query. The hosted desktop check measured 1,152 ms to its first usable frame and 104.09 MiB idle RSS with the Parquet reader included. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46410656757)
 
 ## Release measurement
 
