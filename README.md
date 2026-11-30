@@ -36,7 +36,7 @@ Check financial data, see what was known on a chosen date, and test how losses m
 1. Open the [public app](https://bnelabs.github.io/beacon-rust/) and choose **Import data**. Select your settings and two CSV files, or fetch the files from an HTTPS source you choose. [File format](docs/offline-format-v1.md)
 2. Choose a saved dataset and date. Inspect the available records, run clearing and download a replayable report.
 3. Open **Data sources** to choose an official series, use the BIS banking dataset, or save your own HTTPS source. Use **Workspaces** to save a backup or restore one on the Mac.
-4. Choose **Train models** to collect official US consumer prices or unemployment, or use your own monthly CSV. Fit a model in the browser, check it on later months, and save the fitted values and source receipt. [Open training](https://bnelabs.github.io/beacon-rust/#training) · [Training guide](https://github.com/bnelabs/beacon-rust/blob/codex/browser-wasm/web/README.md#collect-data-and-train)
+4. Choose **Liquidity stress** to collect official overnight funding data, train on earlier market activity, check historical stress, and inspect dates and signals on a map. [Open liquidity stress](https://bnelabs.github.io/beacon-rust/#liquidity) · [Browser guide](https://github.com/bnelabs/beacon-rust/blob/codex/browser-wasm/web/README.md#liquidity-stress)
 
 ## Get started on Apple Silicon
 
@@ -51,6 +51,7 @@ Check financial data, see what was known on a chosen date, and test how losses m
 | --- | --- |
 | **Clearing** | See what institutions owe, what they can pay, and who falls short. Inspect the exact data visible by your chosen date. |
 | **Monitoring** | Refresh official rates, credit measures and US consumer prices. Set a refresh schedule while the workspace is open. Review cached values, threshold alerts and Federal Reserve releases offline. |
+| **Liquidity stress** | Compare unusual overnight funding activity across the US and euro area. Inspect the rates and trading activity behind each alert. |
 | **Scenarios** | Compare payment priority, forced sales, funding stress, regulatory measures and scenarios with estimated links. Replay results with the original inputs and settings. |
 | **Models** | Fit how sales affect a price, compare errors on later sales, verify a saved fit and read model cards. |
 | **Jobs and Workspace** | Save and replay clearing jobs, bring in supported BEACON 6.2.4 exports, and verify or restore a portable workspace backup. |
@@ -67,6 +68,8 @@ BEACON checks the declared identity, units, dates, revisions and amounts before 
 Moving files from BEACON 6.2.4? Use `beacon legacy export` to prepare a portable folder from an original snapshot, exposure manifest or job response. Then open the folder's `export.json` in **Workspace** or **Jobs**. Keep private data and its exports outside the checkout or in the ignored `local/` folder. [Migration and backups](docs/reviews/migration-release.md#prepare-an-export-from-beacon-624)
 
 ## Understand a model result
+
+Open **Liquidity stress**, choose one or both markets, and select **Collect and train**. The model learns typical combinations of borrowing rates, trade volumes and other funding signals from earlier sessions. The map and historical checks show the alert, the observations that changed most, and cases where there was no score. Export the JSON to open the same result offline on the Mac or in the browser. [Method and scope](docs/reviews/liquidity-stress.md)
 
 Open **Models → Price change from selling → Open price fitting** and fit the sample. The result shows the number of sales used to fit, the number checked later, and the average price error for three methods. Expand **Training and verification details** for the fitted errors, excluded receipts, cutoffs, settings and checksum. The original forecasting cards are available for reference. A new indicator forecast still needs to beat simple comparisons on separate later data. [Training and backtest review](docs/reviews/training-and-connectivity.md) · [Forecast evidence](docs/reviews/forecast-evidence.md)
 
@@ -86,6 +89,8 @@ beacon="$PWD/BEACON.app/Contents/MacOS/beacon"
 "$beacon" study --output ./baseline
 "$beacon" study --funding-freeze --output ./funding-freeze
 "$beacon" replay ./funding-freeze/result.json
+"$beacon" liquidity fit --through 2024-12-31 --output funding-report.json
+"$beacon" liquidity replay funding-report.json
 "$beacon" scenario fit-price-impact > price-fit.json
 "$beacon" scenario replay-price-fit price-fit.json
 "$beacon" assistant models --provider hugging-face --details

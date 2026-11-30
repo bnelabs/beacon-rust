@@ -318,6 +318,7 @@ impl Panel {
             sale_history: self.sale_history.clone(),
             fire_sale_scenario: self.fire_sale_scenario.clone(),
             monitoring: None,
+            ..Tools::default()
         };
         let connection = self.connection().ok();
         if let Some(connection) = &connection {

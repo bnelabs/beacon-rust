@@ -264,30 +264,8 @@ impl Scene {
         let (response, painter) =
             ui.allocate_painter(egui::vec2(width, height), egui::Sense::hover());
         let rect = response.rect;
-        painter.rect_filled(rect, 4, WATER);
-        let project = |[lon, lat]: Coordinate| {
-            Pos2::new(
-                rect.left() + (lon + 180.0) * rect.width() / 360.0,
-                rect.top() + (90.0 - lat) * rect.height() / 180.0,
-            )
-        };
-        if let Some(outlines) = OUTLINES.get_or_init(|| serde_json::from_slice(LAND).ok()) {
-            for outline in outlines {
-                let mut path = Vec::new();
-                let mut previous: Option<f32> = None;
-                for &point in outline {
-                    if previous.is_some_and(|longitude| (point[0] - longitude).abs() > 180.0) {
-                        painter.add(Shape::line(
-                            std::mem::take(&mut path),
-                            Stroke::new(0.8, OUTLINE),
-                        ));
-                    }
-                    path.push(project(point));
-                    previous = Some(point[0]);
-                }
-                painter.add(Shape::line(path, Stroke::new(0.8, OUTLINE)));
-            }
-        }
+        draw_background(&painter, rect);
+        let project = |point| project(rect, point);
         let max_amount = self.arcs.first().map_or(1.0, |arc| arc.amount);
         for arc in self.arcs.iter().rev() {
             let stroke = Stroke::new(1.0 + 2.4 * (arc.amount / max_amount).sqrt() as f32, ACCENT);
@@ -319,6 +297,34 @@ impl Scene {
     }
 }
 
+fn project(rect: egui::Rect, [lon, lat]: Coordinate) -> Pos2 {
+    Pos2::new(
+        rect.left() + (lon + 180.0) * rect.width() / 360.0,
+        rect.top() + (90.0 - lat) * rect.height() / 180.0,
+    )
+}
+
+fn draw_background(painter: &egui::Painter, rect: egui::Rect) {
+    painter.rect_filled(rect, 4, WATER);
+    if let Some(outlines) = OUTLINES.get_or_init(|| serde_json::from_slice(LAND).ok()) {
+        for outline in outlines {
+            let mut path = Vec::new();
+            let mut previous: Option<f32> = None;
+            for &point in outline {
+                if previous.is_some_and(|longitude| (point[0] - longitude).abs() > 180.0) {
+                    painter.add(Shape::line(
+                        std::mem::take(&mut path),
+                        Stroke::new(0.8, OUTLINE),
+                    ));
+                }
+                path.push(project(rect, point));
+                previous = Some(point[0]);
+            }
+            painter.add(Shape::line(path, Stroke::new(0.8, OUTLINE)));
+        }
+    }
+}
+
 fn draw_arc(painter: &egui::Painter, from: Pos2, to: Pos2, stroke: Stroke) {
     let length = from.distance(to);
     if length < 2.0 {
@@ -343,4 +349,38 @@ fn draw_arc(painter: &egui::Painter, from: Pos2, to: Pos2, stroke: Stroke) {
         stroke.color,
         Stroke::NONE,
     ));
+}
+
+pub(crate) fn funding_map(
+    ui: &mut egui::Ui,
+    markets: impl Iterator<Item = (&'static str, [f32; 2], Option<bool>)>,
+) {
+    let width = ui.available_width().max(80.0);
+    let (response, painter) = ui.allocate_painter(
+        egui::vec2(width, (width * 0.38).clamp(145.0, 290.0)),
+        egui::Sense::hover(),
+    );
+    draw_background(&painter, response.rect);
+    for (name, coordinate, alert) in markets {
+        let point = project(response.rect, coordinate);
+        match alert {
+            Some(true) => {
+                painter.circle_filled(point, 13.0, ALERT.gamma_multiply(0.23));
+                painter.circle_filled(point, 5.0, ALERT);
+            }
+            Some(false) => {
+                painter.circle_filled(point, 5.0, ACCENT);
+            }
+            None => {
+                painter.circle_stroke(point, 5.0, Stroke::new(1.8, MUTED));
+            }
+        }
+        painter.text(
+            point + egui::vec2(0.0, 13.0),
+            egui::Align2::CENTER_TOP,
+            name,
+            egui::FontId::proportional(12.0),
+            crate::desktop::INK,
+        );
+    }
 }

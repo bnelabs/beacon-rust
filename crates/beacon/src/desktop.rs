@@ -16,6 +16,7 @@ use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 
 use crate::desktop_assistant::{self, Action as AssistantAction};
 use crate::desktop_jobs::{self, Action as JobAction};
+use crate::desktop_liquidity;
 use crate::desktop_models::{self, Action as ModelsAction};
 use crate::desktop_monitor::{self, Action};
 use crate::desktop_network::{self, NetworkView};
@@ -90,6 +91,7 @@ enum Page {
     Guide,
     Clearing,
     Monitoring,
+    Liquidity,
     Scenarios,
     Models,
     Jobs,
@@ -116,6 +118,7 @@ struct Desktop {
     news: desktop_news::Panel,
     scenarios: desktop_scenarios::Panel,
     models: desktop_models::Panel,
+    liquidity: desktop_liquidity::Panel,
     network_map: desktop_network::Panel,
     legacy_catalogue: Vec<legacy::Summary>,
     legacy_snapshot: Option<Box<ImportedSnapshot>>,
@@ -191,6 +194,7 @@ enum Update {
     AssistantModels(Vec<crate::assistant::AvailableModel>),
     AssistantResult(Box<crate::assistant::Report>),
     SavedModel(Box<beacon_core::calibration::Report>),
+    LiquidityReport(Arc<beacon_core::liquidity::Report>),
 }
 
 struct QueueWorker {
@@ -229,6 +233,7 @@ impl Desktop {
             news: desktop_news::Panel::default(),
             scenarios: desktop_scenarios::Panel::default(),
             models: desktop_models::Panel::default(),
+            liquidity: desktop_liquidity::Panel::default(),
             network_map: desktop_network::Panel::default(),
             legacy_catalogue: Vec::new(),
             legacy_snapshot: None,
@@ -801,6 +806,7 @@ impl Desktop {
 
     fn model_action(&mut self, ctx: &egui::Context, action: ModelsAction) {
         match action {
+            ModelsAction::Liquidity => self.page = Page::Liquidity,
             ModelsAction::Fit => {
                 self.scenarios.show_price_fitting();
                 self.page = Page::Scenarios;
@@ -817,6 +823,44 @@ impl Desktop {
                 self.assistant
                     .choose_provider(crate::assistant::Provider::HuggingFace);
                 self.page = Page::Connections;
+            }
+        }
+    }
+
+    fn liquidity_action(&mut self, ctx: &egui::Context, action: desktop_liquidity::Action) {
+        match action {
+            desktop_liquidity::Action::Collect(selection) => {
+                let progress = Arc::clone(&self.liquidity.progress);
+                let repaint = ctx.clone();
+                self.work(
+                    ctx,
+                    "Collecting and training on official funding data…",
+                    move || {
+                        let result = crate::liquidity::fit(selection, |done, total, label| {
+                            if let Ok(mut progress) = progress.lock() {
+                                *progress = Some((done, total, label.to_owned()));
+                            }
+                            repaint.request_repaint();
+                        });
+                        if let Ok(mut progress) = progress.lock() {
+                            *progress = None;
+                        }
+                        Ok(Update::LiquidityReport(Arc::new(result?)))
+                    },
+                );
+            }
+            desktop_liquidity::Action::Open(path) => {
+                self.work(ctx, "Checking the saved funding report…", move || {
+                    Ok(Update::LiquidityReport(Arc::new(crate::liquidity::replay(
+                        &path,
+                    )?)))
+                })
+            }
+            desktop_liquidity::Action::Export(report, path) => {
+                self.work(ctx, "Saving the funding report…", move || {
+                    crate::export::write_json(&*report, &path)?;
+                    Ok(Update::Exported(path))
+                })
             }
         }
     }
@@ -1623,6 +1667,10 @@ impl eframe::App for Desktop {
                 self.assistant.models = models;
             }
             Ok(Update::AssistantResult(report)) => self.assistant.result = Some(report),
+            Ok(Update::LiquidityReport(report)) => {
+                self.liquidity.show_report(report);
+                self.status = Some((false, "Funding report checked.".to_owned()));
+            }
             Ok(Update::SavedModel(report)) => {
                 self.models.saved_fit = Some(report);
                 self.status = Some((false, "Saved price fit verified.".to_owned()));
@@ -1654,6 +1702,7 @@ impl eframe::App for Desktop {
                         (Page::Guide, "Guide"),
                         (Page::Clearing, "Clearing"),
                         (Page::Monitoring, "Monitoring"),
+                        (Page::Liquidity, "Liquidity stress"),
                         (Page::Scenarios, "Scenarios"),
                         (Page::Models, "Models"),
                         (Page::Jobs, "Jobs"),
@@ -1713,6 +1762,11 @@ impl eframe::App for Desktop {
                         Page::Guide => {}
                         Page::Clearing => self.sidebar(ui),
                         Page::Monitoring => self.monitor_sidebar(ui),
+                        Page::Liquidity => {
+                            if let Some(action) = self.liquidity.sidebar(ui) {
+                                self.liquidity_action(&ui.ctx().clone(), action);
+                            }
+                        }
                         Page::Scenarios => {
                             if let Some(action) = self.scenarios.sidebar(ui) {
                                 self.scenario_action(&ui.ctx().clone(), action);
@@ -1769,6 +1823,11 @@ impl eframe::App for Desktop {
                             }
                             Page::Clearing => self.workspace(ui),
                             Page::Scenarios => self.scenarios.workspace(ui),
+                            Page::Liquidity => {
+                                if let Some(action) = self.liquidity.workspace(ui) {
+                                    self.liquidity_action(&ui.ctx().clone(), action);
+                                }
+                            }
                             Page::Models => {
                                 if let Some(action) = self.models.workspace(ui) {
                                     self.model_action(&ui.ctx().clone(), action);

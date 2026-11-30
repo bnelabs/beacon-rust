@@ -277,6 +277,13 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
 pub(crate) fn response_body(
     response: std::result::Result<Response<Body>, ureq::Error>,
 ) -> FetchResult<Vec<u8>> {
+    response_body_limited(response, MAX_BYTES)
+}
+
+pub(crate) fn response_body_limited(
+    response: std::result::Result<Response<Body>, ureq::Error>,
+    limit: u64,
+) -> FetchResult<Vec<u8>> {
     let mut response = response.map_err(|error| {
         (
             Health::Unavailable,
@@ -296,7 +303,7 @@ pub(crate) fn response_body(
     response
         .body_mut()
         .with_config()
-        .limit(MAX_BYTES)
+        .limit(limit)
         .read_to_vec()
         .map_err(|_| {
             (

@@ -15,6 +15,7 @@ pub(crate) struct Panel {
 
 pub(crate) enum Action {
     Fit,
+    Liquidity,
     OpenSaved(PathBuf),
     BrowseHuggingFace,
 }
@@ -43,7 +44,12 @@ impl Panel {
         );
         ui.label(card.purpose);
         let mut action = None;
-        if available {
+        if card.id == "funding-neighbors"
+            && ui.add(primary_button("Open liquidity stress")).clicked()
+        {
+            return Some(Action::Liquidity);
+        }
+        if card.id == "price-impact" {
             ui.horizontal_wrapped(|ui| {
                 if ui.add(primary_button("Open price fitting")).clicked() {
                     action = Some(Action::Fit);
@@ -82,7 +88,9 @@ impl Panel {
                     ui.hyperlink_to("Read the source", card.reference);
                 });
         });
-        if available && let Some(report) = &self.saved_fit {
+        if card.id == "price-impact"
+            && let Some(report) = &self.saved_fit
+        {
             ui.add_space(12.0);
             desktop_scenarios::calibration_result(ui, report);
         }

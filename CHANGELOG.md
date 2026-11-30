@@ -4,6 +4,17 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
+### Added
+
+- Collect official US and euro-area overnight funding histories, train a model using multiple market signals, and check documented stress dates on an interactive map. Replay each report offline.
+- Train and replay from the command line or from a local assistant with an explicit grant.
+
+### Changed
+
+- Use the liquidity workbench as the browser training entry point. Existing monthly forecast reports remain replayable.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added

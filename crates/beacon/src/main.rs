@@ -5,6 +5,7 @@ mod export;
 mod harness;
 mod jobs;
 mod legacy;
+mod liquidity;
 mod model_inventory;
 mod model_tools;
 mod monitoring;
@@ -23,6 +24,8 @@ mod desktop_assistant;
 mod desktop_estimation;
 #[cfg(target_os = "macos")]
 mod desktop_jobs;
+#[cfg(target_os = "macos")]
+mod desktop_liquidity;
 #[cfg(target_os = "macos")]
 mod desktop_models;
 #[cfg(target_os = "macos")]
@@ -45,8 +48,8 @@ use std::sync::atomic::AtomicBool;
 use anyhow::Result;
 use beacon_core::monitoring::Feed;
 use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, Unit, parse_cutoff, study};
-use chrono::Utc;
-use clap::{Args, Parser, Subcommand};
+use chrono::{NaiveDate, Utc};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 
 use crate::store::Store;
@@ -113,6 +116,11 @@ enum Command {
         #[command(subcommand)]
         command: MonitorCommand,
     },
+    /// Collect, train, or replay the wholesale funding detector.
+    Liquidity {
+        #[command(subcommand)]
+        command: LiquidityCommand,
+    },
     /// Refresh official releases or read the locally saved headlines.
     News {
         #[command(subcommand)]
@@ -146,6 +154,12 @@ enum Command {
         /// A fire-sale scenario this connection may run with the fit.
         #[arg(long, value_name = "FILE")]
         fire_sale_scenario: Option<PathBuf>,
+        /// Let the connection fetch the official public funding data and train.
+        #[arg(long)]
+        allow_public_funding: bool,
+        /// Let the connection verify and inspect this particular saved funding report.
+        #[arg(long, value_name = "FILE")]
+        funding_report: Option<PathBuf>,
         #[command(flatten)]
         monitoring: MonitoringToolArgs,
     },
@@ -192,6 +206,31 @@ enum Command {
     DesktopCheck,
     /// Recompute and verify the result using only the exported JSON.
     Replay { result: PathBuf },
+}
+
+#[derive(Subcommand)]
+enum LiquidityCommand {
+    /// Download the official history and train. Write the full report as JSON.
+    Fit {
+        #[arg(long, default_value = "2018-04-03")]
+        from: NaiveDate,
+        #[arg(long)]
+        through: Option<NaiveDate>,
+        /// Choose one or both markets. Omit to use both.
+        #[arg(long, value_enum)]
+        market: Vec<LiquidityMarket>,
+        /// Save the report to a new file instead of printing it.
+        #[arg(long, value_name = "NEW_FILE")]
+        output: Option<PathBuf>,
+    },
+    /// Verify a browser or native report offline.
+    Replay { result: PathBuf },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum LiquidityMarket {
+    Us,
+    EuroArea,
 }
 
 #[derive(Subcommand)]
@@ -516,6 +555,7 @@ enum ScenarioCommand {
 fn main() -> Result<()> {
     let args = Cli::parse();
     match args.command {
+        Some(Command::Liquidity { command }) => liquidity_command(command),
         Some(Command::Scenario { command }) => match command {
             ScenarioCommand::Layered {
                 input,
@@ -630,12 +670,16 @@ fn main() -> Result<()> {
         Some(Command::Mcp {
             sale_history,
             fire_sale_scenario,
+            allow_public_funding,
+            funding_report,
             monitoring,
         }) => tool_server::serve(model_tools::Tools {
             workspace: args.db,
             sale_history,
             fire_sale_scenario,
             monitoring: monitoring.into_scope(),
+            allow_public_funding,
+            funding_report,
         }),
         Some(Command::BrowserCompanion {
             port,
@@ -650,6 +694,7 @@ fn main() -> Result<()> {
                 sale_history,
                 fire_sale_scenario,
                 monitoring: None,
+                ..model_tools::Tools::default()
             },
         ),
         Some(Command::Assistant { command }) => assistant_command(args.db, command),
@@ -795,6 +840,7 @@ fn main() -> Result<()> {
                     Command::Replay { .. }
                     | Command::Demo { .. }
                     | Command::Study { .. }
+                    | Command::Liquidity { .. }
                     | Command::Scenario { .. }
                     | Command::Mcp { .. }
                     | Command::BrowserCompanion { .. }
@@ -890,6 +936,7 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
                 sale_history,
                 fire_sale_scenario,
                 monitoring: monitoring.into_scope(),
+                ..model_tools::Tools::default()
             },
         )?),
         AssistantCommand::Models {
@@ -922,6 +969,7 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
                 sale_history,
                 fire_sale_scenario,
                 monitoring: None,
+                ..model_tools::Tools::default()
             };
             print_json(&connection.run(key.as_deref(), &model, &task, &tools)?)
         }
@@ -1016,4 +1064,45 @@ fn launch(db: PathBuf) -> Result<()> {
 #[cfg(not(target_os = "macos"))]
 fn launch(_: PathBuf) -> Result<()> {
     anyhow::bail!("The native app requires macOS. Use --help for CLI commands.")
+}
+
+fn liquidity_command(command: LiquidityCommand) -> Result<()> {
+    use beacon_core::liquidity::{Market, Selection};
+    match command {
+        LiquidityCommand::Fit {
+            from,
+            through,
+            market,
+            output,
+        } => {
+            let markets = if market.is_empty() {
+                vec![Market::Us, Market::EuroArea]
+            } else {
+                market
+                    .into_iter()
+                    .map(|market| match market {
+                        LiquidityMarket::Us => Market::Us,
+                        LiquidityMarket::EuroArea => Market::EuroArea,
+                    })
+                    .collect()
+            };
+            let selection = Selection {
+                from,
+                through: through.unwrap_or_else(liquidity::yesterday),
+                markets,
+            };
+            let report = liquidity::fit(selection, |done, total, label| {
+                eprintln!("{done}/{total} · {label}")
+            })?;
+            if let Some(path) = output {
+                export::write_json(&report, &path)?;
+                print_json(
+                    &serde_json::json!({"saved": true, "input_sha256": report.input_sha256, "recipe": report.recipe}),
+                )
+            } else {
+                print_json(&report)
+            }
+        }
+        LiquidityCommand::Replay { result } => print_json(&liquidity::replay(&result)?),
+    }
 }

@@ -40,6 +40,8 @@ The first four contracts passed fixture and persistence tests. Native probes ver
 
 Builds and benchmarks run on hosted CI. Native review uses an isolated local directory. Close review instances and remove temporary bundles and check output when each review ends.
 
+The 0.6.0 release added two more certified feeds. The Apple Silicon run passed the full Rust suite, original parity checks and bundle verification. On the M1 Air, a fresh bundle fetched FDIC domestic deposits and World Bank bank credit. Reopening with networking denied reproduced the same FDIC observations and a cutoff before collection hid both the observations and the later provider check. [Hosted evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46492005213) · [Release](https://github.com/bnelabs/beacon-rust/releases/tag/v0.6.0)
+
 ## Milestone 3
 
 Layered clearing, coupled fire sales, funding, balance sheet stress, and network estimation passed pinned numerical comparison and native export replay. Certified and estimated maps were checked on the M1 Air. The [scenario depth process review](reviews/scenario-depth.md) records acceptance of the core scenario milestone and tracks the remaining original workflows.
@@ -62,4 +64,4 @@ The 0.4.1 Apple Silicon build opened a live browser backup on an M1 Air with net
 
 **Connections** pairs the browser with a Codex CLI on the same Mac. The packaged companion test used a test CLI and the real BEACON clearing engine. The installed Codex also called the actual model tool offline and returned the same result checksum. A live subscription request remains open. [Connections review](model-tools.md#connection-reviews)
 
-**Train models** collects two official monthly series directly, accepts a local or HTTPS CSV, and fits a model in WebAssembly. Each result records the dates used for fitting, the later months used for checking, errors against two simple comparisons, and the saved parameters. The public site collected and fitted both BLS series on an M1 Air. Hosted browser tests also covered export, offline replay, and training from an uploaded CSV on an iPhone profile. [Forecast evidence](reviews/forecast-evidence.md#collect-and-fit-current-monthly-data-in-the-browser) · [Hosted browser checks](https://github.com/bnelabs/beacon-rust/actions/runs/46488199963)
+**Liquidity stress** replaces the monthly training screen. It uses daily overnight funding rates and trading activity to learn typical conditions in the US and euro area. It shows later scores, source coverage, comparison results and the observed drivers on a map. Legacy monthly reports still replay. [Liquidity stress review](reviews/liquidity-stress.md) · [Original forecast comparisons](reviews/forecast-evidence.md)

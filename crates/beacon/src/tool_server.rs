@@ -12,8 +12,8 @@ use serde_json::Value;
 use tokio::sync::Semaphore;
 
 use crate::model_tools::{
-    self, ClearingArgs, InspectFeed, ModelArgs, RefreshFeed, SalesArgs, ScheduleFeed,
-    ThresholdFeed, Tools,
+    self, ClearingArgs, FitLiquidity, InspectFeed, InspectLiquidity, ModelArgs, RefreshFeed,
+    SalesArgs, ScheduleFeed, ThresholdFeed, Tools,
 };
 
 #[derive(Clone)]
@@ -27,7 +27,7 @@ pub(crate) fn catalogue() -> Vec<Tool> {
     Server::tool_router()
         .list_all()
         .into_iter()
-        .filter(|tool| !tool.name.starts_with("monitor_"))
+        .filter(|tool| !tool.name.starts_with("monitor_") && !tool.name.ends_with("_liquidity"))
         .collect()
 }
 
@@ -155,6 +155,28 @@ impl Server {
         Parameters(args): Parameters<ModelArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         self.calculate(|_| model_tools::describe_models(args)).await
+    }
+
+    #[tool(
+        description = "Collect official overnight funding data, train on earlier sessions, and check later dates. Requires public funding permission. Returns coverage, historical checks, and an optional trading date.",
+        annotations(read_only_hint = true, open_world_hint = true)
+    )]
+    async fn fit_liquidity(
+        &self,
+        Parameters(args): Parameters<FitLiquidity>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.fit_liquidity(args)).await
+    }
+
+    #[tool(
+        description = "Verify the selected saved liquidity report offline. Inspect coverage, historical checks and an optional trading date.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn replay_liquidity(
+        &self,
+        Parameters(args): Parameters<InspectLiquidity>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.replay_liquidity(args)).await
     }
 
     #[tool(

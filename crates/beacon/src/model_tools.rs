@@ -1,4 +1,7 @@
+mod funding;
 mod monitoring;
+
+pub(crate) use funding::{FitLiquidity, InspectLiquidity};
 
 use std::path::{Path, PathBuf};
 
@@ -22,6 +25,8 @@ pub(crate) struct Tools {
     pub sale_history: Option<PathBuf>,
     pub fire_sale_scenario: Option<PathBuf>,
     pub monitoring: Option<MonitoringScope>,
+    pub allow_public_funding: bool,
+    pub funding_report: Option<PathBuf>,
 }
 
 #[derive(Deserialize, JsonSchema)]
