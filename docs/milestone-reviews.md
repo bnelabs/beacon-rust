@@ -42,4 +42,4 @@ Layered clearing, coupled fire sales, funding, balance sheet stress, and network
 
 ## Milestone 4
 
-Portable backup and restore and legacy CSV snapshot intake passed the hosted and native workspace checks. The fresh bundle imported a Snappy Parquet panel while preserving nanosecond timestamps and nulls. The original and restated bilateral networks passed the hosted cutoff and restore checks. The development bundle met the initial startup and idle memory targets on both arm64 systems. Native exposure and job archive review, run recovery, additional report formats and distribution checks remain open. [Migration and release process review](reviews/migration-release.md)
+Portable backup and restore, historical CSV and Parquet data, bilateral exposures and archived jobs passed the hosted checks. Native review verified the exposure cutoff and recovered an original job result file byte for byte. The development bundle met the initial startup and idle memory targets on both arm64 systems. Run recovery, new report formats and distribution checks remain open. [Migration and release process review](reviews/migration-release.md)

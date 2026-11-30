@@ -67,6 +67,8 @@ beacon --db workspace.redb legacy exposure list
 beacon --db workspace.redb legacy exposure as-of "Synthetic Reporting Desk" --cutoff 2025-01-02
 ```
 
+Reviewed revisions `8d00ce1` and `39c5bd6` on 30 November 2026. **The historical exposure import passed.** The bundled CLI returned A's obligation to B as USD 15 one nanosecond before the restatement and USD 21 at the exact upload time. It refused conflicting evidence at an existing upload time. The restored workspace returned the same archived rows. The M1 Air review displayed economic and upload times separately, three directed edges, and USD 27 gross, then showed the network as unavailable one second before the upload. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46412235693)
+
 ## Legacy jobs and result files
 
 The portable job export wraps a completed or failed 6.2.4 job response in `job`, with a short `instance` label that identifies the original deployment without a server path or hostname. A completed job can have no separate files. For a job with files, declare each adjacent `filename`, `sha256` and `byte_size` in `artifacts`. Supported attachment extensions are JSON, CSV, Parquet, PDF, XLSX, text and Markdown, with 64 MiB total per job. The importer verifies and stores the exact bytes. It reads only the named adjacent regular files, independent of path references in the old result. [Original job response](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/schemas/job.py#L19-L34) · [Original report artifact lookup](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/api/routes/reports_v2.py#L42-L48) · [Synthetic job export](../../fixtures/legacy-job/export.json)
@@ -79,6 +81,8 @@ beacon --db workspace.redb legacy job list
 beacon --db workspace.redb legacy job show <archive-id>
 beacon --db workspace.redb legacy job extract <archive-id> summary.json saved-summary.json
 ```
+
+Reviewed revision `39c5bd6` on 30 November 2026. **The archived job and result-file import passed.** The bundled CLI rejected a changed file and a symbolic link, preserved the first import time on repeat, and recovered the exact file after backup and restore. The M1 Air review imported job 42, displayed its original completed state and quality score of 0.92, and saved the attached JSON byte for byte. The review instance was quit and its temporary bundle and database removed. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46413325409)
 
 ## Release measurement
 
