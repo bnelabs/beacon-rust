@@ -21,6 +21,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![Three JPMorgan Chase filings in the browser with report periods, first receipt dates, and the option to open a company source file](assets/screenshots/browser-filings.png)
 
+**Fed borrowing archive**
+
+![The March 16, 2023 Fed release showing the publication time, USD 152,853 million balance and the change from the prior Wednesday](assets/screenshots/browser-fed-borrowing.jpg)
+
 **Clearing on Apple Silicon**
 
 ![BEACON clearing the fictional three-bank dataset on Apple Silicon, with USD 14 unpaid and zero remaining calculation error](assets/screenshots/clearing.jpg)

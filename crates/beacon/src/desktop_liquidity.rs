@@ -84,6 +84,11 @@ fn day(market: &MarketResult, date: NaiveDate) -> Option<&Session> {
 
 impl Panel {
     pub(crate) fn show_report(&mut self, report: Arc<Report>) {
+        let selection = &report.input.selection;
+        self.from = selection.from.to_string();
+        self.through = selection.through.to_string();
+        self.us = selection.markets.contains(&Market::Us);
+        self.euro_area = selection.markets.contains(&Market::EuroArea);
         self.day = report
             .markets
             .iter()
