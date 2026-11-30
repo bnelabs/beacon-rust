@@ -7,6 +7,7 @@ import { chromium, devices, webkit } from "playwright";
 
 const root = resolve("dist/site");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+let serviceWorkerRevision = false;
 const server = createServer(async (request, response) => {
   const pathname = new URL(request.url, "http://127.0.0.1").pathname;
   if (!pathname.startsWith("/beacon-rust/")) return response.writeHead(404).end();
@@ -14,7 +15,10 @@ const server = createServer(async (request, response) => {
   const path = resolve(root, name);
   if (!path.startsWith(root + sep)) return response.writeHead(404).end();
   try {
-    const bytes = await readFile(path);
+    let bytes = await readFile(path);
+    if (name === "service-worker.js" && serviceWorkerRevision) {
+      bytes = Buffer.from(bytes.toString().replace(/const cacheName = "[^"]+";/, 'const cacheName = "beacon-rust-test-update";'));
+    }
     response.writeHead(200, { "Content-Type": types[extname(path)] ?? "application/octet-stream" }).end(bytes);
   } catch {
     response.writeHead(404).end();
@@ -32,7 +36,7 @@ async function importDataset(page) {
     await page.locator("#" + input).setInputFiles("examples/bis-march-2023/" + file);
   }
   await page.getByRole("button", { name: "Check and import" }).click();
-  await page.getByText(/Checked and saved 1 observations and 1 network versions/).waitFor();
+  await page.getByText(/Checked and saved 1 observation and 1 network version/).waitFor();
 }
 
 test("local app at the Pages path runs the study, imports CSVs and restarts offline", { timeout: 90_000 }, async () => {
@@ -328,7 +332,7 @@ test("imports a chosen HTTPS source and shows the individual certified records",
       await page.locator("#" + input + "-url").fill("https://data.example/finance/" + filename);
     }
     await page.getByRole("button", { name: "Fetch and check files" }).click();
-    await page.getByText(/Checked and saved 1 observations and 1 network versions/).waitFor();
+    await page.getByText(/Checked and saved 1 observation and 1 network version/).waitFor();
     await page.getByRole("button", { name: "Inspect data", exact: true }).click();
     await page.getByRole("heading", { name: "Available records" }).waitFor();
     await page.getByText("Observations and receipts", { exact: true }).click();
@@ -342,11 +346,33 @@ test("imports a chosen HTTPS source and shows the individual certified records",
     assert.equal(await claims.locator("tbody tr").count(), 40);
     await page.getByText("Payment network and receipts", { exact: true }).click();
     await page.getByText("Observations and receipts", { exact: true }).click();
-    await page.getByText("Import from a web source", { exact: true }).click();
     await page.getByRole("button", { name: "Run clearing", exact: true }).click();
     await page.getByText("0 USD unpaid", { exact: true }).waitFor();
     await page.screenshot({ path: "dist/browser-review/workspace-desktop.png", fullPage: true });
   } finally {
+    await browser.close();
+  }
+});
+
+test("updates the offline app when requested and keeps workspace data", { timeout: 60_000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(url);
+    await importDataset(page);
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    serviceWorkerRevision = true;
+    await page.evaluate(async () => (await navigator.serviceWorker.ready).update().then(() => null));
+    await page.getByText("An updated app is ready.", { exact: true }).waitFor();
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByRole("button", { name: "Reload to update" }).click(),
+    ]);
+    await page.getByRole("button", { name: "Run clearing", exact: true }).click();
+    await page.getByText("0 USD unpaid", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Reload to update" }).isVisible(), false);
+  } finally {
+    serviceWorkerRevision = false;
     await browser.close();
   }
 });

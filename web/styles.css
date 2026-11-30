@@ -37,7 +37,9 @@ button {
 button:hover { background: var(--side); }
 button.primary { background: var(--green); color: white; }
 button.primary:hover { background: #164e48; }
-button:disabled { opacity: .58; cursor: wait; }
+button:disabled { opacity: .58; cursor: default; }
+button[aria-busy="true"] { cursor: wait; }
+input::file-selector-button { border: 1px solid var(--rule); border-radius: 3px; background: var(--side); color: var(--ink); padding: .32rem .55rem; margin-inline-end: .55rem; font: inherit; cursor: pointer; }
 input, select, textarea {
   width: 100%;
   max-width: 27rem;
@@ -101,7 +103,7 @@ details label { margin-top: .65rem; }
 .status.error { color: var(--rust); }
 .table-wrap { overflow: auto; margin: .65rem 0; }
 .table-wrap caption { text-align: left; font-weight: 650; margin-bottom: .35rem; }
-.remote-import { margin-top: .8rem; }
+#dataset-import, .remote-import { margin-top: .8rem; }
 .remote-import form { padding-top: .55rem; }
 #records-description { margin: .55rem 0 .85rem; }
 .record-pages { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }

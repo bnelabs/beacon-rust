@@ -56,13 +56,13 @@ function status(id, text, error = false) {
 
 async function perform(id, working, task, control) {
   status(id, working);
-  if (control) control.disabled = true;
+  if (control) { control.disabled = true; control.setAttribute("aria-busy", "true"); }
   try {
     status(id, await task() ?? "");
   } catch (error) {
     status(id, error.message, true);
   } finally {
-    if (control) control.disabled = false;
+    if (control) { control.disabled = false; control.removeAttribute("aria-busy"); }
   }
 }
 
@@ -218,8 +218,11 @@ async function loadWorkspace(selectedDataset) {
   const picker = get("workspace-picker");
   picker.replaceChildren(...all.map(({ id, title }) => new Option(title, id, false, id === workspaceId)));
   const dataset = get("dataset");
-  dataset.replaceChildren(new Option("Choose a dataset", ""), ...(current?.state.datasets ?? []).map(({ manifest }) =>
-    new Option(manifest.title, manifest.dataset_id, false, manifest.dataset_id === selectedDataset)));
+  const available = current?.state.datasets ?? [];
+  const selected = selectedDataset ?? (available.length === 1 ? available[0].manifest.dataset_id : "");
+  dataset.replaceChildren(new Option("Choose a dataset", ""), ...available.map(({ manifest }) =>
+    new Option(manifest.title, manifest.dataset_id, false, manifest.dataset_id === selected)));
+  get("dataset-import").open = available.length === 0;
 }
 
 get("cutoff").value = new Date().toISOString().slice(0, 10);
@@ -253,8 +256,11 @@ async function saveDataset(workspace, [manifest, observations, exposures]) {
   if (workspace === workspaceId) {
     await loadWorkspace(id);
     clearDataView();
-    return "Checked and saved " + summary.inserted_observations + " observations and "
-      + summary.inserted_network_editions + " network versions. " + summary.already_present + " already saved.";
+    const observations = summary.inserted_observations;
+    const networks = summary.inserted_network_editions;
+    return "Checked and saved " + observations + (observations === 1 ? " observation" : " observations")
+      + " and " + networks + (networks === 1 ? " network version. " : " network versions. ")
+      + summary.already_present + " already saved.";
   }
 }
 

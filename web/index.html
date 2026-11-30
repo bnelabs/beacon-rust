@@ -103,21 +103,24 @@
         <div class="columns">
           <section aria-labelledby="import-title">
             <h2 id="import-title">Dataset files</h2>
-            <form id="import-form">
-              <label>Dataset settings <input id="manifest" type="file" accept=".json,application/json" required></label>
-              <label>Observations <input id="observations" type="file" accept=".csv,text/csv" required></label>
-              <label>Exposures <input id="exposures" type="file" accept=".csv,text/csv" required></label>
-              <button class="primary">Check and import</button>
-            </form>
-            <details class="remote-import">
-              <summary>Import from a web source</summary>
-              <p>Use addresses that let this browser read the three dataset files.</p>
-              <form id="remote-import">
-                <label>Dataset settings URL <input id="manifest-url" type="url" autocomplete="off" required></label>
-                <label>Observations URL <input id="observations-url" type="url" autocomplete="off" required></label>
-                <label>Exposures URL <input id="exposures-url" type="url" autocomplete="off" required></label>
-                <button>Fetch and check files</button>
+            <details id="dataset-import" open>
+              <summary>Add or update data</summary>
+              <form id="import-form">
+                <label>Dataset settings <input id="manifest" type="file" accept=".json,application/json" required></label>
+                <label>Observations <input id="observations" type="file" accept=".csv,text/csv" required></label>
+                <label>Exposures <input id="exposures" type="file" accept=".csv,text/csv" required></label>
+                <button class="primary">Check and import</button>
               </form>
+              <details class="remote-import">
+                <summary>Import from a web source</summary>
+                <p>Use addresses that let this browser read the three dataset files.</p>
+                <form id="remote-import">
+                  <label>Dataset settings URL <input id="manifest-url" type="url" autocomplete="off" required></label>
+                  <label>Observations URL <input id="observations-url" type="url" autocomplete="off" required></label>
+                  <label>Exposures URL <input id="exposures-url" type="url" autocomplete="off" required></label>
+                  <button>Fetch and check files</button>
+                </form>
+              </details>
             </details>
             <p id="import-status" class="status" role="status"></p>
             <section class="result" aria-labelledby="dataset-title">
@@ -153,7 +156,7 @@
                   <p class="map-evidence quiet"></p>
                 </details>
               </section>
-              <section id="data-result" hidden>
+              <section id="data-result" class="result" hidden>
                 <h2>Payments</h2><p id="data-total"></p>
                 <div id="data-table" class="table-wrap"></div>
                 <div class="actions">
@@ -170,6 +173,7 @@
             <p>Use the same settings file for later revisions. BEACON checks the declared identity, dates, currency and who owes whom.</p>
             <p>To explore the workflow first, open the <a href="#study">March 2023 banking study</a>.</p>
             <a href="https://github.com/bnelabs/beacon-rust/releases/latest/download/BIS-March-2023-study.zip">Download the study files</a>
+            <p><a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/offline-format-v1.md">Read the dataset file format</a></p>
             <details>
               <summary>Verification details</summary>
               <div id="data-proof"><p>Inspect a dataset to read its cutoff and receipt.</p></div>

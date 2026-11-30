@@ -45,7 +45,7 @@ export function recordsView(vintage) {
   const wrapper = document.getElementById("data-evidence");
   const missing = observations.filter(({ data }) => data.value == null).length;
   document.getElementById("records-description").textContent = dataKind[manifest.data_kind] + " · "
-    + observations.length + " observations · " + missing + " reported without a value.";
+    + observations.length + (observations.length === 1 ? " observation" : " observations") + " · " + missing + " reported without a value.";
   document.getElementById("observation-records").replaceChildren(inspectRows(
     "Source observations", ["Series", "Period", "Revision", "Value", "Unit", "Provider publication", "First seen", "Certified"],
     observations, ({ data, receipt }) => [
