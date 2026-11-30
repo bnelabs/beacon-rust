@@ -6,7 +6,7 @@ The [migration plan](rust-migration-plan.md) defines the acceptance criteria. Th
 | --- | --- | --- |
 | 1. Offline slice | Accepted 30 November 2026 | Fresh Apple Silicon bundle, CSV import and certification, repeat import, late revision, clearing parity and JSON replay |
 | 2. Monitoring | Initial slice accepted 30 November 2026 | Pinned provider contracts, per-series freshness, recorded fixtures, bounded live checks and offline restart |
-| 3. Scenario depth | Planned | Layered clearing and fire-sale fixtures, orientation, economic invariants, convergence and replay |
+| 3. Scenario depth | In progress | Layered clearing and fire-sale fixtures, orientation, economic invariants, convergence and replay |
 | 4. Migration and release | Planned | Legacy import comparisons, backup and restore, artifact integrity and a clean release launch |
 | Forecast evidence | Follow-on review | Prespecified baselines and vintage-aware holdout results per target and series |
 
@@ -35,3 +35,7 @@ On the M1 Air, the review verified a visible primary refresh action and four rea
 The first four contracts passed fixture and persistence tests. Native probes verified the ECB rate and two separate BIS histories. The authenticated FRED path remains open. The [monitoring process review](reviews/monitoring.md) records the reference behavior, what changed, and the desktop usability findings.
 
 Builds and benchmarks run on hosted CI. Native review uses an isolated local directory. Close review instances and remove temporary bundles and check output when each review ends.
+
+## Milestone 3
+
+The [scenario depth process review](reviews/scenario-depth.md) traces the original seniority, fire-sale, funding, regulatory and estimation paths. Layered clearing is the first implementation.

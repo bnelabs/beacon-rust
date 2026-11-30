@@ -58,6 +58,7 @@ jobs:
       - name: Benchmark single-layer clearing
         run: |
           cargo test -p beacon-core --locked --release benchmark_single_layer -- --ignored --nocapture
+          cargo test -p beacon-core --locked --release --test layered benchmark_three_layers -- --ignored --nocapture
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: BEACON-macos-arm64

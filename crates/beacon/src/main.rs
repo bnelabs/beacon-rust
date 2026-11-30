@@ -1,5 +1,6 @@
 mod export;
 mod monitoring;
+mod scenarios;
 mod store;
 mod workflow;
 
@@ -7,6 +8,8 @@ mod workflow;
 mod desktop;
 #[cfg(target_os = "macos")]
 mod desktop_monitor;
+#[cfg(target_os = "macos")]
+mod desktop_scenarios;
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -72,6 +75,11 @@ enum Command {
         #[command(subcommand)]
         command: MonitorCommand,
     },
+    /// Run and replay explicitly declared systemic scenarios.
+    Scenario {
+        #[command(subcommand)]
+        command: ScenarioCommand,
+    },
     /// Recompute and verify the result using only the exported JSON.
     Replay { result: PathBuf },
 }
@@ -102,9 +110,31 @@ enum MonitorCommand {
     },
 }
 
+#[derive(Subcommand)]
+enum ScenarioCommand {
+    /// Clear a layered network or run the bundled three-bank seniority example.
+    Layered {
+        #[arg(long, value_name = "FILE")]
+        input: Option<PathBuf>,
+        #[arg(long)]
+        max_iterations: Option<u32>,
+    },
+    /// Recompute and verify a layered run from exported JSON.
+    ReplayLayered { result: PathBuf },
+}
+
 fn main() -> Result<()> {
     let args = Cli::parse();
     match args.command {
+        Some(Command::Scenario { command }) => match command {
+            ScenarioCommand::Layered {
+                input,
+                max_iterations,
+            } => print_json(&scenarios::clear_layers(input.as_deref(), max_iterations)?),
+            ScenarioCommand::ReplayLayered { result } => {
+                print_json(&scenarios::replay_layers(&result)?)
+            }
+        },
         Some(Command::Replay { result }) => print_json(&workflow::replay(&result)?),
         Some(Command::Demo {
             cutoff,
@@ -144,7 +174,9 @@ fn main() -> Result<()> {
                 ),
                 Some(Command::Monitor { command }) => monitor(&db, command),
                 None => launch(db),
-                Some(Command::Replay { .. } | Command::Demo { .. }) => unreachable!(),
+                Some(Command::Replay { .. } | Command::Demo { .. } | Command::Scenario { .. }) => {
+                    unreachable!()
+                }
             }
         }
     }

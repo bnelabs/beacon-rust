@@ -53,6 +53,35 @@ def compare_reference(kernel, report):
     assert math.isclose(sum(row["received"] for row in results["institutions"]), sum(paid))
 
 
+def compare_layered_reference(kernel, report):
+    data = report["inputs"]
+    ids = [row["institution"] for row in data["endowments"]]
+    positions = {name: i for i, name in enumerate(ids)}
+    layers = []
+    for source in data["layers"]:
+        matrix = np.zeros((len(ids), len(ids)))
+        for edge in source["liabilities"]:
+            matrix[positions[edge["debtor"]], positions[edge["creditor"]]] = edge["amount"]
+        layers.append(kernel.NetworkLayer(source["id"], matrix, seniority=source["seniority"]))
+    expected = kernel.clear_multiplex(
+        layers, [row["amount"] for row in data["endowments"]], node_ids=ids
+    )
+    result = report["result"]
+    assert result["converged"] and expected.converged
+    for layer in result["layers"]:
+        np.testing.assert_allclose(
+            [row["paid"] for row in layer["payments"]],
+            expected.layer_payments[layer["id"]],
+            atol=1e-10,
+            rtol=0,
+        )
+    assert result["total_shortfall"] == expected.total_shortfall
+    assert result["residual_max_abs"] == 0.0
+    for i, row in enumerate(result["institutions"]):
+        assert row["default_cause"] == expected.causes.get(i)
+    assert result["iterations"] == expected.iterations
+
+
 def main(app_path, kernel_path):
     binary = app_path.resolve() / "Contents/MacOS/beacon"
     fixture = Path(__file__).resolve().parents[1] / "fixtures/three-bank"
@@ -146,6 +175,15 @@ def main(app_path, kernel_path):
         assert late["inputs"]["network"]["data"]["revision"] == 2
         assert early["result"]["total_shortfall"] == 14
         assert late["result"]["total_shortfall"] == 4
+        layered = command("scenario", "layered")
+        compare_layered_reference(kernel, layered)
+        assert layered["result"]["total_shortfall"] == 12
+        replay_file = root / "layered.json"
+        replay_file.write_text(json.dumps(layered))
+        assert layered == command("scenario", "replay-layered", replay_file)
+        capped = command("scenario", "layered", "--max-iterations", "1")
+        assert not capped["result"]["converged"] and capped["result"]["residual_max_abs"] == 2
+        print("Layered clearing matched BEACON 6.2.4 payments and default causes and replayed exactly.")
         print("Fresh bundle passed import, restart, vintage, idempotence, export, replay and 6.2.4 parity.")
         print("Synthetic vintages: shortfalls of USD 14 and USD 4, with zero residual.")
 

@@ -1,5 +1,6 @@
 mod clearing;
 mod ingest;
+pub mod layered;
 mod model;
 pub mod monitoring;
 mod vintage;
@@ -8,7 +9,7 @@ pub use clearing::{
     Assumptions, ClearingResult, EndowmentOverride, InstitutionResult, Run, Solver,
 };
 pub use ingest::Batch;
-pub use model::{DataKind, Manifest, Orientation, Unit};
+pub use model::{DataKind, Endowment, Liability, Manifest, Orientation, Unit};
 pub use vintage::{
     Certificate, Clock, Dataset, EXAMPLE_AFTER, EXAMPLE_BEFORE, ImportSummary, Vintage,
 };

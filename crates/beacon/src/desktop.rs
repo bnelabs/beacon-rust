@@ -2,15 +2,17 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use anyhow::Result;
+use beacon_core::layered::LayeredRun;
 use beacon_core::monitoring::{Feed, View};
 use beacon_core::{Assumptions, Clock, EXAMPLE_AFTER, EXAMPLE_BEFORE, Run, parse_cutoff};
 use chrono::{DateTime, SecondsFormat, Utc};
 use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 
 use crate::desktop_monitor::{self, Action};
+use crate::desktop_scenarios::{self, Action as ScenarioAction};
 use crate::store::Store;
 use crate::workflow::{Preview, Selection, parse_endowment, preview};
-use crate::{export, monitoring};
+use crate::{export, monitoring, scenarios};
 
 pub(crate) const INK: Color32 = Color32::from_rgb(24, 39, 51);
 pub(crate) const MUTED: Color32 = Color32::from_rgb(78, 96, 108);
@@ -65,12 +67,14 @@ pub fn launch(db: PathBuf) -> Result<()> {
 enum Page {
     Clearing,
     Monitoring,
+    Scenarios,
 }
 
 struct Desktop {
     logo: egui::TextureHandle,
     page: Page,
     monitor: desktop_monitor::Panel,
+    scenarios: desktop_scenarios::Panel,
     db: PathBuf,
     catalogue: Vec<(String, String)>,
     selected: Option<Selection>,
@@ -90,6 +94,7 @@ enum Update {
         monitoring: Vec<View>,
     },
     Monitoring(Vec<View>),
+    Layered(Box<LayeredRun>),
     Notice(String),
     Imported {
         catalogue: Vec<(String, String)>,
@@ -109,6 +114,7 @@ impl Desktop {
             logo,
             page: Page::Clearing,
             monitor: desktop_monitor::Panel::default(),
+            scenarios: desktop_scenarios::Panel::default(),
             db,
             catalogue: Vec::new(),
             selected: None,
@@ -173,6 +179,29 @@ impl Desktop {
             };
             Ok(Update::Monitoring(views))
         });
+    }
+
+    fn scenario_action(&mut self, ctx: &egui::Context, action: ScenarioAction) {
+        match action {
+            ScenarioAction::Run(path) => {
+                self.scenarios.run = None;
+                self.work(ctx, "Clearing the declared layers…", move || {
+                    Ok(Update::Layered(Box::new(scenarios::clear_layers(
+                        path.as_deref(),
+                        None,
+                    )?)))
+                });
+            }
+            ScenarioAction::Save(path) => {
+                let Some(run) = self.scenarios.run.clone() else {
+                    return;
+                };
+                self.work(ctx, "Writing replayable JSON…", move || {
+                    scenarios::save_layers(&run, &path)?;
+                    Ok(Update::Exported(path))
+                });
+            }
+        }
     }
 
     fn inspect(&mut self, ctx: &egui::Context) {
@@ -580,6 +609,7 @@ impl eframe::App for Desktop {
                 self.monitor.update(monitoring);
             }
             Ok(Update::Monitoring(views)) => self.monitor.update(views),
+            Ok(Update::Layered(run)) => self.scenarios.show_run(run),
             Ok(Update::Notice(message)) => self.status = Some((false, message)),
             Ok(Update::Imported {
                 catalogue,
@@ -626,6 +656,7 @@ impl eframe::App for Desktop {
                     for (page, label) in [
                         (Page::Clearing, "Clearing"),
                         (Page::Monitoring, "Monitoring"),
+                        (Page::Scenarios, "Scenarios"),
                     ] {
                         let selected = self.page == page;
                         let fill = if selected { ACCENT } else { INK };
@@ -678,6 +709,11 @@ impl eframe::App for Desktop {
                             self.monitor_action(&ui.ctx().clone(), action);
                         }
                     }
+                    Page::Scenarios => {
+                        if let Some(action) = self.scenarios.sidebar(ui) {
+                            self.scenario_action(&ui.ctx().clone(), action);
+                        }
+                    }
                 });
             });
         egui::CentralPanel::default()
@@ -692,6 +728,7 @@ impl eframe::App for Desktop {
                     .show(ui, |ui| {
                         ui.add_enabled_ui(active && self.job.is_none(), |ui| match self.page {
                             Page::Clearing => self.workspace(ui),
+                            Page::Scenarios => self.scenarios.workspace(ui),
                             Page::Monitoring => {
                                 if let Some(action) = self.monitor.workspace(ui) {
                                     self.monitor_action(&ui.ctx().clone(), action);

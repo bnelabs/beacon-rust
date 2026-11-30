@@ -77,7 +77,7 @@ impl Unit {
         }
     }
 
-    fn is_currency(self) -> bool {
+    pub(crate) fn is_currency(self) -> bool {
         matches!(
             self,
             Self::Usd
@@ -400,7 +400,7 @@ fn validate_dates(
     Ok(())
 }
 
-fn validate_id(field: &str, value: &str) -> Result<()> {
+pub(crate) fn validate_id(field: &str, value: &str) -> Result<()> {
     let mut bytes = value.bytes();
     if !bytes.next().is_some_and(|c| c.is_ascii_alphanumeric())
         || !bytes.all(|c| c.is_ascii_alphanumeric() || b"._-:/@+".contains(&c))
@@ -411,7 +411,7 @@ fn validate_id(field: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-fn validate_text(field: &str, value: &str) -> Result<()> {
+pub(crate) fn validate_text(field: &str, value: &str) -> Result<()> {
     if value.trim().is_empty() || value.chars().any(char::is_control) {
         return Err(invalid(format!(
             "{field} must be nonblank, single-line text."

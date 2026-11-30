@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "title": "Three-bank seniority example",
+  "source": "BEACON Rust synthetic clearing exercise",
+  "data_kind": "synthetic",
+  "as_of": "2025-01-06T23:59:59Z",
+  "unit": "USD",
+  "endowments": [
+    {"institution": "A", "amount": 6},
+    {"institution": "B", "amount": 0},
+    {"institution": "C", "amount": 0}
+  ],
+  "layers": [
+    {"id": "secured", "seniority": 0, "liabilities": [
+      {"debtor": "A", "creditor": "B", "amount": 8}
+    ]},
+    {"id": "margin", "seniority": 0, "liabilities": [
+      {"debtor": "A", "creditor": "C", "amount": 4}
+    ]},
+    {"id": "unsecured", "seniority": 1, "liabilities": [
+      {"debtor": "A", "creditor": "C", "amount": 4},
+      {"debtor": "B", "creditor": "C", "amount": 6}
+    ]}
+  ]
+}
