@@ -111,6 +111,8 @@ pre { overflow: auto; max-height: 28rem; }
 .job-row { padding: .85rem 0; border-bottom: 1px solid var(--rule); }
 .job-row h3 { margin: 0; font-size: 1rem; }
 .job-row p { margin: .28rem 0 .5rem; color: var(--muted); }
+.map-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .54rem; }
+canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(--rule); margin-top: .7rem; }
 @media (max-width: 930px) {
   .shell { grid-template-columns: 10.7rem minmax(0, 1fr); }
   .columns { grid-template-columns: minmax(0, 1fr); }

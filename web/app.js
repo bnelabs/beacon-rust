@@ -3,6 +3,7 @@ import { monitoring } from "./monitor.js";
 import { connectEngine } from "./client.js";
 import { jobQueue } from "./jobs.js";
 import { legacyArchives } from "./legacy.js";
+import { networkPanel } from "./network.js";
 
 const get = (id) => document.getElementById(id);
 const { run } = connectEngine();
@@ -13,6 +14,8 @@ const pages = Array.from(document.querySelectorAll("main > section"));
 const monitor = monitoring({ run, currentWorkspace: () => workspaceId, perform, status });
 const queue = jobQueue({ run, currentWorkspace: () => workspaceId, perform, status, showResult: showDataResult });
 const archives = legacyArchives({ run, currentWorkspace: () => workspaceId, perform, download });
+const dataMap = networkPanel(get("data-map"), run);
+const studyMap = networkPanel(get("study-map"), run, true);
 function navigate() {
   const id = location.hash.slice(1);
   const page = pages.find((item) => item.id === id) ?? get("data");
@@ -151,6 +154,7 @@ async function showStudy(fundingFreeze) {
   get("study-result").hidden = false;
   payments("study-table", report, true);
   showProof("study-proof", report);
+  studyMap.update(report);
   return report;
 }
 
@@ -278,6 +282,7 @@ function showDataResult(report) {
   get("data-total").textContent = money(report.result.total_shortfall, false) + " " + report.inputs.manifest.network.unit + " unpaid";
   payments("data-table", report, false);
   showProof("data-proof", report);
+  dataMap.update(report);
 }
 
 async function loadModels() {

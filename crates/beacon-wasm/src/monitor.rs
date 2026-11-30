@@ -84,7 +84,18 @@ pub(super) fn run(request: Request) -> Result<Value> {
         } => {
             let mut history = pick_history(&id, history)?;
             let started = Utc::now();
-            let window = history.window(started.date_naive());
+            let through = started.date_naive();
+            let window = if history.feed() == Feed::BlsCpi {
+                // The public GET endpoint returns the three current calendar-year blocks.
+                Window {
+                    from: NaiveDate::from_ymd_opt(through.year() - 2, 1, 1).context(
+                        "The consumer price request date is outside the supported calendar.",
+                    )?,
+                    through,
+                }
+            } else {
+                history.window(through)
+            };
             let request = provider_request(history.feed(), window)
                 .context("This provider requires an approved connection for direct refresh.")?;
             let ticket = if scheduled {
@@ -155,6 +166,7 @@ fn direct(feed: Feed) -> bool {
             | Feed::NyFedSofr99
             | Feed::NyFedEffr
             | Feed::NyFedObfr
+            | Feed::BlsCpi
     )
 }
 
@@ -188,6 +200,10 @@ fn provider_request(feed: Feed, window: Window) -> Option<Value> {
                 "parameters": {"startDate": from.format("%m/%d/%Y").to_string(), "endDate": through.format("%m/%d/%Y").to_string(), "type": "rate"},
             })
         }
+        Feed::BlsCpi => json!({
+            "url": "https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0",
+            "parameters": {},
+        }),
         _ => return None,
     })
 }

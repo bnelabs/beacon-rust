@@ -50,7 +50,10 @@ test("the calculation reports and model inventory use the shared Rust routines",
 test("monitoring certifies exact provider bytes and stores a scheduled alert", () => {
   const call = (operation, args = {}) => run({ action: "monitor", operation, ...args });
   const id = "nyfed-sofr";
-  assert.equal(call("list").filter((feed) => feed.direct).length, 7);
+  assert.equal(call("list").filter((feed) => feed.direct).length, 8);
+  const cpi = call("prepare", { id: "bls-cpi", scheduled: false });
+  assert.ok(cpi.request.url.endsWith("CUUR0000SA0"));
+  assert.equal(Number(cpi.window.through.slice(0, 4)) - Number(cpi.window.from.slice(0, 4)), 2);
   const { history } = call("configure", {
     id, interval: 2, threshold: { direction: "at_or_above", amount: 3 },
   });

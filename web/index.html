@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="BEACON Rust checks financial data and models how payment shortfalls spread.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://data-api.ecb.europa.eu https://stats.bis.org https://markets.newyorkfed.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://data-api.ecb.europa.eu https://stats.bis.org https://markets.newyorkfed.org https://api.bls.gov; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>BEACON Rust</title>
   <link rel="icon" href="./assets/beacon-mark.png">
   <link rel="stylesheet" href="./styles.css">
@@ -52,6 +52,15 @@
                 </div>
               </header>
               <div id="study-table" class="table-wrap"></div>
+              <details id="study-map">
+                <summary>Exposure map</summary>
+                <div class="map-controls">
+                  <label>Banking system <select></select></label>
+                  <p class="map-status" role="status"></p>
+                </div>
+                <canvas aria-label="Geographic view of cross-border reported claims"></canvas>
+                <p class="map-evidence quiet"></p>
+              </details>
             </section>
             <p id="study-status" class="status" role="status"></p>
           </section>
@@ -118,6 +127,16 @@
                   <button type="button" data-download="data:pdf">Save PDF</button>
                   <button type="button" data-download="data:xlsx">Save workbook</button>
                 </div>
+                <details id="data-map">
+                  <summary>Exposure map</summary>
+                  <div class="map-controls">
+                    <label>Locations for this dataset <input type="file" accept=".json"></label>
+                    <label>Institution <select></select></label>
+                    <p class="map-status" role="status"></p>
+                  </div>
+                  <canvas aria-label="Geographic view of the selected payment network"></canvas>
+                  <p class="map-evidence quiet"></p>
+                </details>
               </section>
             </section>
           </section>

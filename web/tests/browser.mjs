@@ -77,6 +77,10 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const [total, visible] = await page.locator("#study-table").evaluate((region) => [region.scrollWidth, region.clientWidth]);
     assert.ok(total <= visible, "Mobile table width " + total + " exceeds the visible width " + visible);
+    await page.getByText("Exposure map", { exact: true }).click();
+    await page.getByText("60 links shown · 90 of 90 have both locations.", { exact: true }).waitFor();
+    await page.getByLabel("Banking system").selectOption("FR");
+    await page.getByText("18 links shown · 90 of 90 have both locations.", { exact: true }).waitFor();
     await importDataset(page);
     await page.locator("#cutoff").fill("2023-03-31");
     await page.getByRole("button", { name: "Inspect data" }).click();
@@ -157,14 +161,14 @@ test("the monitoring page keeps a certified alert and receipt after restart", { 
     }, null, { timeout: 15_000 });
     assert.equal(requests, 1);
     assert.match(await page.locator("#feed-status").innerText(), /new or revised observations/);
-    await page.locator("#feed-summary").getByText("3.13 %", { exact: false }).waitFor();
+    await page.locator("#feed-summary").filter({ hasText: "3.13 %" }).waitFor();
     await page.getByText("Alert history", { exact: true }).click();
     await page.locator("#feed-alerts summary").first().waitFor();
     const alert = await page.locator("#feed-alerts summary").first().innerText();
     assert.ok(alert.startsWith("3.13 %"));
     await page.reload();
     await page.getByLabel("Series", { exact: true }).selectOption("nyfed-sofr");
-    await page.locator("#feed-summary").getByText("3.13 %", { exact: false }).waitFor();
+    await page.locator("#feed-summary").filter({ hasText: "3.13 %" }).waitFor();
     assert.equal(requests, 1, "Reopening should only read the certified cached values.");
   } finally {
     await browser.close();

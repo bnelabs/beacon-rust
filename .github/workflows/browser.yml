@@ -45,6 +45,7 @@ jobs:
           mkdir -p dist/site/assets dist/site/pkg
           cp web/*.html web/*.css web/*.js dist/site/
           cp assets/beacon-mark.png dist/site/assets/
+          cp assets/natural-earth-land-lines.json dist/site/assets/
           sed -i "s/__ASSET_VERSION__/$GITHUB_SHA/g" dist/site/service-worker.js
           wasm-bindgen --target web --out-dir dist/site/pkg --out-name beacon_wasm target/wasm32-unknown-unknown/release/beacon_wasm.wasm
       - name: Check the built WebAssembly

@@ -72,6 +72,11 @@ enum Request {
         snapshot: Box<beacon_core::legacy::ImportedSnapshot>,
         cutoff: String,
     },
+    Locations {
+        document: String,
+        scope: String,
+        cutoff: String,
+    },
 }
 
 #[derive(Deserialize)]
@@ -194,6 +199,22 @@ fn run(request: Request) -> Result<Value> {
         Request::InspectLegacy { snapshot, cutoff } => {
             snapshot.verify()?;
             serde_json::to_value(snapshot.as_of(parse_cutoff(&cutoff)?))?
+        }
+        Request::Locations {
+            document,
+            scope,
+            cutoff,
+        } => {
+            anyhow::ensure!(
+                document.len() <= 1024 * 1024,
+                "Choose a location file no larger than 1 MiB."
+            );
+            let locations = beacon_core::locations::Locations::parse(document.as_bytes())?;
+            anyhow::ensure!(
+                locations.matches(&scope, parse_cutoff(&cutoff)?),
+                "The location file belongs to another dataset or a later cutoff."
+            );
+            serde_json::to_value(locations)?
         }
     })
 }
