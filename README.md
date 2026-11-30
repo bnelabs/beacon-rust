@@ -36,6 +36,7 @@ Check financial data, see what was known on a chosen date, and test how losses m
 1. Open the [public app](https://bnelabs.github.io/beacon-rust/) and choose **Import data**. Select your settings and two CSV files, or fetch the files from an HTTPS source you choose. [File format](docs/offline-format-v1.md)
 2. Choose a saved dataset and date. Inspect the available records, run clearing and download a replayable report.
 3. Open **Data sources** to choose an official series, use the BIS banking dataset, or save your own HTTPS source. Use **Workspaces** to save a backup or restore one on the Mac.
+4. Choose **Train models** to collect official US consumer prices or unemployment, or use your own monthly CSV. Fit a model in the browser, check it on later months, and save the fitted values and source receipt. [Open training](https://bnelabs.github.io/beacon-rust/#training) · [Training guide](https://github.com/bnelabs/beacon-rust/blob/codex/browser-wasm/web/README.md#collect-data-and-train)
 
 ## Get started on Apple Silicon
 

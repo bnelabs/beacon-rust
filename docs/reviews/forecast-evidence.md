@@ -50,3 +50,14 @@ The hosted WebAssembly run used all 36 months in each window and reproduced the 
 | Median recent change | 0.736 | 33 of 36 | 3.892 |
 
 Median recent change reduced average error by 0.332 index points versus the last available value. The paired 95% interval for the error difference was −0.535 to −0.132. The difference against the fitted previous-value method was −0.172, with an interval of −0.553 to 0.230. The second comparison remains inconclusive. Keep this method in the research inventory pending a separate evaluation.
+
+## Collect and fit current monthly data in the browser
+
+On 30 November 2026, the public browser version at `f2a045f` collected the official BLS consumer price series `CUUR0000SA0` and unemployment series `LNS14000000` from their public API on an M1 Air. Each response contained 118 months from January 2017 through October 2026. The published October 2025 observation was unavailable in both series. The fit used 59 consecutive-month pairs ending in October 2024. The comparison used 21 of 24 later months. October 2025, November 2025, and October 2026 lacked an observed value, a prior-month value, or a year-earlier value. Every method used the same 21 months. [Live browser training](https://bnelabs.github.io/beacon-rust/#training) · [BLS API](https://www.bls.gov/developers/api_signature_v2.htm) · [Hosted workflow checks](https://github.com/bnelabs/beacon-rust/actions/runs/46488199963)
+
+| Series and error unit | Fitted previous-value model | Last month | Same month last year |
+| --- | ---: | ---: | ---: |
+| US consumer prices, index points | 0.7825 | 1.1830 | 9.4490 |
+| US unemployment, percentage points | 0.1475 | 0.0857 | 0.2190 |
+
+The CPI fit led this comparison. Carrying forward the last value led for unemployment. The model report includes the fitted parameters and the normalized source data. BEACON reproduced a saved model on the public site and checked export and offline replay in hosted Chromium. The hosted iPhone WebKit profile fitted a user CSV. These checks use the data published at collection time. Testing what was known on each historical date remains a separate archive comparison, and an operational model still needs a sealed evaluation. [Method and replay instructions](https://github.com/bnelabs/beacon-rust/blob/codex/browser-wasm/web/README.md#collect-data-and-train)
