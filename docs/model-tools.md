@@ -50,7 +50,7 @@ Use **Connect Codex or Antigravity** to copy setup for the same data scope inste
 
 ## Connection reviews
 
-The hosted `715fa2d` bundle ran both supported MCP versions and passed model listing, clearing, fitting and unknown-tool rejection through a simulated provider. The M1 Air desktop fit the synthetic price history and displayed a USD 0.3929 average error on later sales, versus USD 2.9333 for a standard fit and USD 2.7500 when assuming sales had no effect. Real model-provider accounts and the two external command-line clients still need end-to-end review. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46422537649)
+The hosted `715fa2d` bundle ran both supported MCP versions and passed model listing, clearing, fitting and unknown-tool rejection through a simulated provider. The M1 Air desktop fit the synthetic price history and displayed a USD 0.3929 average error on later sales, versus USD 2.9333 for a standard fit and USD 2.7500 when assuming sales had no effect. The later `dd40c25` bundle listed a model from a test provider on the same Mac, ran the sample clearing tool with workspace access disabled, and showed USD 14 unpaid. Real model-provider accounts and the two external command-line clients still need end-to-end review. [Model tool tests](https://github.com/bnelabs/beacon-rust/actions/runs/46422537649) · [Reviewed desktop bundle](https://github.com/bnelabs/beacon-rust/actions/runs/46427309982)
 
 | Step | Review required |
 | --- | --- |

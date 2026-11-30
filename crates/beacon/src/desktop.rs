@@ -868,42 +868,42 @@ impl Desktop {
                 .strong(),
         );
         ui.add_space(4.0);
-        ui.columns(2, |columns| {
-            for (ui, links) in columns.iter_mut().zip([
-                [
-                    (
-                        Page::Monitoring,
-                        "Follow rates and releases",
-                        "Check when a source published a number and when BEACON received it.",
-                    ),
-                    (
-                        Page::Workspace,
-                        "Back up or restore data",
-                        "Keep a copy of your data or open an export from BEACON 6.2.4.",
-                    ),
-                ],
-                [
-                    (
-                        Page::Scenarios,
-                        "Try a stress scenario",
-                        "Test what happens if banks sell assets or lose access to funding.",
-                    ),
-                    (
-                        Page::Connections,
-                        "Connect an assistant",
-                        "Let a model you choose run BEACON calculations with the data you choose.",
-                    ),
-                ],
-            ]) {
-                for (page, task, detail) in links {
+        for row in [
+            [
+                (
+                    Page::Monitoring,
+                    "Follow rates and releases",
+                    "Check when a source published a number and when BEACON received it.",
+                ),
+                (
+                    Page::Scenarios,
+                    "Try a stress scenario",
+                    "Test what happens if banks sell assets or lose access to funding.",
+                ),
+            ],
+            [
+                (
+                    Page::Workspace,
+                    "Back up or restore data",
+                    "Keep a copy of your data or open an export from BEACON 6.2.4.",
+                ),
+                (
+                    Page::Connections,
+                    "Connect an assistant",
+                    "Let a model you choose run BEACON calculations with the data you choose.",
+                ),
+            ],
+        ] {
+            ui.columns(2, |columns| {
+                for (ui, (page, task, detail)) in columns.iter_mut().zip(row) {
                     if ui.button(task).clicked() {
                         self.page = page;
                     }
                     ui.label(RichText::new(detail).color(MUTED));
-                    ui.add_space(12.0);
                 }
-            }
-        });
+            });
+            ui.add_space(12.0);
+        }
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
@@ -1408,7 +1408,13 @@ impl eframe::App for Desktop {
                 .for_each(|entry| self.archived_jobs.merge(entry)),
             Ok(Update::QueuedResult(id, run)) => self.archived_jobs.result = Some((id, run)),
             Ok(Update::AssistantModels(models)) => {
-                self.status = Some((false, format!("{} models available.", models.len())));
+                let message = match models.len() {
+                    0 => "The provider returned an empty model list. You can enter a model name."
+                        .to_owned(),
+                    1 => "One model available.".to_owned(),
+                    count => format!("{count} models available."),
+                };
+                self.status = Some((false, message));
                 self.assistant.models = models;
             }
             Ok(Update::AssistantResult(report)) => self.assistant.result = Some(report),

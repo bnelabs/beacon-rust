@@ -420,6 +420,14 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
             assert (starter / name).read_bytes() == (fixture / name).read_bytes()
         command("starter-files", "--output", starter, error="Publish starter files folder")
 
+        incomplete = root / "incomplete"
+        incomplete.mkdir()
+        (incomplete / "manifest.json").write_bytes((starter / "manifest.json").read_bytes())
+        command("import", incomplete / "manifest.json", error="Put observations.csv next to manifest.json")
+        (incomplete / "observations.csv").write_bytes((starter / "observations.csv").read_bytes())
+        command("import", incomplete / "manifest.json", error="Put exposures.csv next to manifest.json")
+        assert command("list") == []
+
         imported = command("import", starter / "manifest.json")
         assert imported["inserted_observations"] == 3
         assert imported["inserted_network_editions"] == 2

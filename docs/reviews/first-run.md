@@ -12,3 +12,9 @@ The first bundle opened directly into clearing and placed the main calculation b
 | Read and use the controls | Check the short path at normal and minimum window size, keyboard focus, cutoff label, and simple progress text during work. Quit the review instance when finished. |
 
 Keep this walkthrough when reviewing a new desktop workflow. Check the default screen and the first action, a real result and a recovery path. Keep full dates, units, sources and solver details within reach for reviewers.
+
+## Results on the M1 Air
+
+Reviewed the bundle at `dd40c25` on 30 November 2026. It opened directly to the Guide. Tab reached the navigation, and the cutoff field announced its label. The sample ran at both cutoffs and showed USD 14 and USD 4 unpaid. The report created from the revised result contained all four files. Its JSON replayed with networking denied and returned the same USD 4 unpaid in three rounds with no remaining error. The calculation and verification controls exposed the solver, exact cutoff and input checksum. [Hosted build and checks](https://github.com/bnelabs/beacon-rust/actions/runs/46427309982)
+
+The native file picker saved the starter data and could immediately import it. A missing CSV produced a raw file error during the review. The revised import message names the missing file, tells the user where it belongs, and leaves the workspace ready for another attempt. The app opened in 572 ms and settled at about 170 MiB on the M1 Air. The launch measurement used an empty workspace.

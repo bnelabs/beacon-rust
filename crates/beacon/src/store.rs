@@ -3,7 +3,7 @@ mod queue;
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -383,8 +383,18 @@ impl Store {
             .parent()
             .context("Choose an input manifest file.")?;
         let manifest_bytes = read_bounded(manifest, MIB)?;
-        let observations = read_bounded(&directory.join("observations.csv"), 16 * MIB)?;
-        let exposures = read_bounded(&directory.join("exposures.csv"), 16 * MIB)?;
+        let read_csv = |name: &str| match read_bounded(&directory.join(name), 16 * MIB) {
+            Err(error)
+                if error
+                    .downcast_ref::<io::Error>()
+                    .is_some_and(|cause| cause.kind() == io::ErrorKind::NotFound) =>
+            {
+                bail!("Put {name} next to manifest.json, then import again.");
+            }
+            result => result,
+        };
+        let observations = read_csv("observations.csv")?;
+        let exposures = read_csv("exposures.csv")?;
         let first_seen = Utc::now();
         let batch = Batch::parse(&manifest_bytes, &observations, &exposures)?;
         let Manifest {
