@@ -37,7 +37,16 @@ The command-line output contains `text` ready to copy, and guidance on where to 
 | Claude Code | Sign in to Claude Code with an eligible Claude plan. Run the command from the project where you want the local registration. [Claude plans](https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-max-or-ultra-plan) · [Claude Code MCP guide](https://code.claude.com/docs/en/mcp) |
 | OpenCode v2 | Use your configured OpenCode account or provider. Merge the `mcp.servers.beacon` entry into the project's `opencode.jsonc` or your user settings. [OpenCode providers](https://opencode.ai/docs/providers/) · [OpenCode local servers](https://opencode.ai/docs/mcp-servers/) |
 
-Ask the connected assistant which models can be fitted, then have it run the three-bank example before and after the revision, or fit the sample price impact and run the fitted fire-sale case. The tools return model cards, calculation summaries and input checksums. Use the desktop or command line to export the full replay files.
+Ask the assistant to use the public March 2023 study. It can discover the study in `list_datasets`, inspect its assumptions with `inspect_cutoff`, and run the baseline and France funding freeze through `run_clearing`. The tools return model cards, calculation summaries and input checksums. Use the desktop or command line to export full replay files.
+
+Choose **Monitoring access** in the command-line assistant setup to allow reading the active workspace’s feed history. The separate **Refresh and change rules** choice also allows checking one official feed, setting its automatic refresh and changing its threshold.
+
+```sh
+beacon assistant setup codex --monitoring-db workspace.redb
+beacon assistant setup codex --monitoring-db workspace.redb --allow-monitoring-changes
+```
+
+The five monitoring tools are `monitor_list`, `monitor_inspect`, `monitor_refresh`, `monitor_schedule` and `monitor_threshold`. Feed names and published units are public. Reading observations or local rules requires an existing workspace selected at setup. The direct inference connection offers calculation tools. Monitoring rules and refresh are available through the separate local connection.
 
 The setup contains the command and any local paths you selected. The assistant can call the defined BEACON tools, and its model provider can receive the returned summaries. The server uses only the paths declared at launch. [MCP protocol](https://modelcontextprotocol.io/specification/2026-07-28)
 

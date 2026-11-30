@@ -4,7 +4,7 @@
 
 An Apple Silicon app for checking financial data, seeing what was known on a chosen date, and testing how losses move between institutions. Core calculations run on your Mac. Reports carry the inputs and settings needed to reproduce the result.
 
-> **Work in progress.** Expect some bugs and incomplete workflows while BEACON 6.2.4 is migrated. The current 0.3.0 bundle is a development build. [Changelog](CHANGELOG.md) · [Migration progress](docs/milestone-reviews.md)
+> **Work in progress.** Expect some bugs and incomplete workflows while BEACON 6.2.4 is migrated. [Changelog](CHANGELOG.md) · [Migration progress](docs/milestone-reviews.md)
 
 ![BEACON clearing the fictional three-bank dataset on Apple Silicon, with USD 14 unpaid and zero remaining calculation error](assets/screenshots/clearing.jpg)
 
@@ -27,9 +27,9 @@ An Apple Silicon app for checking financial data, seeing what was known on a cho
 
 ## Get started
 
-1. Download the `BEACON-macos-arm64` artifact from a successful Apple Silicon run and extract the outer archive. In its folder, run `shasum -a 256 -c SHA256SUMS.txt`. Then extract `BEACON-macos-arm64.zip`. [Apple Silicon builds](https://github.com/bnelabs/beacon-rust/actions/workflows/macos.yml)
-2. Open `BEACON.app` on Apple Silicon with macOS 15 or later. The development bundle uses an ad hoc signature. Developer ID signing and notarization are pending.
-3. In **Guide**, select **Open three-bank example** and **Run clearing**. The fictional banks leave USD 14 unpaid. Select **After revision** and run again to see the amount fall to USD 4.
+1. Download the app for a Mac with an Apple chip (M series) and macOS 15 or later. [Download the app](https://github.com/bnelabs/beacon-rust/releases/latest/download/BEACON-macos-arm64.zip) · [All release assets](https://github.com/bnelabs/beacon-rust/releases/latest)
+2. Unzip the download and open **BEACON.app**. To verify the zip, save `SHA256SUMS.txt` in the same folder and run `shasum -a 256 -c SHA256SUMS.txt`. Apple notarization is pending. macOS may ask you to review the app in Privacy & Security. [Apple's guidance](https://support.apple.com/en-us/102445)
+3. In **Guide**, select **Open March 2023 study**. Run the baseline, then the France funding freeze. The same 90 publicly reported BIS claims settle in full in the baseline and leave USD 154.72 billion unpaid under the simulated freeze. [Source data and assumptions](examples/bis-march-2023/README.md) · [Download the study files](https://github.com/bnelabs/beacon-rust/releases/latest/download/BIS-March-2023-study.zip)
 4. Open **Verification details** to inspect the cutoff, records and checksum. Select **Save report** to export a PDF, spreadsheet, JSON and CSV. The JSON can replay the calculation offline. [First-run walkthrough](docs/reviews/first-run.md)
 
 ## What works today
@@ -37,7 +37,7 @@ An Apple Silicon app for checking financial data, seeing what was known on a cho
 | Open | What you can do |
 | --- | --- |
 | **Clearing** | See what institutions owe, what they can pay, and who falls short. Inspect the exact data visible by your chosen date. |
-| **Monitoring** | Refresh official rates, credit measures and US consumer prices. Read cached values or Federal Reserve releases offline. Open the series details for freshness, source, revisions and checks. |
+| **Monitoring** | Refresh official rates, credit measures and US consumer prices. Set a refresh schedule while the workspace is open. Review cached values, threshold alerts and Federal Reserve releases offline. |
 | **Scenarios** | Compare payment priority, forced sales, funding stress, regulatory measures and scenarios with estimated links. Replay results with the original inputs and settings. |
 | **Models** | Fit how sales affect a price, compare errors on later sales, verify a saved fit and read model cards. |
 | **Jobs and Workspace** | Save and replay clearing jobs, bring in supported BEACON 6.2.4 exports, and verify or restore a portable workspace backup. |
@@ -59,7 +59,7 @@ Open **Models → Price change from selling → Open price fitting** and fit the
 
 ## Connect an assistant
 
-Use **Connections → Connect a command-line assistant (MCP)** to copy setup for Codex, Claude Code, Antigravity CLI or OpenCode. Sign in within that client using the account or plan you already use. Start with a request such as “Run the three-bank example before and after the revision.” The tool receipt shows the actual calculation and its checksum.
+Use **Connections → Connect a command-line assistant (MCP)** to copy setup for Codex, Claude Code, Antigravity CLI or OpenCode. Sign in within that client using the account or plan you already use. Ask it to run the March 2023 baseline and France funding freeze. The tool receipt shows the calculation and its checksum. You can also grant the local assistant access to read monitoring or to refresh feeds and change rules.
 
 For a direct API connection, choose a provider and enter your own key. Under **Models → Browse Hugging Face models**, you can filter the public list and open a model card before supplying a token. You can also point BEACON at a tool-capable OpenAI-compatible server running on your Mac. Start with sample data. An external provider receives the task and the calculation summaries you choose to share. [Setup, data scope and client checks](docs/model-tools.md)
 
@@ -68,8 +68,9 @@ For a direct API connection, choose a provider and enter your own key. Under **M
 ```sh
 beacon="$PWD/BEACON.app/Contents/MacOS/beacon"
 "$beacon" --version
-"$beacon" demo --cutoff 2025-01-06 --output ./early-result
-"$beacon" replay ./early-result/result.json
+"$beacon" study --output ./baseline
+"$beacon" study --funding-freeze --output ./funding-freeze
+"$beacon" replay ./funding-freeze/result.json
 "$beacon" scenario fit-price-impact > price-fit.json
 "$beacon" scenario replay-price-fit price-fit.json
 "$beacon" assistant models --provider hugging-face --details

@@ -1,8 +1,14 @@
 # Monitoring
 
-Open **Monitoring** and select **Refresh sources** to fetch from the configured providers. The native app opens the last verified records from its local store. It contacts a provider during an explicit refresh. If a provider fails or changes its metadata, the card shows the failed check and keeps the prior verified data.
+Open **Monitoring** and select **Refresh sources** to fetch from the configured providers. The native app opens the last verified records from its local store. It contacts a provider when you request a refresh or when a schedule is due. If a provider fails or changes its metadata, the card shows the failed check and keeps the prior verified data.
 
 A card shows its latest available value, units, period, and freshness. Each card’s details show source and terms, the full series identity, observations and revision numbers, the certificate, and a local threshold rule. Enter an exact UTC cutoff to inspect an earlier vintage. Provider checks show the latest connection attempt alongside the historical view. A rule is evaluated when the latest visible record has a value within the freshness window.
+
+## Automatic refresh and alert history
+
+Open a series’ details and choose **Automatic refresh**. Keep the workspace open for checks to run. The first check is due when you enable the schedule, then the interval starts again after each finished check. Reopening after missed checks starts one current check. A check interrupted by a quit can be retried after two minutes.
+
+Set a threshold in the series’ published units. When a fresh certified value reaches the threshold, **Alert history** records the value, rule, revision, time and response checksum. A value that stays past the threshold keeps its existing alert. A new alert can be recorded after a fresh value has moved back across the threshold. A failed check or missing release keeps the episode open. Earlier cutoffs filter recorded alerts by the time BEACON raised them. The series settings describe the current schedule and rule.
 
 ## Pinned feeds
 
@@ -40,6 +46,8 @@ beacon monitor refresh --feed ecb-estr
 beacon monitor status --feed ecb-estr --cutoff 2026-11-30
 beacon monitor threshold ecb-estr --above 3
 beacon monitor threshold ecb-estr --clear
+beacon monitor schedule ecb-estr --every-hours 6
+beacon monitor schedule ecb-estr --off
 ```
 
 ## News and releases
