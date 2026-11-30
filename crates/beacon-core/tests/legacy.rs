@@ -99,7 +99,7 @@ fn snappy_parquet_preserves_timestamp_precision_and_optional_values() {
             .unwrap();
         period.close().unwrap();
         let mut entity = group.next_column().unwrap().unwrap();
-        let keys = [b'A', b'B', b'A'].map(|name| ByteArray::from(vec![name]));
+        let keys = ["A", "B", "A"].map(|name| ByteArray::from(name.as_bytes().to_vec()));
         entity
             .typed::<ByteArrayType>()
             .write_batch(&keys, None, None)
