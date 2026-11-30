@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdir, readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
-import test from "node:test";
-import { chromium } from "playwright";
+import test, { after } from "node:test";
+import { chromium, devices, webkit } from "playwright";
 
 const root = resolve("dist/site");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".png": "image/png" };
@@ -21,10 +21,22 @@ const server = createServer(async (request, response) => {
   }
 });
 await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+after(() => server.close());
+const origin = "http://127.0.0.1:" + server.address().port;
+const url = origin + "/beacon-rust/";
+const datasetFiles = [["manifest", "manifest.json"], ["observations", "observations.csv"], ["exposures", "exposures.csv"]];
+
+async function importDataset(page) {
+  await page.getByRole("link", { name: "Import data" }).click();
+  for (const [input, file] of datasetFiles) {
+    await page.locator("#" + input).setInputFiles("examples/bis-march-2023/" + file);
+  }
+  await page.getByRole("button", { name: "Check and import" }).click();
+  await page.getByText(/Checked and saved 1 observations and 1 network versions/).waitFor();
+}
 
 test("local app at the Pages path runs the study, imports CSVs and restarts offline", { timeout: 90_000 }, async () => {
   const browser = await chromium.launch();
-  const origin = "http://127.0.0.1:" + server.address().port;
   await mkdir("dist/browser-review", { recursive: true });
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -39,7 +51,6 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
     const external = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("request", (request) => { if (!request.url().startsWith(origin) && !request.url().startsWith("blob:")) external.push(request.url()); });
-    const url = origin + "/beacon-rust/";
     await page.goto(url);
     await page.getByRole("button", { name: "Run baseline" }).click();
     await page.getByText("0.00 billion USD", { exact: true }).waitFor();
@@ -56,18 +67,17 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
     assert.equal(assisted.result.institutions.filter((row) => row.defaulted).length, 8);
     const [result] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save JSON" }).click()]);
     assert.equal(result.suggestedFilename(), "bis-march-2023-result.json");
+    for (const [label, extension] of [["Save PDF", ".pdf"], ["Save workbook", ".xlsx"]]) {
+      const [report] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: label }).click()]);
+      assert.ok(report.suggestedFilename().endsWith(extension));
+    }
     await page.screenshot({ path: "dist/browser-review/study-desktop.png", fullPage: true });
     await page.setViewportSize({ width: 395, height: 855 });
     await page.screenshot({ path: "dist/browser-review/study-mobile.png", fullPage: true });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const [total, visible] = await page.locator("#study-table").evaluate((region) => [region.scrollWidth, region.clientWidth]);
     assert.ok(total <= visible, "Mobile table width " + total + " exceeds the visible width " + visible);
-    await page.getByRole("link", { name: "Import data" }).click();
-    for (const [input, file] of [["manifest", "manifest.json"], ["observations", "observations.csv"], ["exposures", "exposures.csv"]]) {
-      await page.locator("#" + input).setInputFiles("examples/bis-march-2023/" + file);
-    }
-    await page.getByRole("button", { name: "Check and import" }).click();
-    await page.getByText(/Checked and saved 1 observations and 1 network versions/).waitFor();
+    await importDataset(page);
     await page.locator("#cutoff").fill("2023-03-31");
     await page.getByRole("button", { name: "Inspect data" }).click();
     await page.getByText(/No certified payment network was available/).waitFor();
@@ -85,6 +95,32 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
     assert.deepEqual(external, []);
   } finally {
     await browser.close();
-    server.close();
   }
 });
+
+for (const [name, engine, profile] of [["iPhone WebKit", webkit, "iPhone 15"], ["Android Chromium", chromium, "Pixel 7"]]) {
+  test(name + " imports, clears a saved dataset and reopens it offline", { timeout: 75_000 }, async () => {
+    assert.ok(devices[profile], "Missing tracked mobile device " + profile);
+    const browser = await engine.launch();
+    try {
+      const context = await browser.newContext(devices[profile]);
+      const page = await context.newPage();
+      await page.goto(url);
+      await importDataset(page);
+      await page.getByRole("button", { name: "Run clearing" }).click();
+      await page.getByText("0 USD unpaid", { exact: true }).waitFor();
+      assert.equal(await page.locator("#data-table tbody tr").count(), 10);
+      await page.getByRole("link", { name: "Workspaces" }).click();
+      await page.getByText("The browser has saved the app for offline use.").waitFor();
+      await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+      await context.setOffline(true);
+      await page.goto(url + "#data");
+      await page.reload();
+      await page.locator("#dataset").selectOption("bis-march-2023");
+      await page.getByRole("button", { name: "Run clearing" }).click();
+      await page.getByText("0 USD unpaid", { exact: true }).waitFor();
+    } finally {
+      await browser.close();
+    }
+  });
+}

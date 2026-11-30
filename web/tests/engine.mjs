@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatch, initSync } from "../../dist/site/pkg/beacon_wasm.js";
+import { dispatch, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
 
 initSync({ module: readFileSync(new URL("../../dist/site/pkg/beacon_wasm_bg.wasm", import.meta.url)) });
 const run = (request) => JSON.parse(dispatch(JSON.stringify(request)));
@@ -21,6 +21,10 @@ test("the real BIS case reuses the certified input and replays exactly", () => {
   const csv = run({ action: "csv", result: stress }).csv;
   assert.ok(csv.includes(stress.certificate.input_digest));
   assert.equal(csv.trim().split("\n").length, 11);
+  const pdf = render_report("pdf", JSON.stringify(stress));
+  const workbook = render_report("xlsx", JSON.stringify(stress));
+  assert.equal(Buffer.from(pdf.subarray(0, 4)).toString(), "%PDF");
+  assert.equal(Buffer.from(workbook.subarray(0, 2)).toString(), "PK");
 });
 
 test("an import keeps exact local receipt semantics and makes portable backups", () => {

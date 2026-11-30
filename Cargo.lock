@@ -496,6 +496,8 @@ dependencies = [
  "beacon-core",
  "chrono",
  "csv",
+ "pdf-writer",
+ "rust_xlsxwriter",
  "serde",
  "serde_json",
  "wasm-bindgen",

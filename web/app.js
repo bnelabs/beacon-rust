@@ -188,9 +188,15 @@ for (const control of document.querySelectorAll("[data-download]")) {
     if (!report) return;
     const name = report.inputs.manifest.dataset_id;
     if (kind === "json") download(name + "-result.json", JSON.stringify(report, null, 2), "application/json");
-    else void perform(view === "study" ? "study-status" : "data-status", "Preparing the CSV…", async () => {
-      const { csv } = await run({ action: "csv", result: report });
-      download(name + "-payments.csv", csv, "text/csv");
+    else void perform(view === "study" ? "study-status" : "data-status", "Preparing the report…", async () => {
+      if (kind === "csv") {
+        const { csv } = await run({ action: "csv", result: report });
+        download(name + "-payments.csv", csv, "text/csv");
+      } else {
+        const bytes = await run({ action: "render_report", format: kind, result: report });
+        const mime = kind === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        download(name + "-report." + kind, bytes, mime);
+      }
     }, control);
   });
 }

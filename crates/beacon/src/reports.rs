@@ -1,6 +1,9 @@
-use std::fs::File;
-use std::io::{BufWriter, Write};
-use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
+use std::{
+    fs::File,
+    io::{BufWriter, Write},
+    path::Path,
+};
 
 use anyhow::{Context, Result};
 use beacon_core::Run;
@@ -14,6 +17,7 @@ const WHITE: (f32, f32, f32) = (1.0, 1.0, 1.0);
 const BODY: Name<'_> = Name(b"Body");
 const STRONG: Name<'_> = Name(b"Strong");
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn write(run: &Run, folder: &Path) -> Result<()> {
     let mut workbook = Workbook::new();
     workbook_sheets(run, &mut workbook)?;
@@ -27,6 +31,13 @@ pub(crate) fn write(run: &Run, folder: &Path) -> Result<()> {
     pdf_file.write_all(&summary_pdf(run))?;
     pdf_file.sync_all()?;
     Ok(())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn spreadsheet(run: &Run) -> Result<Vec<u8>> {
+    let mut workbook = Workbook::new();
+    workbook_sheets(run, &mut workbook)?;
+    Ok(workbook.save_to_buffer()?)
 }
 
 fn workbook_sheets(run: &Run, workbook: &mut Workbook) -> Result<()> {
@@ -165,7 +176,7 @@ fn prepare_sheet(sheet: &mut Worksheet, headings: &[&str], header: &Format) -> R
     Ok(())
 }
 
-fn summary_pdf(run: &Run) -> Vec<u8> {
+pub(crate) fn summary_pdf(run: &Run) -> Vec<u8> {
     let mut pdf = Pdf::new();
     let tree = Ref::new(2);
     let page_id = Ref::new(3);

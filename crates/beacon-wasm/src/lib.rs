@@ -11,6 +11,9 @@ use wasm_bindgen::prelude::*;
 
 #[path = "../../beacon/src/model_inventory.rs"]
 mod model_inventory;
+#[cfg(target_arch = "wasm32")]
+#[path = "../../beacon/src/reports.rs"]
+mod reports;
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
@@ -77,6 +80,22 @@ pub fn dispatch(request_json: &str) -> std::result::Result<String, JsValue> {
     let execute = || {
         let request = serde_json::from_str(request_json)?;
         Ok(serde_json::to_string(&run(request)?)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
+/// Replays a clearing report before rendering it with the same templates as macOS.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn render_report(format: &str, report_json: &str) -> std::result::Result<Vec<u8>, JsValue> {
+    let execute = || {
+        let report: Run = serde_json::from_str(report_json)?;
+        let verified = report.replay()?;
+        match format {
+            "pdf" => Ok(reports::summary_pdf(&verified)),
+            "xlsx" => reports::spreadsheet(&verified),
+            _ => anyhow::bail!("Choose a PDF or spreadsheet report."),
+        }
     };
     execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }
