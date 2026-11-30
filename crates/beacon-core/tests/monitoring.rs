@@ -648,9 +648,9 @@ fn imf_debt_uses_only_historical_us_years_in_the_requested_window() {
     );
     let missing = source.replace("71.399727", "null");
     assert_eq!(
-        record(&mut history, parse(&missing).unwrap(), "2026-12-01"),
+        record(&mut history, parse(&missing).unwrap(), "2026-12-02"),
         Some(1)
     );
-    let revised = history.as_of(date("2026-12-01")).unwrap();
+    let revised = history.as_of(date("2026-12-02")).unwrap();
     assert_eq!(revised.observations.last().unwrap().observation.value, None);
 }
