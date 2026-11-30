@@ -262,14 +262,28 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .send(payload.as_bytes());
             Ok((response_body(call)?, None))
         }
-        Feed::FdicChaseDeposits
-        | Feed::WorldBankUsBankCredit
-        | Feed::CftcTreasuryNetShort
-        | Feed::ImfUsHouseholdDebt => {
+        Feed::FdicChaseDeposits | Feed::WorldBankUsBankCredit | Feed::CftcTreasuryNetShort => {
             let request = public_request(feed, window).expect("bounded public feed");
             let call = agent
                 .get(request.url)
                 .query_pairs(request.parameters)
+                .header("Accept", "application/json")
+                .call();
+            Ok((response_body(call)?, None))
+        }
+        Feed::ImfUsHouseholdDebt => {
+            let request = public_request(feed, window).expect("fixed IMF feed");
+            // DataMapper accepts the full project identity in this header.
+            let call = agent
+                .get(request.url)
+                .header(
+                    "User-Agent",
+                    concat!(
+                        "BEACON-Rust/",
+                        env!("CARGO_PKG_VERSION"),
+                        " (https://github.com/bnelabs/beacon-rust)"
+                    ),
+                )
                 .header("Accept", "application/json")
                 .call();
             Ok((response_body(call)?, None))
