@@ -57,7 +57,7 @@ pub(crate) enum Action {
         key: Option<String>,
         model: String,
         task: String,
-        tools: Tools,
+        tools: Box<Tools>,
     },
 }
 
@@ -361,7 +361,7 @@ impl Panel {
                 key: entered_key(&self.key),
                 model: self.model.trim().to_owned(),
                 task: self.task.clone(),
-                tools,
+                tools: Box::new(tools),
             });
         }
         if let Some(report) = &self.result {
