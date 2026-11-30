@@ -97,6 +97,8 @@ beacon --db workspace.redb job list
 beacon --db workspace.redb job result 1 --output saved-run
 ```
 
+Reviewed revision `2dd7b54` on 30 November 2026. The hosted checks recovered a running job only after its worker lock was released, retried the exact saved request, and refused a late result after cancellation. A fresh bundle verified repeat submission, queued cancellation, exact replay and job results after workspace restore. Native queue review remains open. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46415479964)
+
 ## Release measurement
 
 Run the bundled `beacon desktop-check` to open a fresh temporary workspace using the normal desktop renderer. Readiness is the first frame with workspace data loaded and controls enabled. The probe samples process resident memory after two seconds of settled time, closes the app, and removes the temporary workspace. It prints the elapsed milliseconds and resident bytes as JSON. The hosted workflow runs the probe wherever its arm64 runner has a macOS GUI session. The migration targets are a two-second startup and at most 200 MiB settled resident memory.
