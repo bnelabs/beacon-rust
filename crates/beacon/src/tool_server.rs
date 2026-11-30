@@ -12,8 +12,8 @@ use serde_json::Value;
 use tokio::sync::Semaphore;
 
 use crate::model_tools::{
-    self, ClearingArgs, FitLiquidity, InspectFeed, InspectLiquidity, ModelArgs, RefreshFeed,
-    SalesArgs, ScheduleFeed, ThresholdFeed, Tools,
+    self, ClearingArgs, FitLiquidity, InspectFedBorrowing, InspectFeed, InspectLiquidity,
+    ModelArgs, RefreshFeed, SalesArgs, ScheduleFeed, ThresholdFeed, Tools,
 };
 
 #[derive(Clone)]
@@ -177,6 +177,18 @@ impl Server {
         Parameters(args): Parameters<InspectLiquidity>,
     ) -> Result<CallToolResult, ErrorData> {
         self.calculate(|tools| tools.replay_liquidity(args)).await
+    }
+
+    #[tool(
+        description = "Inspect what Wednesday Fed primary credit balance was available at a chosen date or UTC time. Uses the March 2023 public releases or an archive selected for this connection.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn inspect_fed_borrowing(
+        &self,
+        Parameters(args): Parameters<InspectFedBorrowing>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.inspect_fed_borrowing(args))
+            .await
     }
 
     #[tool(

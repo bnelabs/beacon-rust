@@ -1,12 +1,13 @@
 use anyhow::{Context, Result, ensure};
-use beacon_core::liquidity::{Market, Report, Selection};
+use beacon_core::liquidity::{Market, Report, Selection, explain};
+use beacon_core::{parse_cutoff, primary_credit::Clock};
 use chrono::NaiveDate;
 use rmcp::schemars::{self, JsonSchema};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::Tools;
-use crate::liquidity;
+use crate::{fed_borrowing, liquidity};
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -35,6 +36,17 @@ pub(crate) struct InspectLiquidity {
     day: Option<String>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct InspectFedBorrowing {
+    /// As-of date or exact UTC timestamp.
+    cutoff: String,
+    /// Use the original archive receipt times instead of publication times.
+    local_receipt: Option<bool>,
+    /// Use the archive selected at launch instead of the built-in March 2023 data.
+    use_selected_archive: Option<bool>,
+}
+
 impl Tools {
     pub(crate) fn fit_liquidity(&self, args: FitLiquidity) -> Result<Value> {
         ensure!(
@@ -55,7 +67,7 @@ impl Tools {
                 .collect(),
         };
         let report = liquidity::fit(selection, |_, _, _| {})?;
-        Ok(summary(&report, day))
+        summary(&report, day)
     }
 
     pub(crate) fn replay_liquidity(&self, args: InspectLiquidity) -> Result<Value> {
@@ -63,7 +75,33 @@ impl Tools {
             "Choose a saved liquidity report when starting this connection (--funding-report).",
         )?;
         let day = args.day.as_deref().map(date).transpose()?;
-        Ok(summary(&liquidity::replay(selected)?, day))
+        summary(&liquidity::replay(selected)?, day)
+    }
+
+    pub(crate) fn inspect_fed_borrowing(&self, args: InspectFedBorrowing) -> Result<Value> {
+        let archive = if args.use_selected_archive.unwrap_or(false) {
+            let selected = self.fed_borrowing_archive.as_deref().context(
+                "Choose an archive when starting the connection (--fed-borrowing-archive).",
+            )?;
+            fed_borrowing::open(selected)?
+        } else {
+            fed_borrowing::sample(Default::default())?
+        };
+        let clock = if args.local_receipt.unwrap_or(false) {
+            Clock::Local
+        } else {
+            Clock::Public
+        };
+        let view = archive.as_of(parse_cutoff(&args.cutoff)?, clock)?;
+        Ok(json!({
+            "series": view.series,
+            "input_sha256": view.input_sha256,
+            "cutoff": view.cutoff,
+            "clock": view.clock,
+            "latest": view.releases.first(),
+            "visible_releases": view.releases.len(),
+            "weekly_change_usd_millions": view.weekly_change_usd_millions
+        }))
     }
 }
 
@@ -71,15 +109,23 @@ fn date(text: &str) -> Result<NaiveDate> {
     text.parse().context("Use a date in YYYY-MM-DD format.")
 }
 
-fn summary(report: &Report, day: Option<NaiveDate>) -> Value {
-    json!({
-        "recipe": report.recipe,
-        "input_sha256": report.input_sha256,
-        "selection": report.input.selection,
-        "markets": report.markets.iter().map(|market| {
-            let session = day.and_then(|day| market.sessions.iter().find(|session| session.day == day));
-            let exclusion = day.and_then(|day| market.excluded.iter().find(|exclusion| exclusion.day == day));
-            json!({
+fn summary(report: &Report, day: Option<NaiveDate>) -> Result<Value> {
+    let markets = report
+        .markets
+        .iter()
+        .map(|market| -> Result<Value> {
+            let session =
+                day.and_then(|day| market.sessions.iter().find(|session| session.day == day));
+            let exclusion = day.and_then(|day| {
+                market
+                    .excluded
+                    .iter()
+                    .find(|exclusion| exclusion.day == day)
+            });
+            let explanation = session
+                .map(|session| explain(&report.input, market.market, session.day))
+                .transpose()?;
+            Ok(json!({
                 "market": market.market,
                 "source_fields": market.source_fields,
                 "excluded_dates": market.excluded.len(),
@@ -92,8 +138,15 @@ fn summary(report: &Report, day: Option<NaiveDate>) -> Value {
                 "session": session,
                 "fit": session.map(|session| &market.fits[session.fit]),
                 "exclusion": exclusion,
-            })
-        }).collect::<Vec<_>>(),
+                "explanation": explanation,
+            }))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(json!({
+        "recipe": report.recipe,
+        "input_sha256": report.input_sha256,
+        "selection": report.input.selection,
+        "markets": markets,
         "episodes": report.episodes,
-    })
+    }))
 }

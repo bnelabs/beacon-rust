@@ -48,6 +48,8 @@ beacon assistant setup codex --monitoring-db workspace.redb --allow-monitoring-c
 
 The five monitoring tools are `monitor_list`, `monitor_inspect`, `monitor_refresh`, `monitor_schedule` and `monitor_threshold`. Feed names and published units are public. Reading observations or local rules requires an existing workspace selected at setup. The direct inference connection offers calculation tools. Monitoring rules and refresh are available through the separate local connection.
 
+Call `inspect_fed_borrowing` with a cutoff to check the built-in March 2023 releases. To inspect your own archive, launch `beacon mcp --fed-borrowing-archive ARCHIVE.json` and ask the tool to use the selected archive. With a saved funding report, `replay_liquidity` includes the nearest earlier sessions when you give it a scored trading date.
+
 The setup contains the command and any local paths you selected. The assistant can call the defined BEACON tools, and its model provider can receive the returned summaries. The server uses only the paths declared at launch. [MCP protocol](https://modelcontextprotocol.io/specification/2026-07-28)
 
 ## Use a signed-in CLI from the browser

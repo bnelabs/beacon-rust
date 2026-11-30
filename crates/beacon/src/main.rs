@@ -175,6 +175,9 @@ enum Command {
         /// Let the connection verify and inspect this particular saved funding report.
         #[arg(long, value_name = "FILE")]
         funding_report: Option<PathBuf>,
+        /// Let the connection read this saved Fed borrowing archive.
+        #[arg(long, value_name = "FILE")]
+        fed_borrowing_archive: Option<PathBuf>,
         #[command(flatten)]
         monitoring: MonitoringToolArgs,
     },
@@ -770,6 +773,7 @@ fn main() -> Result<()> {
             fire_sale_scenario,
             allow_public_funding,
             funding_report,
+            fed_borrowing_archive,
             monitoring,
         }) => tool_server::serve(model_tools::Tools {
             workspace: args.db,
@@ -778,6 +782,7 @@ fn main() -> Result<()> {
             monitoring: monitoring.into_scope(),
             allow_public_funding,
             funding_report,
+            fed_borrowing_archive,
         }),
         Some(Command::BrowserCompanion {
             port,
@@ -954,6 +959,7 @@ fn main() -> Result<()> {
                     | Command::Demo { .. }
                     | Command::Study { .. }
                     | Command::Liquidity { .. }
+                    | Command::FedBorrowing { .. }
                     | Command::Scenario { .. }
                     | Command::Mcp { .. }
                     | Command::BrowserCompanion { .. }

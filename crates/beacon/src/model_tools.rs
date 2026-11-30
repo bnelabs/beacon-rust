@@ -1,7 +1,7 @@
 mod funding;
 mod monitoring;
 
-pub(crate) use funding::{FitLiquidity, InspectLiquidity};
+pub(crate) use funding::{FitLiquidity, InspectFedBorrowing, InspectLiquidity};
 
 use std::path::{Path, PathBuf};
 
@@ -27,6 +27,7 @@ pub(crate) struct Tools {
     pub monitoring: Option<MonitoringScope>,
     pub allow_public_funding: bool,
     pub funding_report: Option<PathBuf>,
+    pub fed_borrowing_archive: Option<PathBuf>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -67,6 +68,7 @@ impl Tools {
             "inspect_cutoff" => self.inspect(serde_json::from_str(arguments)?),
             "run_clearing" => self.clear(serde_json::from_str(arguments)?),
             "describe_models" => describe_models(serde_json::from_str(arguments)?),
+            "inspect_fed_borrowing" => self.inspect_fed_borrowing(serde_json::from_str(arguments)?),
             "fit_sale_impact" => self.fit_impact(serde_json::from_str(arguments)?),
             "run_fitted_fire_sale" => self.run_fitted_sale(serde_json::from_str(arguments)?),
             _ => bail!("BEACON does not provide that tool."),
