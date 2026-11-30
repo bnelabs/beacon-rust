@@ -25,6 +25,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![The March 16, 2023 Fed release showing the publication time, USD 152,853 million balance and the change from the prior Wednesday](assets/screenshots/browser-fed-borrowing.jpg)
 
+**Weekly US funding comparison**
+
+![Weekly funding comparison for 363 scored weeks, with four method results and the US map for the week ending March 15, 2023](assets/screenshots/browser-weekly-funding.jpg)
+
 **Clearing on Apple Silicon**
 
 ![BEACON clearing the fictional three-bank dataset on Apple Silicon, with USD 14 unpaid and zero remaining calculation error](assets/screenshots/clearing.jpg)

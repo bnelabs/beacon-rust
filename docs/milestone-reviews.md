@@ -7,8 +7,8 @@ The [migration plan](rust-migration-plan.md) defines the acceptance criteria. Th
 | 1. Offline slice | Accepted 30 November 2026 | Fresh Apple Silicon bundle, CSV import and certification, repeat import, late revision, clearing parity and JSON replay |
 | 2. Monitoring | Initial slice accepted 30 November 2026 | Pinned provider contracts, per-series freshness, recorded fixtures, bounded live checks and offline restart |
 | 3. Scenario depth | Core workflows accepted 30 November 2026 | Layered clearing, fire-sale, funding, ratios, network estimation, orientation, convergence and replay |
-| 4. Migration and release | Portable export and restore verified | The 0.3.0 development archive passed export and restore. Distribution signing, notarization and a clean-account launch remain open. |
-| Forecast evidence | First public-data comparison replayed | A real CPI vintage workbook reproduced all 36 later months. The leading method beat carrying the last value forward. Its comparison with the fitted baseline remains uncertain. [Forecast review](reviews/forecast-evidence.md) |
+| 4. Migration and release | Portable restore and clean preview launch verified | The public 0.11.0 archive opened in a fresh macOS runner account. Distribution signing and notarization remain open. |
+| Forecast evidence | Monthly and weekly public-data comparisons replayed | The CPI benchmark reproduced 36 later months. The weekly funding study scored 363 matched weeks. Operational forecasting still needs further prospective evidence. [Forecast review](reviews/forecast-evidence.md) |
 | Assistant connections and model fitting | Sample path verified | Both local connection protocols, Hugging Face public catalogue and four client setup formats. The [connection review](model-tools.md#connection-reviews) records the scope of each client check. |
 | Model inventory and Apple Silicon compute | Local fit verified | Model cards record the current price fit and original forecast models. The [training and connectivity review](reviews/training-and-connectivity.md) covers backtests, data quality and local models. The [compute review](reviews/apple-silicon-compute.md) records CPU timings and what would qualify a faster training or prediction path. |
 | First-run desktop workflows | Sample and import checked on M1 | The Guide, report save, exact replay and next actions across the app are covered by the [first-run review](reviews/first-run.md). |
@@ -48,17 +48,23 @@ The 0.9.0 company filing workflow passed for imported SEC files, including older
 
 The 0.10.0 Fed primary credit archive passed checks on seven original weekly releases. The browser and M1 Air restored the published values and separate receipt times offline. The Mac also collected the selected releases directly. [Archive review](reviews/liquidity-stress.md#follow-up-for-bank-funding-stress) · [Browser deployment](https://github.com/bnelabs/beacon-rust/actions/runs/46533873451) · [Apple Silicon release](https://github.com/bnelabs/beacon-rust/releases/tag/v0.10.0)
 
+The 0.11.0 archive verified 448 consecutive weekly releases. All Wednesday balances matched the current FRED copy of the series, which was checked separately from the Board's publication clock. The native range collector preserved the original link and printed date for a Thanksgiving release and reused the saved row on repeat collection. [Archive and comparison review](reviews/weekly-funding-protocol.md#executed-comparison)
+
 ## Milestone 3
 
 Layered clearing, coupled fire sales, funding, balance sheet stress, and network estimation passed pinned numerical comparison and native export replay. Certified and estimated maps were checked on the M1 Air. The [scenario depth process review](reviews/scenario-depth.md) records acceptance of the core scenario milestone and tracks the remaining original workflows.
 
 ## Milestone 4
 
-Portable backup and restore, historical CSV and Parquet data, bilateral exposures and archived jobs passed the hosted checks. In 0.3.0, the new export command prepared those legacy inputs from original-shaped files. On the M1 Air, their historical answers and an exact job attachment survived backup and restore with networking denied. The development bundle met the startup and idle memory targets on the M1 Air. Hosted startup exceeded the target in this run. Developer ID signing, notarization and a final clean-account launch remain open. [Migration and release process review](reviews/migration-release.md)
+Portable backup and restore, historical CSV and Parquet data, bilateral exposures and archived jobs passed the hosted checks. In 0.3.0, the new export command prepared those legacy inputs from original-shaped files. On the M1 Air, their historical answers and an exact job attachment survived backup and restore with networking denied. The development bundle met the startup and idle memory targets on the M1 Air. Hosted startup exceeded the target in this run. [Migration and release process review](reviews/migration-release.md)
 
 ### Development release 0.4.0
 
 The hosted arm64 build at `2f9224c` passed the full suite, fresh-bundle checks, benchmarks and reference comparisons. On the M1 Air, a new copy of the signed bundle ran both cases of the March 2023 banking study and replayed the funding freeze offline. The baseline paid all USD 1.54 trillion due. Under the funding freeze, eight of ten systems fell short and left USD 154.72 billion unpaid. The browser and native input and result checksums matched exactly. The same Mac bundle recorded a live SOFR alert and preserved its receipt and next check time through an offline backup and restore. **Ready for a development release.** Developer ID signing and notarization remain open. [Arm64 evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46462436853) · [Study method and data](../examples/bis-march-2023/README.md)
+
+### Clean-account launch of the 0.11.0 preview
+
+A separate arm64 runner downloaded 0.11.0 without authentication, verified its SHA-256 and signature, and opened it through macOS Launch Services. Its account had no BEACON directory before launch. The app created an empty default workspace. The check closed the window and reproduced the three-institution clearing result with networking denied. **The development preview passed the clean-account check.** Distribution signing, notarization and first launch with the browser's quarantine label remain open. [Clean-account run](https://github.com/bnelabs/beacon-rust/actions/runs/46540032994) · [Public download](https://github.com/bnelabs/beacon-rust/releases/tag/v0.11.0)
 
 ## Browser release and portable workspaces
 

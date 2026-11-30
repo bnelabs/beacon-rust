@@ -44,7 +44,7 @@ The comparison scored 363 of 448 weeks. The volume calculation's initial history
 | April 2025 comparison | 3 of 3 | 1 | 0 | 0 | 0 |
 | Late 2025 repo pressure | 14 of 15 | 5 | 1 | 6 | 6 |
 
-Counts show weeks flagged. The combined model first flagged the late-2025 pressure window at the 27 September check, the same date as the borrowing rule and three weekly checks before the market model. All four methods flagged the week ending 15 March 2023 at the 18 March check. The combined model registered a larger unusual move for that week. The release was already public at the check, and the bank failures had already occurred.
+Counts show weeks flagged. The combined model first flagged the late-2025 pressure window at the 27 September check, the same date as the borrowing rule and three weekly checks before the market model. All four methods flagged the week ending 15 March 2023 at the 18 March check. Primary credit had risen by USD 148.272 billion over the prior Wednesday. The release was already public at the check, and the bank failures had already occurred.
 
 **Readiness.** The combined model adds context for a weekly historical review. This comparison covers too few independently labelled episodes and quiet weeks to establish better advance warning, accuracy or a false-alert rate. The separate forecasting release criteria remain open. [Forecast evidence](forecast-evidence.md)
 
@@ -57,3 +57,5 @@ beacon liquidity replay-weekly weekly.json
 ```
 
 Load the same two JSON inputs in the browser or select the corresponding reports in **Liquidity stress** on Mac. The New York Fed supplies the reference rates. Its data terms apply to the funding inputs and their use. [Browser workbench](https://bnelabs.github.io/beacon-rust/#weekly-funding) · [New York Fed data terms](https://www.newyorkfed.org/privacy/termsofuse.html)
+
+The public WebAssembly build collected the original market data on an M1 Air, saved its 363-week result and reopened it with networking disabled. The displayed March 2023 week reproduced the dated borrowing change and all four scores. The 0.11.0 Mac bundle replayed every field in the browser export offline. The Mac's local assistant also repeated the comparison with the files selected at launch. [Browser checks and deployment](https://github.com/bnelabs/beacon-rust/actions/runs/46539758854) · [Tested Mac bundle](https://github.com/bnelabs/beacon-rust/actions/runs/46538188052)
