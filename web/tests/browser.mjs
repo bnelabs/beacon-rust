@@ -77,7 +77,7 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const [total, visible] = await page.locator("#study-table").evaluate((region) => [region.scrollWidth, region.clientWidth]);
     assert.ok(total <= visible, "Mobile table width " + total + " exceeds the visible width " + visible);
-    await page.getByText("Exposure map", { exact: true }).click();
+    await page.locator("#study-map > summary").click();
     await page.getByText("60 links shown · 90 of 90 have both locations.", { exact: true }).waitFor();
     await page.getByLabel("Banking system").selectOption("FR");
     await page.getByText("18 links shown · 90 of 90 have both locations.", { exact: true }).waitFor();
@@ -160,8 +160,8 @@ test("the monitoring page keeps a certified alert and receipt after restart", { 
       return message && !message.startsWith("Requesting");
     }, null, { timeout: 15_000 });
     assert.equal(requests, 1);
-    assert.match(await page.locator("#feed-status").innerText(), /new or revised observations/);
-    await page.locator("#feed-summary").filter({ hasText: "3.13 %" }).waitFor();
+    assert.match(await page.locator("#feed-status").innerText(), /1 new or revised observations/);
+    assert.match(await page.locator("#feed-summary").innerText(), /^3\.13 %/);
     await page.getByText("Alert history", { exact: true }).click();
     await page.locator("#feed-alerts summary").first().waitFor();
     const alert = await page.locator("#feed-alerts summary").first().innerText();
@@ -170,6 +170,82 @@ test("the monitoring page keeps a certified alert and receipt after restart", { 
     await page.getByLabel("Series", { exact: true }).selectOption("nyfed-sofr");
     await page.locator("#feed-summary").filter({ hasText: "3.13 %" }).waitFor();
     assert.equal(requests, 1, "Reopening should only read the certified cached values.");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("Hugging Face catalogue and scoped assistant tools call the WebAssembly engine", { timeout: 60_000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const calls = [];
+    const folders = [];
+    const cors = { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "authorization, content-type" };
+    const response = (...tool_calls) => ({ choices: [{ message: { tool_calls } }] });
+    const toolCall = (id, name, args) => ({ id, function: { name, arguments: JSON.stringify(args) } });
+    const key = "fixture-key";
+    await context.route("https://router.huggingface.co/v1/models", async (route) => {
+      folders.push(route.request().headers());
+      await route.fulfill({ headers: cors, json: { data: [
+        { id: "fixture/available", providers: [{ provider: "test-provider", status: "live", supports_tools: true }] },
+        { id: "fixture/no-tools", providers: [{ provider: "test-provider", status: "live", supports_tools: false }] },
+      ] } });
+    });
+    await context.route("https://router.huggingface.co/v1/chat/completions", async (route) => {
+      if (route.request().method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers: { ...cors, "Access-Control-Allow-Methods": "POST, OPTIONS" } });
+        return;
+      }
+      const body = route.request().postDataJSON();
+      calls.push({ body, authorization: route.request().headers().authorization });
+      let json;
+      switch (calls.length) {
+        case 1: json = response(
+          toolCall("check-study", "run_march_2023_study", { funding_freeze: true }),
+          toolCall("unapproved", "list_workspace_datasets", {}),
+        ); break;
+        case 3: json = response(toolCall("approved", "run_workspace_clearing", {
+          dataset: "bis-march-2023", known_by: new Date().toISOString(),
+        })); break;
+        default: json = { choices: [{ message: { content: "I ran the requested calculation." } }] };
+      }
+      await route.fulfill({ headers: cors, json });
+    });
+    const page = await context.newPage();
+    await page.goto(url + "#connections");
+    await page.getByLabel("Provider", { exact: true }).selectOption("hf");
+    await page.getByLabel("API key or token").fill(key);
+    await page.getByRole("button", { name: "List models" }).click();
+    await page.getByText("1 model available.", { exact: false }).waitFor();
+    assert.equal(folders.length, 1);
+    assert.equal(folders[0].authorization, undefined);
+    await page.getByLabel("Model name").fill("fixture/available");
+    await page.getByLabel("Serving provider").selectOption("test-provider");
+    await page.getByRole("button", { name: "Use the March 2023 comparison" }).click();
+    await page.getByRole("button", { name: "Run task" }).click();
+    await page.getByRole("heading", { name: "Assistant result" }).waitFor();
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].authorization, "Bearer " + key);
+    assert.equal(calls[0].body.model, "fixture/available:test-provider");
+    assert.ok(!calls[0].body.tools.some(({ function: tool }) => tool.name === "list_workspace_datasets"));
+    const [study, refused] = calls[1].body.messages.filter((message) => message.role === "tool")
+      .map((message) => JSON.parse(message.content));
+    assert.equal(study.institutions_with_shortfall, 8);
+    assert.equal(study.result_checksum, "97337a20f01d64509d87964e8c99375b6e113a0382eb3044fb579d5f6099ae0b");
+    assert.match(refused.error, /outside the scope/);
+    await importDataset(page);
+    await page.getByRole("link", { name: "Connections" }).click();
+    await page.getByLabel("Allow results from this workspace for this task").check();
+    await page.getByLabel("Task", { exact: true }).fill("Calculate clearing with the dataset I just imported.");
+    await page.getByRole("button", { name: "Run task" }).click();
+    await page.getByText("run workspace clearing", { exact: true }).waitFor();
+    assert.equal(calls.length, 4);
+    assert.ok(calls[2].body.tools.some(({ function: tool }) => tool.name === "run_workspace_clearing"));
+    assert.equal(await page.getByLabel("Allow results from this workspace for this task").isChecked(), false);
+    const cleared = JSON.parse(calls[3].body.messages.find((message) => message.role === "tool").content);
+    assert.equal(cleared.dataset, "bis-march-2023");
+    assert.equal(cleared.unpaid, 0);
   } finally {
     await browser.close();
   }

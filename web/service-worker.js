@@ -1,7 +1,7 @@
 const cacheName = "beacon-rust-__ASSET_VERSION__";
 const appFiles = [
   "./", "./index.html", "./styles.css", "./app.js", "./engine.js", "./workspace.js",
-  "./monitor.js", "./client.js", "./jobs.js", "./legacy.js", "./network.js",
+  "./monitor.js", "./client.js", "./jobs.js", "./legacy.js", "./network.js", "./assistant.js",
   "./pkg/beacon_wasm.js", "./pkg/beacon_wasm_bg.wasm", "./assets/beacon-mark.png",
   "./assets/natural-earth-land-lines.json",
 ];

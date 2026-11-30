@@ -4,6 +4,7 @@ import { connectEngine } from "./client.js";
 import { jobQueue } from "./jobs.js";
 import { legacyArchives } from "./legacy.js";
 import { networkPanel } from "./network.js";
+import { assistantConnections } from "./assistant.js";
 
 const get = (id) => document.getElementById(id);
 const { run } = connectEngine();
@@ -16,6 +17,7 @@ const queue = jobQueue({ run, currentWorkspace: () => workspaceId, perform, stat
 const archives = legacyArchives({ run, currentWorkspace: () => workspaceId, perform, download });
 const dataMap = networkPanel(get("data-map"), run);
 const studyMap = networkPanel(get("study-map"), run, true);
+const assistant = assistantConnections({ run, currentWorkspace: () => workspaceId, perform, showStudy });
 function navigate() {
   const id = location.hash.slice(1);
   const page = pages.find((item) => item.id === id) ?? get("data");
@@ -220,6 +222,7 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   reports.delete("data");
   monitor.clear();
   void archives.open();
+  assistant.clear();
   try { await loadWorkspace(); } catch (error) { status("workspace-status", error.message, true); }
 });
 
@@ -353,6 +356,7 @@ get("restore-form").addEventListener("submit", (event) => {
     workspaceId = id;
     monitor.clear();
     void archives.open();
+    assistant.clear();
     await loadWorkspace();
     return "Backup verified and opened as a separate workspace.";
   }, event.submitter);

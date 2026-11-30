@@ -22,7 +22,7 @@ h1 { font-size: clamp(1.85rem, 3.15vw, 2.85rem); font-weight: 750; line-height: 
 h2 { font-size: 1.43rem; line-height: 1.25; font-weight: 700; letter-spacing: -.024em; }
 a { color: var(--green); text-underline-offset: .23em; }
 a:hover { color: var(--ink); }
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button {
   border: 1px solid var(--green);
   border-radius: 5px;
@@ -38,7 +38,7 @@ button:hover { background: var(--side); }
 button.primary { background: var(--green); color: white; }
 button.primary:hover { background: #164e48; }
 button:disabled { opacity: .58; cursor: wait; }
-input, select {
+input, select, textarea {
   width: 100%;
   max-width: 27rem;
   border: 1px solid var(--rule);
@@ -47,6 +47,8 @@ input, select {
   background: #fff;
   color: var(--ink);
 }
+.inline-choice { display: flex; align-items: start; gap: .55rem; }
+.inline-choice input { width: auto; margin-top: .3rem; }
 form { display: grid; justify-items: start; gap: 1rem; padding-top: 1rem; }
 label { display: grid; gap: .26rem; width: 100%; max-width: 29rem; font-weight: 620; }
 label small, small, .quiet { color: var(--muted); font-weight: 400; }

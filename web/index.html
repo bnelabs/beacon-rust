@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="BEACON Rust checks financial data and models how payment shortfalls spread.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://data-api.ecb.europa.eu https://stats.bis.org https://markets.newyorkfed.org https://api.bls.gov; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>BEACON Rust</title>
   <link rel="icon" href="./assets/beacon-mark.png">
   <link rel="stylesheet" href="./styles.css">
@@ -22,6 +22,7 @@
       <a href="#scenarios">Scenarios</a>
       <a href="#jobs">Jobs</a>
       <a href="#workspace">Workspaces</a>
+      <a href="#connections">Connections</a>
       <a href="#study">Study</a>
     </nav>
     <main>
@@ -313,6 +314,48 @@
             <h2 id="storage-title">Where your files are saved</h2>
             <p>Imported data is saved for this site in this browser. A backup is a file you can save, take to the Mac app, or open in a separate workspace.</p>
             <p id="offline-status">The app can prepare its files for offline use.</p>
+          </aside>
+        </div>
+      </section>
+      <section id="connections" hidden>
+        <header class="section-head">
+          <h1>Connect an assistant</h1>
+          <p>Use an AI model you choose to run BEACON calculations and explain their results.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="task-title">
+            <h2 id="task-title">Calculation task</h2>
+            <form id="assistant-form">
+              <label>Provider
+                <select id="assistant-provider" required>
+                  <option value="">Choose a provider</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="gemini">Google Gemini</option>
+                  <option value="hf">Hugging Face</option>
+                  <option value="compatible">OpenAI-compatible server</option>
+                </select>
+              </label>
+              <label id="assistant-endpoint-label" hidden>HTTPS API address <input id="assistant-endpoint" type="url" placeholder="https://server.example/v1"></label>
+              <label>API key or token <input id="assistant-key" type="password" autocomplete="off"></label>
+              <label>Model name <input id="assistant-model" type="text" list="assistant-models" required></label>
+              <datalist id="assistant-models"></datalist>
+              <button type="button" id="assistant-load">List models</button>
+              <label id="assistant-route-label" hidden>Serving provider <select id="assistant-route"></select></label>
+              <a id="assistant-card" hidden>Open the Hugging Face model card</a>
+              <label>Task <textarea id="assistant-task" rows="4" maxlength="8000" required></textarea></label>
+              <button type="button" id="assistant-example">Use the March 2023 comparison</button>
+              <label class="inline-choice"><input type="checkbox" id="assistant-scope"> Allow results from this workspace for this task</label>
+              <p id="assistant-destination" class="quiet"></p>
+              <button class="primary">Run task</button>
+            </form>
+            <p id="assistant-status" class="status" role="status"></p>
+            <div id="assistant-result" class="result" hidden></div>
+          </section>
+          <aside aria-labelledby="connection-help-title">
+            <h2 id="connection-help-title">What the assistant can use</h2>
+            <p>Each connection can use published study data, scenario examples, and model cards. Choosing workspace access allows calculation summaries and dataset names from that workspace for this task.</p>
+            <p>The selected provider receives the task and any tool replies. This page uses your key for provider requests during this tab session.</p>
+            <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/model-tools.md">See local command-line assistant setup</a>
           </aside>
         </div>
       </section>

@@ -1,10 +1,8 @@
 import { readWorkspace, saveWorkspace, updateWorkspace } from "./workspace.js";
 
 const element = (id) => document.getElementById(id);
-const idFor = (history) => history.feed.replaceAll("_", "-");
-const historyFor = (state, id) => state.monitoring.find((history) => idFor(history) === id);
-const replaceHistory = (state, id, history) => {
-  state.monitoring = state.monitoring.filter((entry) => idFor(entry) !== id);
+const replaceHistory = (state, history) => {
+  state.monitoring = state.monitoring.filter((entry) => entry.feed !== history.feed);
   state.monitoring.push(history);
 };
 const unitLabels = {
@@ -32,6 +30,11 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
   async function feeds() {
     if (!catalogue) catalogue = await call("list");
     return catalogue;
+  }
+
+  function historyFor(state, id) {
+    const token = catalogue.find(({ contract }) => contract.id === id)?.feed;
+    return state.monitoring.find((history) => history.feed === token);
   }
 
   function show(view, showSettings) {
@@ -119,7 +122,7 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
     const prepared = await call("prepare", { id, history: historyFor(workspace.state, id), scheduled });
     if (!prepared) return;
     if (scheduled) {
-      replaceHistory(workspace.state, id, prepared.history);
+      replaceHistory(workspace.state, prepared.history);
       await saveWorkspace(workspace);
     }
     let payload = new Uint8Array();
@@ -134,7 +137,7 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
       const history = historyFor(state, id) ?? prepared.history;
       const outcome = await run({ action: "finish_monitor", check: { history, started, window, ticket, failure }, payload });
       if (!outcome) return null;
-      replaceHistory(state, id, outcome.history);
+      replaceHistory(state, outcome.history);
       return outcome.view;
     });
     if (view && currentWorkspace() === workspaceId && id === select.value) {
@@ -152,11 +155,8 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
       const { state } = await readWorkspace(workspaceId);
       const overdue = state.monitoring.filter((row) => row.schedule && Date.parse(row.schedule.due_at) <= Date.now());
       if (!overdue.length) return;
-      const available = new Set((await feeds()).filter((feed) => feed.direct).map((feed) => feed.contract.id));
-      const due = overdue.find((row) => available.has(idFor(row)));
-      if (due) {
-        await refreshFeed(idFor(due), workspaceId, true);
-      }
+      const due = (await feeds()).find((item) => item.direct && overdue.some(({ feed }) => feed === item.feed));
+      if (due) await refreshFeed(due.contract.id, workspaceId, true);
     } catch (error) {
       if (location.hash === "#monitoring") status("feed-status", error.message, true);
     } finally {
@@ -180,7 +180,7 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
       const hours = !interval.disabled && interval.value ? Number(interval.value) : null;
       await updateWorkspace(workspaceId, async (state) => {
         const updated = await call("configure", { id, history: historyFor(state, id), threshold, interval: hours });
-        replaceHistory(state, id, updated.history);
+        replaceHistory(state, updated.history);
         return updated.view;
       });
       if (currentWorkspace() === workspaceId) await inspect();
