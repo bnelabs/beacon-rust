@@ -2,6 +2,8 @@
 
 The clearing engine follows payment links and checks how much each institution can settle. The price-impact fit estimates one coefficient from at most 4,000 receipts. These paths use double-precision arithmetic on the CPU. On the hosted Apple Silicon runner, a 200-institution, three-layer clearing run took a median 0.649 ms. The 200-institution, 20-asset forced-sale run and its baseline together took a median 0.753 ms. There is no measured accelerator gain for either path. [Benchmark and fixtures](https://github.com/bnelabs/beacon-rust/actions/runs/46430533947) · [Scenario depth review](scenario-depth.md)
 
+The 0.2.0 hosted benchmark fitted 4,000 fictional sales 31 times, using 3,000 for fitting and 1,000 for the later check. The median was 4.40 ms and the slowest run took 11.33 ms. The timer covers prepared inputs, fitting, the later check and the input checksum. The 0.2.0 app's first usable frame took 0.49 seconds on the M1 Air. The process used 170 MiB resident memory after two seconds idle. One startup measurement does not establish peak training memory. [0.2.0 Apple Silicon job](https://github.com/bnelabs/beacon-rust/actions/runs/46441695618)
+
 | Workload | Compute choice and evidence |
 | --- | --- |
 | Clearing, forced sales and small fits | Keep CPU double precision and exact replay for the verified workflows. Record the result and the solver's remaining error. |

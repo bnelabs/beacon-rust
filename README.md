@@ -2,40 +2,81 @@
 
 # BEACON Rust
 
-> **Work in progress (WIP).** BEACON Rust is migrating the BEACON 6.2.4 workflows in reviewed milestones. See the [current milestone reviews](docs/milestone-reviews.md) and [capability parity ledger](docs/capability-parity.md).
+An Apple Silicon app for checking financial data, seeing what was known on a chosen date, and testing how losses move between institutions. Core calculations run on your Mac. Reports carry the inputs and settings needed to reproduce the result.
 
-An Apple Silicon app for checking local financial data, seeing what was known by a chosen date, and testing how losses move between institutions. Clearing and scenario calculations run on your Mac. The desktop and command line use the same Rust models. Python is used by the test harness to compare results with BEACON 6.2.4. The development bundle runs on macOS 15 or later.
+> **Work in progress.** Expect some bugs and incomplete workflows while BEACON 6.2.4 is migrated. The current 0.2.0 bundle is a development build. [Changelog](CHANGELOG.md) · [Migration progress](docs/milestone-reviews.md)
 
-## Try the three-bank example
+![BEACON clearing the fictional three-bank dataset on Apple Silicon, with USD 14 unpaid and zero remaining calculation error](assets/screenshots/clearing.jpg)
 
-Download the `BEACON-macos-arm64` artifact from a successful Apple Silicon Actions run. Unwrap the artifact, verify the bundle archive with `shasum -a 256 -c SHA256SUMS.txt`, and extract `BEACON-macos-arm64.zip`. Open `BEACON.app`. The **Guide** opens first and offers a fictional three-bank example you can run offline. The CI build is ad hoc signed for development. [Apple Silicon builds](https://github.com/bnelabs/beacon-rust/actions/workflows/macos.yml)
+<details>
+<summary>More screenshots from the 0.2.0 macOS app</summary>
 
-Select **Open three-bank example**, then **Run clearing** to calculate who can pay. Choose **After revision** and run it again to see what changes when the corrected data arrives. The unpaid amount falls from USD 14 to USD 4. **Save report** creates a new folder with a PDF, a spreadsheet, and files that can replay the calculation. Open **Verification details** for the exact cutoff and input checksum.
+**Guide and About**
 
-To try your own data, choose **Start with your own data** in the Guide. **Save CSV starter files** gives you a working set with a settings file (`manifest.json`) and two CSVs. Keep all three in one folder and select `manifest.json` when you import. You can import the starter files unchanged to test the format.
+![The BEACON Guide with the offline example and the development notice](assets/screenshots/guide.jpg)
 
-## CLI
+**Price fitting**
+
+![The sample price fit with errors on later sales and expanded training details](assets/screenshots/price-fit.jpg)
+
+**Hugging Face**
+
+![The optional Hugging Face connection with a public model and serving provider selected, and an empty token field](assets/screenshots/connections.jpg)
+
+</details>
+
+## Get started
+
+1. Download the `BEACON-macos-arm64` artifact from a successful Apple Silicon run and extract the outer archive. In its folder, run `shasum -a 256 -c SHA256SUMS.txt`. Then extract `BEACON-macos-arm64.zip`. [Apple Silicon builds](https://github.com/bnelabs/beacon-rust/actions/workflows/macos.yml)
+2. Open `BEACON.app` on Apple Silicon with macOS 15 or later. The development bundle uses an ad hoc signature. Developer ID signing and notarization are pending.
+3. In **Guide**, select **Open three-bank example** and **Run clearing**. The fictional banks leave USD 14 unpaid. Select **After revision** and run again to see the amount fall to USD 4.
+4. Open **Verification details** to inspect the cutoff, records and checksum. Select **Save report** to export a PDF, spreadsheet, JSON and CSV. The JSON can replay the calculation offline. [First-run walkthrough](docs/reviews/first-run.md)
+
+## What works today
+
+| Open | What you can do |
+| --- | --- |
+| **Clearing** | See what institutions owe, what they can pay, and who falls short. Inspect the exact data visible by your chosen date. |
+| **Monitoring** | Refresh official rates, credit measures and US consumer prices. Read cached values or Federal Reserve releases offline. Open the series details for freshness, source, revisions and checks. |
+| **Scenarios** | Compare payment priority, forced sales, funding stress, regulatory measures and scenarios with estimated links. Replay results with the original inputs and settings. |
+| **Models** | Fit how sales affect a price, compare errors on later sales, verify a saved fit and read model cards. |
+| **Jobs and Workspace** | Save and replay clearing jobs, bring in supported BEACON 6.2.4 exports, and verify or restore a portable workspace backup. |
+| **Connections** | Let a model you select call BEACON's local calculations. Browse Hugging Face or connect the assistant you already use. |
+
+The [scenario guide](docs/scenarios.md) explains what each calculation needs. The [capability review](docs/capability-parity.md) tracks original workflows that are still being migrated.
+
+## Bring your own data
+
+Open **Guide → Start with your own data → Save CSV starter files**. The folder contains two CSVs and a settings file (`manifest.json`). Import the sample unchanged first or edit it to declare your series, currency, institutions and who owes whom. Keep the three files together and select `manifest.json` to import.
+
+BEACON checks the declared identity, units, dates, revisions and amounts before saving the import. It records when the provider published the data when known and when your Mac first saw it. Values reported as missing remain visible. The monitoring screen refreshes a reviewed list of official series. A setup form for a custom live source is still in development. [CSV format](docs/offline-format-v1.md) · [Monitoring sources and checks](docs/monitoring.md)
+
+Keep private data outside the checkout or in its ignored `local/` folder. The checked-in examples use fictional data. [Backup, restore and migration](docs/reviews/migration-release.md)
+
+## Understand a model result
+
+Open **Models → Price change from selling → Open price fitting** and fit the sample. The result shows the number of sales used to fit, the number checked later, and the average price error for three methods. Expand **Training and verification details** for the fitted errors, excluded receipts, cutoffs, settings and checksum. The original forecasting cards are available for reference. A new indicator forecast still needs to beat simple comparisons on separate later data. [Training and backtest review](docs/reviews/training-and-connectivity.md) · [Forecast evidence](docs/reviews/forecast-evidence.md)
+
+## Connect an assistant
+
+Use **Connections → Connect a command-line assistant (MCP)** to copy setup for Codex, Claude Code, Antigravity CLI or OpenCode. Sign in within that client using the account or plan you already use. Start with a request such as “Run the three-bank example before and after the revision.” The tool receipt shows the actual calculation and its checksum.
+
+For a direct API connection, choose a provider and enter your own key. Under **Models → Browse Hugging Face models**, you can filter the public list and open a model card before supplying a token. You can also point BEACON at a tool-capable OpenAI-compatible server running on your Mac. Start with sample data. An external provider receives the task and the calculation summaries you choose to share. [Setup, data scope and client checks](docs/model-tools.md)
+
+## Command line
 
 ```sh
 beacon="$PWD/BEACON.app/Contents/MacOS/beacon"
-"$beacon" --help
+"$beacon" --version
 "$beacon" demo --cutoff 2025-01-06 --output ./early-result
 "$beacon" replay ./early-result/result.json
-
-"$beacon" starter-files --output ./starter-data
-"$beacon" --db ./sample.redb import fixtures/three-bank/manifest.json
-"$beacon" --db ./sample.redb as-of three-bank-example --cutoff "$(date -u +%F)"
-"$beacon" --db ./sample.redb run three-bank-example --cutoff "$(date -u +%F)" --output ./imported-result
+"$beacon" scenario fit-price-impact > price-fit.json
+"$beacon" scenario replay-price-fit price-fit.json
+"$beacon" assistant models --provider hugging-face --details
 ```
 
-Without `--db`, the app and CLI use `~/Library/Application Support/BEACON/beacon.redb`. Use a new output folder name on each export. A normal import records the current local receipt time, including when you manually import the example files.
+Use `--help` to find the remaining commands. Without `--db`, the desktop and CLI share `~/Library/Application Support/BEACON/beacon.redb`. Use a new folder for each report export.
 
-Keep private input files in the ignored `local/` directory or outside the checkout. Committed fixtures use synthetic data.
+## About this migration
 
-Use **Workspace** to save and verify a portable backup or restore it into a new database. [Backup and restore commands](docs/reviews/migration-release.md#workspace-backup)
-
-Under **Monitoring**, choose **News and releases** to read Federal Reserve monetary policy headlines. Refresh once to save them in the workspace. Later you can read the saved headlines offline or choose a date to see what BEACON had received by then. [Feed review](docs/reviews/news-and-releases.md)
-
-Use **Models** for the fitting workflow, model cards, and saved fit results. In **Connections**, choose a provider such as Hugging Face or copy setup for Codex, Antigravity CLI, Claude Code or OpenCode. These assistants can run BEACON clearing and price-impact fitting with the data you choose. [Model tools and setup](docs/model-tools.md)
-
-The [scenario guide](docs/scenarios.md) covers seniority clearing, coupled fire sales, the funding spiral, balance sheet stress and network estimation. See [monitoring and source contracts](docs/monitoring.md) and [the v1 format and clearing example](docs/offline-format-v1.md) for column definitions, certification rules and the hand calculation. [Migration plan](docs/rust-migration-plan.md) · [Milestone reviews](docs/milestone-reviews.md) · [Pinned BEACON 6.2.4 reference](https://github.com/bnelabs/beacon/tree/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8)
+The desktop and command line use the same Rust models. Python supports the test comparison with BEACON 6.2.4. GitHub's Apple Silicon runners build the app, test it and measure key calculations. [Migration plan](docs/rust-migration-plan.md) · [Hosted checks](https://github.com/bnelabs/beacon-rust/actions/workflows/macos.yml) · [Pinned original source](https://github.com/bnelabs/beacon/tree/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8)

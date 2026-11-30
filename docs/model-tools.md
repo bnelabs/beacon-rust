@@ -8,7 +8,7 @@ Open **Scenarios**, choose **Fit price impact**, and select **Fit the sample pri
 
 For your own data, start with the [sale history format](../fixtures/fire-sale/calibration.json). Record the sale time, the time its details became known, the number of units sold, the observed price and a reference price that accounts for market movements outside the sale. Give the reference source and choose the fit and check dates before fitting. Earlier records received after the fitting date stay out of the fit. The later check uses records known by its own cutoff. The report includes all observations and settings required for replay.
 
-The fit limits the effect of unusually large errors (Huber loss) and compares it with ordinary least squares and assuming sales have no effect. It fits the same linear relationship used by the forced-sale model. Applying a fit requires the same asset, currency and data kind as the scenario. The later check must keep prices positive and perform at least as well as assuming no impact. The result preserves the exact fit used in the scenario file. A fit from a small sample provides an estimate for those inputs and dates. Studies have found that price impact can change with trade size and market conditions. The next comparison should test nonlinear curves on independent time windows and record where simpler models perform better. [Contagion Accounting](https://www.bis.org/publ/work908.htm) · [Evidence on linear and square-root price impact](https://arxiv.org/abs/1811.05230)
+The fit limits the effect of unusually large errors (Huber loss) and compares it with ordinary least squares and assuming sales have no effect. It fits the same linear relationship used by the forced-sale model. Applying a fit requires the same asset, currency and data kind as the scenario. The later check must keep prices positive and perform at least as well as assuming no impact. Expand **Training and verification details** for training error, counts of invalid prices, exact cutoffs, excluded receipts, the method and input checksum. The result preserves the exact fit used in the scenario file. [Contagion Accounting](https://www.bis.org/publ/work908.htm) · [Training and backtest review](reviews/training-and-connectivity.md)
 
 ```sh
 beacon scenario fit-price-impact > price-fit.json
@@ -19,7 +19,7 @@ beacon scenario replay-fire-sale scenario-result.json
 
 ## Connect a command-line assistant
 
-Open **Connections**, expand **Connect a command-line assistant (MCP)**, and copy the setup for your tool. The setup starts the bundled BEACON executable as a local Model Context Protocol server. A new connection can use the sample data. Select a workspace or individual files only when you want them available to that assistant.
+Open **Connections**, expand **Connect a command-line assistant (MCP)**, and copy the setup for the client you already use. Sign in inside that client with your usual account. BEACON starts as a local tool and needs no API key for this path. A new connection can use the sample data. Select a workspace or individual files when you want that assistant to use them.
 
 ```sh
 beacon assistant setup codex
@@ -32,12 +32,12 @@ The command-line output contains `text` ready to copy, and guidance on where to 
 
 | Client | Use the copied setup |
 | --- | --- |
-| Codex | Run the command to register BEACON as a local server. [Codex MCP guide](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) |
-| Antigravity CLI | Merge the `mcpServers.beacon` entry into Antigravity's MCP configuration. [Antigravity MCP guide](https://antigravity.google/docs/mcp?tab=cli) |
-| Claude Code | Run the command from the project you use. It registers the tool in the user's local scope for that project. [Claude Code MCP guide](https://code.claude.com/docs/en/mcp) |
-| OpenCode v2 | Merge the `mcp.servers.beacon` entry into your user settings. [OpenCode local servers](https://opencode.ai/docs/mcp-servers/) |
+| Codex | Sign in with ChatGPT on an eligible plan. Run the copied command, then start a new client session. [Sign-in](https://learn.chatgpt.com/docs/auth?surface=cli) · [Codex MCP guide](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) |
+| Antigravity CLI | Sign in with your Google account. Use Antigravity's MCP manager or merge the entry into the workspace's `.agents/mcp_config.json` or your global MCP configuration. [Sign-in](https://antigravity.google/docs/cli/install) · [Antigravity MCP guide](https://antigravity.google/docs/mcp?tab=cli) |
+| Claude Code | Sign in to Claude Code with an eligible Claude plan. Run the command from the project where you want the local registration. [Claude plans](https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-max-or-ultra-plan) · [Claude Code MCP guide](https://code.claude.com/docs/en/mcp) |
+| OpenCode v2 | Use your configured OpenCode account or provider. Merge the `mcp.servers.beacon` entry into the project's `opencode.jsonc` or your user settings. [OpenCode providers](https://opencode.ai/docs/providers/) · [OpenCode local servers](https://opencode.ai/docs/mcp-servers/) |
 
-Ask the connected assistant to run the three-bank example before and after the revision, or fit the sample price impact and run the fitted fire-sale case. The tools return actual calculation summaries and digests. Use the desktop or command line to export the full replay files.
+Ask the connected assistant which models can be fitted, then have it run the three-bank example before and after the revision, or fit the sample price impact and run the fitted fire-sale case. The tools return model cards, calculation summaries and input checksums. Use the desktop or command line to export the full replay files.
 
 The setup contains the command and any local paths you selected. The assistant can call the defined BEACON tools, and its model provider can receive the returned summaries. The server uses only the paths declared at launch. [MCP protocol](https://modelcontextprotocol.io/specification/2026-07-28)
 
@@ -45,11 +45,13 @@ The setup contains the command and any local paths you selected. The assistant c
 
 Open **Connections** and choose OpenAI, Google Gemini, Hugging Face or an OpenAI-compatible server. Enter your key and select a model from the list or type its exact name. **List available models** retrieves the provider's names. **Save key in Keychain** stores your key locally for that address. For a custom server, use its HTTPS API address or an HTTP address on this Mac. [OpenAI model listing](https://developers.openai.com/api/reference/resources/models/methods/list) · [Google Gemini compatibility](https://ai.google.dev/gemini-api/docs/openai)
 
-Hugging Face offers a public model list. BEACON shows the models with at least one available provider that reports tool support. A task needs a Hugging Face token with permission to make inference calls. A model name can include a specific provider suffix if you want to choose the serving provider. In the CLI, use `beacon assistant models --provider hugging-face` to see the list. The CLI accepts `HF_TOKEN` when you choose Hugging Face. [Model catalogue fields](https://huggingface.co/docs/inference-providers/hub-api) · [Tokens](https://huggingface.co/docs/hub/en/security-tokens) · [Hugging Face tool calling](https://huggingface.co/docs/inference-providers/guides/function-calling)
+For Hugging Face, open **Models → Browse Hugging Face models** or select **Hugging Face** in **Connections**. Choose **Load public model list** to browse without a token. Filter by name, open a model card, and leave serving provider on **Automatic** or choose a listed provider with tool support. Paste a Hugging Face token with inference access when you want to run a task. The CLI accepts `HF_TOKEN`; `beacon assistant models --provider hugging-face --details` gives the public model links and available routes. To pin a route from the CLI, use `--model owner/model:provider`. [Catalogue fields](https://huggingface.co/docs/inference-providers/hub-api) · [Routing](https://huggingface.co/docs/inference-providers/en/routing) · [Tokens](https://huggingface.co/docs/hub/en/security-tokens)
 
 Enter a model task, such as “Fit the sample price impact and tell me how it performed on later sales,” then select **Run task**. The provider receives the task and calculation summaries. Sample data is available from the start. You can explicitly allow access to your current workspace's dataset summaries or choose files for a fit. The technical details under each tool show the figures BEACON calculated. The task uses at most five provider requests and eight tool calls. [Function calling format](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 
 The command-line setup uses the same data choices. Provider keys stay in Keychain or in the running app.
+
+A tool-capable model already served on your Mac can use the same workflow. Choose **OpenAI-compatible server** and give its local API address, such as `http://127.0.0.1:8080/v1`. Try the sample task and inspect the calculation receipt to check that the model calls tools. BEACON does not download or load model weights. [llama.cpp function calling](https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md)
 
 ## Connection reviews
 
@@ -57,12 +59,16 @@ The hosted `715fa2d` bundle ran both supported MCP versions and passed model lis
 
 Reviewed `c926ebf` on 30 November 2026. The hosted bundle checked all four generated setups, including a selected file path with spaces and an apostrophe. The M1 Air model card opened the local trainer and verified a saved fit. The bundled CLI replayed the fit with networking denied. The Hugging Face public catalogue returned 84 tool-capable choices in both the app and CLI with the token and model fields initially empty. Authenticated requests to a Hugging Face inference provider remain to be tested. [Hosted Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46434763468)
 
+The 0.2.0 bundle at `559da7a` passed the version, expanded model-card tool and fit details checks. On the M1 Air, the app browsed the 84-model public list, filtered by name and selected a reported serving provider without a token. The test checked the model-card link and provider selection. Hosted testing used simulated authenticated inference. [0.2.0 Apple Silicon run](https://github.com/bnelabs/beacon-rust/actions/runs/46441695618)
+
 | Installed client | Local review result |
 | --- | --- |
 | Codex 0.171.0 | Loaded the BEACON command and arguments from a one-process configuration override. |
 | Antigravity CLI 1.5.15 | The generated entry matched the published workspace configuration. The installed `mcp list` command did not show the entry from the isolated project. Interactive discovery remains open. |
 | Claude Code 2.1.316 | Registered the generated command in a temporary configuration and reported the BEACON stdio server connected. |
-| OpenCode 2.2.6 | The generated entry matched the published v2 format. The isolated standalone client's list returned no configured servers. Actual discovery remains open. |
+| OpenCode 2.2.6 | The CLI accepted registration in an isolated project's configuration. Its standalone list returned no configured servers. Tool discovery remains open. |
+
+The signed-in paths use each client's configuration and account. A paid-account model request has not been exercised for these checks.
 
 | Step | Review required |
 | --- | --- |
