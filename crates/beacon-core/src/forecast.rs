@@ -1,4 +1,5 @@
 pub mod pcpi;
+pub mod training;
 
 use std::collections::BTreeMap;
 
@@ -315,23 +316,9 @@ fn score_month(
 }
 
 fn predict(history: &[f64]) -> [f64; METHODS.len()] {
-    let count = (history.len() - 1) as f64;
     let last = history[history.len() - 1];
-    let previous = &history[..history.len() - 1];
-    let next = &history[1..];
-    let mx = previous.iter().sum::<f64>() / count;
-    let my = next.iter().sum::<f64>() / count;
-    let (covariance, spread) = previous
-        .iter()
-        .zip(next)
-        .fold((0., 0.), |(cross, spread), (&x, &y)| {
-            (cross + (x - mx) * (y - my), spread + (x - mx).powi(2))
-        });
-    let forecast = if spread > 0.0 {
-        my + covariance / spread * (last - mx)
-    } else {
-        my
-    };
+    let pairs = history.iter().copied().zip(history.iter().copied().skip(1));
+    let forecast = PreviousValueFit::fit(pairs).predict(last);
     let mut changes = history
         .windows(2)
         .map(|pair| pair[1] - pair[0])
@@ -343,6 +330,42 @@ fn predict(history: &[f64]) -> [f64; METHODS.len()] {
         forecast,
         last + changes[changes.len() / 2],
     ]
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PreviousValueFit {
+    previous_mean: f64,
+    next_mean: f64,
+    slope: f64,
+}
+
+impl PreviousValueFit {
+    fn fit(pairs: impl Iterator<Item = (f64, f64)> + Clone) -> Self {
+        let count = pairs.clone().count() as f64;
+        let previous_mean = pairs.clone().map(|(previous, _)| previous).sum::<f64>() / count;
+        let next_mean = pairs.clone().map(|(_, next)| next).sum::<f64>() / count;
+        let (covariance, spread) = pairs.fold((0., 0.), |(cross, spread), (previous, next)| {
+            let centered = previous - previous_mean;
+            (
+                cross + centered * (next - next_mean),
+                spread + centered.powi(2),
+            )
+        });
+        Self {
+            previous_mean,
+            next_mean,
+            slope: if spread > 0.0 {
+                covariance / spread
+            } else {
+                0.0
+            },
+        }
+    }
+
+    fn predict(self, previous: f64) -> f64 {
+        self.next_mean + self.slope * (previous - self.previous_mean)
+    }
 }
 
 fn absolute_error(case: &Case, index: usize) -> f64 {

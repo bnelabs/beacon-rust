@@ -36,6 +36,20 @@ const ORIGINAL_ENCODERS: &str = "https://github.com/bnelabs/beacon/blob/2a7c4896
 const ORIGINAL_BASELINE: &str = "BEACON 6.2.4";
 
 pub(crate) const CARDS: &[Card] = &[
+    #[cfg(target_arch = "wasm32")]
+    Card {
+        id: "monthly-previous-value",
+        name: "Monthly forecast from the previous value",
+        availability: Availability::FitLocally,
+        version: beacon_core::forecast::training::RECIPE,
+        purpose: "Estimate the next monthly value from the previous month's value.",
+        method: "Fits a linear relationship (AR(1)) using adjacent months in the training period.",
+        training_data: "A named monthly series from the U.S. Bureau of Labor Statistics or your own CSV. The fit starts with 60 calendar months.",
+        evaluation: "Compare average error on the same later months with the previous month and the same month a year earlier.",
+        limitations: "The check uses the values in the collected snapshot. Use the forecast archive study to compare the data available on each historical date.",
+        compute: "Runs in the browser on the CPU using WebAssembly. Saved fits replay offline.",
+        reference: "https://bnelabs.github.io/beacon-rust/#training",
+    },
     Card {
         id: "price-impact",
         name: "Price change from selling",

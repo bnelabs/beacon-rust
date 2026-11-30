@@ -143,6 +143,10 @@ pre, code { font-size: .83rem; overflow-wrap: anywhere; }
 pre { overflow: auto; max-height: 28rem; }
 #companion-pane summary { font-size: 1.08rem; }
 #companion-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+#training-custom { margin: .2rem 0; border: 1px solid var(--rule); padding: .65rem .9rem .9rem; }
+#training-custom legend { padding: 0 .24rem; font-weight: 620; }
+#training-custom p { margin: 0 0 .66rem; }
+#training-source-proof, #training-proof { overflow-wrap: anywhere; }
 .workspace-label { margin: .8rem 0; }
 .job-row { padding: .85rem 0; border-bottom: 1px solid var(--rule); }
 .job-row h3 { margin: 0; font-size: 1rem; }

@@ -1,4 +1,4 @@
-import init, { backtest_pcpi, dispatch, finish_monitor, finish_releases, import_archive, import_csv, render_report } from "./pkg/beacon_wasm.js";
+import init, { backtest_pcpi, collect_training, dispatch, finish_monitor, finish_releases, import_archive, import_csv, render_report } from "./pkg/beacon_wasm.js";
 
 const ready = init();
 self.addEventListener("message", async ({ data: { id, request } }) => {
@@ -9,6 +9,8 @@ self.addEventListener("message", async ({ data: { id, request } }) => {
       self.postMessage({ id, result }, [result.buffer]);
     } else if (request.action === "backtest_pcpi") {
       self.postMessage({ id, result: JSON.parse(backtest_pcpi(JSON.stringify(request.windows), request.workbook)) });
+    } else if (request.action === "collect_training") {
+      self.postMessage({ id, result: JSON.parse(collect_training(JSON.stringify(request.choice), request.payload)) });
     } else if (request.action === "finish_monitor") {
       self.postMessage({ id, result: JSON.parse(finish_monitor(JSON.stringify(request.check), request.payload, request.metadata)) });
     } else if (request.action === "finish_releases") {

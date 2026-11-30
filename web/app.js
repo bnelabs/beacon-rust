@@ -10,6 +10,7 @@ import { releaseHistory } from "./releases.js";
 import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
 import { forecastChecks } from "./forecast.js";
+import { monthlyTraining } from "./training.js";
 import { remoteTools } from "./mcp-panel.js";
 import { companionPanel } from "./companion.js";
 import { sourceCatalogue } from "./sources.js";
@@ -31,6 +32,7 @@ const dataMap = networkPanel(get("data-map"), run);
 const studyMap = networkPanel(get("study-map"), run, true);
 const estimatedMap = networkPanel(get("scenario-map"), run);
 forecastChecks({ run, perform, download });
+const training = monthlyTraining({ run, perform, download, currentWorkspace: () => workspaceId });
 remoteTools({ perform, download, saveDataset: (files) => saveDataset(workspaceId, files) });
 companionPanel({ perform, download });
 const assistant = assistantConnections({ run, currentWorkspace: () => workspaceId, perform, showStudy });
@@ -51,6 +53,7 @@ function navigate() {
   }
   if (page.id === "releases") void releases.open();
   if (page.id === "jobs") void queue.open();
+  if (page.id === "training") void training.open();
   if (page.id === "workspace") void archives.open();
 }
 function openFeed(id) {
@@ -181,7 +184,9 @@ async function showStudy(fundingFreeze) {
   get(id + "-note").textContent = failures > 0
     ? "unpaid · " + failures + " of " + report.result.institutions.length + " systems fell short"
     : "unpaid · All systems settled";
-  get("selected-study").textContent = fundingFreeze ? "France funding freeze" : "Baseline";
+  const caseName = fundingFreeze ? "France funding freeze" : "Baseline";
+  const steps = report.result.iterations;
+  get("selected-study").textContent = caseName + " · Calculated on this device in " + steps + " " + (steps === 1 ? "step" : "steps");
   get("study-result").hidden = false;
   payments("study-table", report, true);
   showProof("study-proof", report);
@@ -253,6 +258,7 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   clearDataView();
   monitor.clear();
   releases.clear();
+  training.clear();
   void archives.open();
   assistant.clear();
   try { await loadWorkspace(); } catch (error) { status("workspace-status", error.message, true); }
@@ -520,6 +526,7 @@ get("restore-form").addEventListener("submit", (event) => {
     clearDataView();
     monitor.clear();
     releases.clear();
+    training.clear();
     void archives.open();
     assistant.clear();
     await loadWorkspace();
@@ -534,6 +541,7 @@ get("replay-form").addEventListener("submit", (event) => {
     const kind = get("replay-method").value;
     const request = kind === "clear" ? { action: "replay", result: report }
       : kind === "forecast" ? { action: "replay_forecast", report }
+      : kind === "monthly_fit" ? { action: "replay_monthly_fit", report }
         : { action: "replay_scenario", kind, report };
     await run(request);
     return "Verified. The calculation reproduced the saved result.";

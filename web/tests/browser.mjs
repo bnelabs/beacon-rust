@@ -30,6 +30,112 @@ const origin = "http://127.0.0.1:" + server.address().port;
 const url = origin + "/beacon-rust/";
 const datasetFiles = [["manifest", "manifest.json"], ["observations", "observations.csv"], ["exposures", "exposures.csv"]];
 
+test("training collects a public series, fits in WebAssembly, and reopens the same fit offline", { timeout: 45_000 }, async () => {
+  const browser = await chromium.launch();
+  await mkdir("dist/browser-review", { recursive: true });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1380, height: 970 } });
+    const year = new Date().getUTCFullYear();
+    const observations = Array.from({ length: 108 }, (_, index) => ({
+      year: String(year - 9 + Math.floor(index / 12)),
+      period: "M" + String(index % 12 + 1).padStart(2, "0"),
+      value: String(100 + 2 * index),
+    }));
+    const requests = [];
+    await context.route("https://api.bls.gov/publicAPI/v2/timeseries/data/*", async (route) => {
+      const endpoint = new URL(route.request().url());
+      requests.push(endpoint.href);
+      assert.equal(endpoint.pathname.split("/").at(-1), "CUUR0000SA0");
+      assert.equal(endpoint.searchParams.get("startyear"), String(year - 9));
+      assert.equal(endpoint.searchParams.get("endyear"), String(year));
+      assert.equal(route.request().headers().cookie, undefined);
+      await route.fulfill({
+        headers: { "Access-Control-Allow-Origin": "*" },
+        json: { status: "REQUEST_SUCCEEDED", message: [], Results: { series: [{ seriesID: "CUUR0000SA0", data: observations }] } },
+      });
+    });
+    await context.route("https://training.fixture.example/history.csv?ticket=example", async (route) => {
+      const csv = "month,value\n" + observations.map(({ year, period, value }) => year + "-" + period.slice(1) + "," + value).join("\n");
+      await route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, contentType: "text/csv", body: csv });
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(url + "#sources");
+    await page.getByRole("link", { name: "Choose training data" }).click();
+    await page.getByRole("heading", { name: "Train a monthly forecast" }).waitFor();
+    assert.match(await page.title(), /BEACON/);
+    await page.getByLabel("Data source").selectOption("consumer_prices");
+    assert.equal(requests.length, 0);
+    await page.getByRole("button", { name: "Collect and check data" }).click();
+    await page.getByText("Data checked and saved in this workspace.").waitFor();
+    await page.locator("#training-preview").filter({ hasText: "108 monthly values · 0 missing" }).waitFor();
+    assert.equal(requests.length, 1);
+    await page.getByRole("button", { name: "Train and check", exact: true }).click();
+    await page.locator("#training-summary").filter({ hasText: "Checked 24 of 24 later months" }).waitFor();
+    const [exported] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Save fitted model and check" }).click(),
+    ]);
+    const fit = JSON.parse(await readFile(await exported.path(), "utf8"));
+    assert.equal(fit.fit.slope, 1);
+    assert.equal(fit.training_pairs, 59);
+    assert.deepEqual(fit.mean_absolute_errors, { previous_value_fit: 0, last_value: 2, year_earlier: 24 });
+    await page.screenshot({ path: "dist/browser-review/training-desktop.png", fullPage: true });
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    await page.reload();
+    await page.getByRole("button", { name: "Open saved fit" }).click();
+    await page.getByText("Saved model reproduced from its original data and settings.").waitFor();
+    await page.locator("#training-summary").filter({ hasText: "Checked 24 of 24 later months" }).waitFor();
+    assert.equal(requests.length, 1);
+    await context.setOffline(false);
+    await page.getByLabel("Data source").selectOption("https_csv");
+    await page.getByLabel("Series name").fill("Browser CSV route");
+    await page.getByLabel("Monthly CSV address").fill("https://training.fixture.example/history.csv?ticket=example");
+    await page.getByRole("button", { name: "Collect and check data" }).click();
+    await page.locator("#training-preview").filter({ hasText: "Browser CSV route" }).waitFor();
+    await page.getByRole("button", { name: "Train and check", exact: true }).click();
+    await page.locator("#training-summary").filter({ hasText: "Browser CSV route" }).waitFor();
+    const [ownFit] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Save fitted model and check" }).click(),
+    ]);
+    const localReport = await readFile(await ownFit.path(), "utf8");
+    assert.equal(JSON.parse(localReport).input.series.source, "https://training.fixture.example");
+    assert.equal(localReport.includes("ticket=example"), false);
+    assert.equal(await page.locator("#training-saved-pick option").count(), 2);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a mobile browser can train from a user CSV", { timeout: 45_000 }, async () => {
+  const browser = await webkit.launch();
+  await mkdir("dist/browser-review", { recursive: true });
+  try {
+    const context = await browser.newContext({ ...devices["iPhone 15"] });
+    const page = await context.newPage();
+    await page.goto(url + "#training");
+    await page.getByLabel("Data source").selectOption("local");
+    await page.getByLabel("Series name").fill("User-owned monthly index");
+    const year = new Date().getUTCFullYear() - 8;
+    const csv = "month,value\n" + Array.from({ length: 96 }, (_, index) =>
+      (year + Math.floor(index / 12)) + "-" + String(index % 12 + 1).padStart(2, "0") + "," + (180 + index)
+    ).join("\n");
+    await page.getByLabel("Monthly CSV", { exact: true }).setInputFiles({
+      name: "monthly.csv", mimeType: "text/csv", buffer: Buffer.from(csv),
+    });
+    await page.getByRole("button", { name: "Collect and check data" }).click();
+    await page.getByText("Data checked and saved in this workspace.").waitFor();
+    await page.getByRole("button", { name: "Train and check", exact: true }).click();
+    await page.locator("#training-summary").filter({ hasText: "User-owned monthly index" }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({ path: "dist/browser-review/training-mobile.png", fullPage: true });
+  } finally {
+    await browser.close();
+  }
+});
+
 test("the browser sends only deliberate tasks to the local companion and displays receipts", { timeout: 45_000 }, async () => {
   const code = "c".repeat(64);
   const calls = [];
@@ -147,6 +253,7 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
     await page.getByText("0.00 billion USD", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Run France funding freeze" }).click();
     await page.getByText("154.72 billion USD", { exact: true }).waitFor();
+    await page.locator("#selected-study").filter({ hasText: "Calculated on this device in 61 steps" }).waitFor();
     await page.getByText("unpaid · 8 of 10 systems fell short", { exact: true }).waitFor();
     assert.equal(await page.locator("#study-table tbody tr").count(), 10);
     const [names, assisted] = await page.evaluate(async () => {

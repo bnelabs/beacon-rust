@@ -1,9 +1,10 @@
 use anyhow::{Context, Result};
+use beacon_core::forecast::training;
 use beacon_core::{
     Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, calibration, estimation,
     fire_sale, forecast, funding, layered, parse_cutoff, regulatory, study,
 };
-use chrono::Utc;
+use chrono::{Datelike, Utc};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -66,6 +67,14 @@ enum Request {
     },
     ReplayForecast {
         report: Box<forecast::Report>,
+    },
+    TrainingSources,
+    TrainMonthly {
+        input: Box<training::Input>,
+        holdout_months: u32,
+    },
+    ReplayMonthlyFit {
+        report: Box<training::Report>,
     },
     CheckPriceFit {
         report: Box<calibration::Report>,
@@ -217,6 +226,15 @@ pub fn backtest_pcpi(windows: &str, workbook: &[u8]) -> std::result::Result<Stri
     execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }
 
+#[wasm_bindgen]
+pub fn collect_training(choice: &str, body: &[u8]) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let input = training::collect(serde_json::from_str(choice)?, body, Utc::now())?;
+        Ok(serde_json::to_string(&input)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
 fn run(request: Request) -> Result<Value> {
     Ok(match request {
         Request::StudyDataset => serde_json::to_value(study::dataset()?)?,
@@ -276,6 +294,15 @@ fn run(request: Request) -> Result<Value> {
             serde_json::to_value(forecast::Report::new(*input)?)?
         }
         Request::ReplayForecast { report } => serde_json::to_value(report.replay()?)?,
+        Request::TrainingSources => {
+            let year = Utc::now().year();
+            serde_json::to_value(training::BlsSeries::ALL.map(|source| source.source(year)))?
+        }
+        Request::TrainMonthly {
+            input,
+            holdout_months,
+        } => serde_json::to_value(training::Report::train(*input, holdout_months)?)?,
+        Request::ReplayMonthlyFit { report } => serde_json::to_value(report.replay()?)?,
         Request::CheckPriceFit { report } => {
             let replay = report.replay()?;
             match replay.check_for_scenario() {

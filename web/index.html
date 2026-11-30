@@ -25,6 +25,7 @@
       <a href="#monitoring">Monitoring</a>
       <a href="#releases">Releases</a>
       <a href="#scenarios">Scenarios</a>
+      <a href="#training">Train models</a>
       <a href="#forecast">Forecast checks</a>
       <a href="#jobs">Jobs</a>
       <a href="#workspace">Workspaces</a>
@@ -194,6 +195,10 @@
           <section aria-labelledby="sources-ready-title">
             <h2 id="sources-ready-title">Ready to use</h2>
             <ul class="source-list">
+              <li>
+                <div><h3>US prices and unemployment</h3><p>Collect monthly observations directly from the Bureau of Labor Statistics, then train and check a forecast locally.</p><small>Official monthly data · No key required</small></div>
+                <div class="source-controls"><a href="#training">Choose training data</a></div>
+              </li>
               <li>
                 <div><h3>Cross-border bank claims</h3><p>90 reported claims between ten banking systems as of March 2023. The clearing model uses assumed starting cash.</p><small>Bank for International Settlements · USD</small></div>
                 <div class="source-controls"><a href="https://data.bis.org/topics/CBS">Source details</a><button id="sources-use-bis" class="primary" type="button">Use BIS dataset</button></div>
@@ -379,6 +384,76 @@
         </div>
       </section>
 
+      <section id="training" hidden>
+        <header class="section-head">
+          <h1>Train a monthly forecast</h1>
+          <p>Collect a series, fit a model in your browser, and compare its predictions on later months.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="training-data-title">
+            <h2 id="training-data-title">Training data</h2>
+            <form id="training-source-form">
+              <label>Data source <select id="training-source" required><option value="">Loading sources…</option></select></label>
+              <fieldset id="training-custom" hidden disabled>
+                <legend>Your monthly data</legend>
+                <p>Use two CSV columns named <code>month</code> and <code>value</code>. Write months as YYYY-MM and leave missing values blank.</p>
+                <label>Series name <input id="training-name" type="text" maxlength="120" required></label>
+                <label>Unit
+                  <select id="training-unit">
+                    <option value="index">Index points</option><option value="percent">Percent</option>
+                    <option value="percentage_points">Percentage points</option><option value="basis_points">Basis points</option>
+                    <option value="USD">US dollars</option><option value="EUR">Euros</option>
+                    <option value="GBP">Pounds sterling</option><option value="usd_billions">Billions of US dollars</option>
+                    <option value="ratio">Ratio</option><option value="count">Count</option>
+                  </select>
+                </label>
+                <label id="training-local-label" hidden>Monthly CSV <input id="training-local" type="file" accept=".csv,text/csv" required></label>
+                <label id="training-url-label" hidden>Monthly CSV address <input id="training-url" type="url" maxlength="2048" autocomplete="off" required></label>
+              </fieldset>
+              <p><a id="training-provider-link" hidden>View the official series</a></p>
+              <button id="training-collect" class="primary" disabled>Collect and check data</button>
+            </form>
+            <p id="training-source-status" class="status" role="status"></p>
+            <section id="training-receipt" class="result" hidden aria-labelledby="training-fit-title">
+              <h2 id="training-fit-title">Fit and check</h2>
+              <p id="training-preview"></p>
+              <details><summary>Source receipt</summary><div id="training-source-proof"></div></details>
+              <form id="training-fit-form">
+                <label>Later months to set aside
+                  <select id="training-holdout">
+                    <option value="12">12 months</option>
+                    <option value="24" selected>24 months</option>
+                    <option value="36">36 months</option>
+                  </select>
+                </label>
+                <button id="training-run" class="primary">Train and check</button>
+              </form>
+            </section>
+            <p id="training-status" class="status" role="status"></p>
+            <section id="training-result" class="result" hidden aria-labelledby="training-result-title">
+              <header class="section-toolbar">
+                <h2 id="training-result-title">Training result</h2>
+                <button id="training-save" type="button">Save fitted model and check</button>
+              </header>
+              <p id="training-summary"></p>
+              <div id="training-errors"></div>
+              <details><summary>Fitted parameters and months checked</summary><div id="training-proof"></div></details>
+            </section>
+          </section>
+          <aside aria-labelledby="training-method-title">
+            <h2 id="training-method-title">How the check works</h2>
+            <p>The model learns from earlier months. Later months compare its errors with using last month’s value or the same month last year.</p>
+            <p>Each check uses the published history collected today or the CSV you supply. Use a dated archive to study what was known at each historical cutoff.</p>
+            <a href="#forecast">Open dated forecast archives</a>
+            <section id="training-saved" class="result" aria-labelledby="training-saved-title" hidden>
+              <h2 id="training-saved-title">Saved fits in this workspace</h2>
+              <label>Fitted series <select id="training-saved-pick"></select></label>
+              <button id="training-saved-open" type="button">Open saved fit</button>
+            </section>
+          </aside>
+        </div>
+      </section>
+
       <section id="forecast" hidden>
         <header class="section-head">
           <h1>Test forecasts on later data</h1>
@@ -489,7 +564,7 @@
                 <label>Result JSON <input type="file" id="replay-file" accept=".json" required></label>
                 <label>Calculation
                   <select id="replay-method">
-                    <option value="clear">Clearing</option><option value="forecast">Monthly forecast check</option><option value="priority">Payment priority</option>
+                    <option value="clear">Clearing</option><option value="forecast">Historical forecast check</option><option value="monthly_fit">Monthly fitted model</option><option value="priority">Payment priority</option>
                     <option value="forced_sales">Forced sales</option><option value="funding">Funding stress</option>
                     <option value="regulatory">Regulatory ratios</option><option value="estimated_links">Estimated links</option>
                     <option value="price_fit">Price impact fit</option>
