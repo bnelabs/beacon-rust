@@ -38,4 +38,4 @@ Builds and benchmarks run on hosted CI. Native review uses an isolated local dir
 
 ## Milestone 3
 
-Layered clearing and coupled fire sales passed pinned numerical comparison and native export replay. The [scenario depth process review](reviews/scenario-depth.md) retains the funding, regulatory, estimation and network-view checks for the remaining scenario coverage.
+Layered clearing, coupled fire sales, funding and covered balance sheet stress passed pinned numerical comparison and native export replay. The [scenario depth process review](reviews/scenario-depth.md) records the results and the remaining estimation and network-view checks.

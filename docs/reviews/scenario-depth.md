@@ -11,7 +11,7 @@ The pinned numerical baseline is BEACON 6.2.4. Each stage below records the decl
 | Translate balance-sheet results | The original translates losses to supported LCR, NSFR and leverage categories. It reports missing denominators and refuses inconsistent clearing outputs. | **Retain stated coverage and verify factors.** Pin the applicable rule edition. Compare worked cases and refusals before presenting the ratios in scenario results. |
 | Estimate an unobserved network | The original supports dense and sparse marginal completions and propagates structural uncertainty into clearing bands. | **Retain after measured-network checks.** Report marginal reconciliation, method and sample seed. Compare bounds, residuals and percentile ordering, and identify estimated inputs in the app and export. |
 
-The layered and coupled fire-sale workflows are implemented and replayable through the desktop and CLI. The wider scenario-depth review remains open.
+Layered clearing, coupled fire sales, funding and covered balance sheet stress are implemented and replayable through the desktop and CLI. Estimated and measured network views remain open.
 
 ## Layered clearing verification
 
@@ -30,3 +30,13 @@ The price-floor path records the attempted price and the sale that led to it. Th
 Reviewed revision `ed4d99c` on 30 November 2026. **The coupled fire-sale slice passed.** The hosted arm64 workflow passed formatting, Clippy and 20 Rust tests. The fresh signed bundle matched the original round prices, shortfalls and sale proceeds. The fixed 200-institution, 20-asset benchmark had a median of 0.922 ms and a maximum of 1.884 ms across 31 coupled runs that included the zero-impact comparison. [Hosted Apple Silicon evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46395887990)
 
 On the M1 Air, the native example converged in three rounds at prices of USD 10, 7.50 and 5 per unit. Combined shortfall was USD 62.50, of which USD 12.50 came from price impact. The terminal layered residual was zero. The native export replayed byte for byte with network access denied. The app was closed, and the isolated bundle, data and replay files were removed.
+
+## Funding feedback verification
+
+The original connects an institution's clearing shortfall to a first-order asset price change, then models a holder's further deleveraging. The Rust workflow accepts that declared channel or a direct external price change. It uses a common margin schedule with the fire-sale model and independently checks the position and price residuals. Capital exhaustion, a nonpositive price and the iteration cap are explicit outcomes. The price amplification components require two settled runs. [Pinned model](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/risk/liquidity_spiral.py) · [Pinned wiring tests](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/tests/test_clearing_spiral_coupling.py)
+
+Reviewed revision `200e0bb` on 30 November 2026. **The funding slice passed.** Hosted comparisons matched the original shortfall translation, final prices, holdings, capital, margin and amplification. The native app traced the USD 50 shortfall to a USD 0.05 decline per unit. Further deleveraging produced a USD 9.9497534685 price, 51.00% displayed margin and 1.00493× amplification, with price residual below USD 1e-15 per unit. The native JSON replayed byte for byte with network access denied. The test app was closed and its files removed. [Hosted Apple Silicon evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46399424838)
+
+## Balance sheet stress verification
+
+The [regulatory process review](regulatory.md) records the supported historical and covered Basel rule editions, the factor corrections, the modeled stress accounting and native evidence.
