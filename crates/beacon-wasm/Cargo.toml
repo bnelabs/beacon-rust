@@ -14,7 +14,7 @@ beacon-core = { path = "../beacon-core" }
 chrono.workspace = true
 csv.workspace = true
 pdf-writer = "=0.15.0"
-rust_xlsxwriter = "=0.105.0"
+rust_xlsxwriter = { version = "=0.105.0", features = ["wasm"] }
 serde.workspace = true
 serde_json.workspace = true
 wasm-bindgen = "=0.2.130"

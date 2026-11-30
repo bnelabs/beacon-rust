@@ -32,7 +32,13 @@ export async function workspaces() {
 }
 
 export async function readWorkspace(id) {
-  const saved = (await workspaces()).find((workspace) => workspace.id === id);
+  const db = await database();
+  const saved = await new Promise((resolve, reject) => {
+    const request = db.transaction(STORE).objectStore(STORE).get(id);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  if (!saved && id === "default") return emptyWorkspace();
   if (!saved) throw new Error("That browser workspace could not be opened.");
   return saved;
 }
@@ -54,7 +60,23 @@ export async function saveWorkspace(workspace) {
     };
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(stale
-      ? new Error("This workspace changed in another tab. Select your files and try again.")
+      ? new WorkspaceChanged("This workspace changed in another tab. Try the operation again.")
       : (transaction.error ?? new Error("Could not save the workspace.")));
   });
+}
+
+class WorkspaceChanged extends Error {}
+
+export async function updateWorkspace(id, update) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const workspace = await readWorkspace(id);
+    const result = await update(workspace.state);
+    if (result === null) return null;
+    try {
+      await saveWorkspace(workspace);
+      return result;
+    } catch (error) {
+      if (!(error instanceof WorkspaceChanged) || attempt === 2) throw error;
+    }
+  }
 }

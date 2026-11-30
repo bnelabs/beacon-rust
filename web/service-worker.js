@@ -1,7 +1,7 @@
 const cacheName = "beacon-rust-__ASSET_VERSION__";
 const appFiles = [
   "./", "./index.html", "./styles.css", "./app.js", "./engine.js", "./workspace.js",
-  "./pkg/beacon_wasm.js", "./pkg/beacon_wasm_bg.wasm", "./assets/beacon-mark.png",
+  "./monitor.js", "./pkg/beacon_wasm.js", "./pkg/beacon_wasm_bg.wasm", "./assets/beacon-mark.png",
 ];
 const base = self.registration.scope;
 const localAssets = new Set(appFiles.map((file) => new URL(file, base).href));

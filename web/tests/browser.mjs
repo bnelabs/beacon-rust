@@ -51,7 +51,7 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
     const external = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("request", (request) => { if (!request.url().startsWith(origin) && !request.url().startsWith("blob:")) external.push(request.url()); });
-    await page.goto(url);
+    await page.goto(url + "#study");
     await page.getByRole("button", { name: "Run baseline" }).click();
     await page.getByText("0.00 billion USD", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Run France funding freeze" }).click();
@@ -124,3 +124,39 @@ for (const [name, engine, profile] of [["iPhone WebKit", webkit, "iPhone 15"], [
     }
   });
 }
+
+test("the monitoring page keeps a certified alert and receipt after restart", { timeout: 60_000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext();
+    await context.route("https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?*", async (route) => {
+      const request = new URL(route.request().url());
+      const [month, day, year] = request.searchParams.get("endDate").split("/");
+      await route.fulfill({
+        json: { refRates: [{ effectiveDate: year + "-" + month + "-" + day, type: "SOFR", percentRate: 3.13 }] },
+        headers: { "Access-Control-Allow-Origin": origin },
+      });
+    });
+    const page = await context.newPage();
+    await page.goto(url + "#monitoring");
+    await page.getByLabel("Series", { exact: true }).selectOption("nyfed-sofr");
+    await page.getByRole("heading", { name: "US secured overnight rate", exact: true }).waitFor();
+    await page.getByLabel("Record an alert").selectOption("at_or_above");
+    await page.getByLabel("Threshold in series units").fill("3");
+    await page.getByRole("button", { name: "Save rules" }).click();
+    await page.getByText("Rules saved for this workspace.").waitFor();
+    await page.getByRole("button", { name: "Refresh from source" }).click();
+    await page.getByText("3.13 %", { exact: false }).first().waitFor();
+    await page.getByText("Alert history", { exact: true }).click();
+    await page.locator("#feed-alerts summary").first().waitFor();
+    const alert = await page.locator("#feed-alerts summary").first().innerText();
+    assert.ok(alert.startsWith("3.13 %"));
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    await page.reload();
+    await page.getByLabel("Series", { exact: true }).selectOption("nyfed-sofr");
+    await page.getByText("3.13 %", { exact: false }).first().waitFor();
+  } finally {
+    await browser.close();
+  }
+});

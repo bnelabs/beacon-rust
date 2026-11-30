@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="BEACON Rust checks financial data and models how payment shortfalls spread.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://data-api.ecb.europa.eu https://stats.bis.org https://markets.newyorkfed.org; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>BEACON Rust</title>
   <link rel="icon" href="./assets/beacon-mark.png">
   <link rel="stylesheet" href="./styles.css">
@@ -12,18 +12,19 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#study"><img src="./assets/beacon-mark.png" alt=""><strong>BEACON</strong><span>Rust</span></a>
+    <a class="brand" href="#data"><img src="./assets/beacon-mark.png" alt=""><strong>BEACON</strong><span>Rust</span></a>
     <a href="https://github.com/bnelabs/beacon-rust/releases/latest/download/BEACON-macos-arm64.zip">Download Mac app</a>
   </header>
   <div class="shell">
     <nav aria-label="BEACON">
-      <a href="#study" aria-current="page">Study</a>
-      <a href="#data">Import data</a>
+      <a href="#data" aria-current="page">Import data</a>
+      <a href="#monitoring">Monitoring</a>
       <a href="#scenarios">Scenarios</a>
       <a href="#workspace">Workspaces</a>
+      <a href="#study">Study</a>
     </nav>
     <main>
-      <section id="study">
+      <section id="study" hidden>
         <header class="section-head">
           <h1>March 2023 cross-border banking study</h1>
           <p>See how a funding freeze spreads across ten banking systems.</p>
@@ -75,7 +76,7 @@
         </div>
       </section>
 
-      <section id="data" hidden>
+      <section id="data">
         <header class="section-head">
           <h1>Import financial data</h1>
           <p>Choose a settings file and the two CSVs that belong with it. Files are read in this browser.</p>
@@ -121,11 +122,61 @@
           <aside aria-labelledby="data-detail-title">
             <h2 id="data-detail-title">Dataset guide</h2>
             <p>Use the same settings file for later revisions. BEACON checks the declared identity, dates, currency and who owes whom.</p>
+            <p>To explore the workflow first, open the <a href="#study">March 2023 banking study</a>.</p>
             <a href="https://github.com/bnelabs/beacon-rust/tree/codex/browser-wasm/examples/bis-march-2023">Use the study’s CSV files</a>
             <details>
               <summary>Verification details</summary>
               <div id="data-proof"><p>Inspect a dataset to read its cutoff and receipt.</p></div>
             </details>
+          </aside>
+        </div>
+      </section>
+
+      <section id="monitoring" hidden>
+        <header class="section-head">
+          <h1>Rates and indicators</h1>
+          <p>Check official data, see when it became available, and track threshold alerts in your workspace.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="feed-title">
+            <h2 id="feed-title">Choose a series</h2>
+            <form id="feed-form">
+              <label>Series <select id="feed-select"></select></label>
+              <label>UTC cutoff <input id="feed-cutoff" type="text" placeholder="Now or YYYY-MM-DD"></label>
+              <div class="actions">
+                <button>View saved data</button>
+                <button class="primary" type="button" id="feed-refresh">Refresh from source</button>
+              </div>
+            </form>
+            <p id="feed-status" class="status" role="status"></p>
+            <section id="feed-result" class="result" hidden>
+              <h2 id="feed-name"></h2>
+              <p id="feed-summary"></p>
+              <div id="feed-observations" class="table-wrap"></div>
+              <details><summary>Alert history</summary><div id="feed-alerts"></div></details>
+              <details><summary>Verification details</summary><div id="feed-proof"></div></details>
+            </section>
+          </section>
+          <aside aria-labelledby="rules-title">
+            <h2 id="rules-title">Refresh and alert rules</h2>
+            <p id="feed-direct"></p>
+            <form id="rule-form">
+              <label>Automatic refresh
+                <select id="feed-interval">
+                  <option value="">Off</option><option value="1">Every hour</option><option value="6">Every 6 hours</option>
+                  <option value="12">Every 12 hours</option><option value="24">Every day</option><option value="168">Every week</option>
+                </select>
+              </label>
+              <label>Record an alert
+                <select id="feed-direction">
+                  <option value="">Off</option><option value="at_or_above">At or above</option><option value="at_or_below">At or below</option>
+                </select>
+              </label>
+              <label>Threshold in series units <input id="feed-amount" type="number" step="any"></label>
+              <button id="feed-save">Save rules</button>
+            </form>
+            <p id="rule-status" class="status" role="status"></p>
+            <p><a id="feed-link" href="#monitoring">Open the source</a></p>
           </aside>
         </div>
       </section>

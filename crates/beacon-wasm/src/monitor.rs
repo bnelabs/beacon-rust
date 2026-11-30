@@ -1,0 +1,197 @@
+use anyhow::{Context, Result, ensure};
+use beacon_core::{
+    monitoring::{
+        Feed, Health, MonitorHistory, ProviderBatch, Refresh, RefreshTicket, Threshold, Window,
+    },
+    parse_cutoff,
+};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub(super) enum Request {
+    List,
+    Inspect {
+        id: String,
+        history: Option<MonitorHistory>,
+        cutoff: Option<String>,
+    },
+    Configure {
+        id: String,
+        history: Option<MonitorHistory>,
+        threshold: Option<Threshold>,
+        interval: Option<u16>,
+    },
+    Prepare {
+        id: String,
+        history: Option<MonitorHistory>,
+        scheduled: bool,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Check {
+    history: MonitorHistory,
+    started: DateTime<Utc>,
+    window: Window,
+    ticket: Option<RefreshTicket>,
+    failure: Option<String>,
+}
+
+pub(super) fn run(request: Request) -> Result<Value> {
+    Ok(match request {
+        Request::List => json!(Feed::ALL.map(|feed| json!({
+            "contract": feed.contract(), "direct": direct(feed),
+        }))),
+        Request::Inspect {
+            id,
+            history,
+            cutoff,
+        } => {
+            let at = cutoff
+                .as_deref()
+                .map(parse_cutoff)
+                .transpose()?
+                .unwrap_or_else(Utc::now);
+            serde_json::to_value(pick_history(&id, history)?.as_of(at)?)?
+        }
+        Request::Configure {
+            id,
+            history,
+            threshold,
+            interval,
+        } => {
+            let mut history = pick_history(&id, history)?;
+            ensure!(
+                interval.is_none() || direct(history.feed()),
+                "This provider requires an approved connection for automatic refresh."
+            );
+            let now = Utc::now();
+            history.set_threshold(threshold)?;
+            history.evaluate_threshold(now);
+            if direct(history.feed()) {
+                history.set_schedule(interval, now)?;
+            }
+            json!({"history": history, "view": history.as_of(now)?})
+        }
+        Request::Prepare {
+            id,
+            history,
+            scheduled,
+        } => {
+            let mut history = pick_history(&id, history)?;
+            let started = Utc::now();
+            let window = history.window(started.date_naive());
+            let request = provider_request(history.feed(), window)
+                .context("This provider requires an approved connection for direct refresh.")?;
+            let ticket = if scheduled {
+                let Some(ticket) = history.claim_scheduled(started) else {
+                    return Ok(Value::Null);
+                };
+                Some(ticket)
+            } else {
+                None
+            };
+            json!({ "history": history, "request": request, "started": started, "window": window, "ticket": ticket })
+        }
+    })
+}
+
+pub(super) fn finish(check: Check, data: &[u8]) -> Result<Value> {
+    let Check {
+        mut history,
+        started,
+        window,
+        ticket,
+        failure,
+    } = check;
+    let finished = Utc::now().max(started);
+    if let Some(ticket) = ticket
+        && !history.finish_scheduled(ticket, finished)?
+    {
+        return Ok(Value::Null);
+    }
+    let result = match failure {
+        Some(detail) => Err((Health::Unavailable, detail)),
+        None => ProviderBatch::parse(history.feed(), window, data, None)
+            .map_err(|error| (Health::Rejected, error.to_string())),
+    };
+    match result {
+        Ok(batch) => {
+            history.accept(batch, started, finished, finished)?;
+        }
+        Err((health, detail)) => {
+            history.record_failure(Refresh {
+                started_at: started,
+                finished_at: finished,
+                health,
+                detail,
+            })?;
+        }
+    }
+    Ok(json!({"history": history, "view": history.as_of(finished)?}))
+}
+
+fn pick_history(id: &str, history: Option<MonitorHistory>) -> Result<MonitorHistory> {
+    let feed: Feed = id.parse()?;
+    let history = history.unwrap_or_else(|| MonitorHistory::new(feed));
+    ensure!(
+        history.feed() == feed,
+        "The cached series has the wrong identity."
+    );
+    Ok(history)
+}
+
+fn direct(feed: Feed) -> bool {
+    matches!(
+        feed,
+        Feed::EcbEstr
+            | Feed::BisCreditRatio
+            | Feed::BisCreditGap
+            | Feed::NyFedSofr
+            | Feed::NyFedSofr99
+            | Feed::NyFedEffr
+            | Feed::NyFedObfr
+    )
+}
+
+fn provider_request(feed: Feed, window: Window) -> Option<Value> {
+    let Window { from, through } = window;
+    Some(match feed {
+        Feed::EcbEstr => json!({
+            "url": "https://data-api.ecb.europa.eu/service/data/EST/B.EU000A2X2A25.WT",
+            "parameters": {"startPeriod": from, "endPeriod": through, "format": "csvdata"},
+        }),
+        Feed::BisCreditRatio | Feed::BisCreditGap => {
+            let key = if feed == Feed::BisCreditRatio {
+                "Q.US.P.A.A"
+            } else {
+                "Q.US.P.A.C"
+            };
+            json!({
+                "url": format!("https://stats.bis.org/api/v1/data/BIS,WS_CREDIT_GAP,1.0/{key}"),
+                "parameters": {"startPeriod": quarter(from), "endPeriod": quarter(through), "format": "csv"},
+                "accept": "application/vnd.sdmx.data+csv;version=2.0.0",
+            })
+        }
+        Feed::NyFedSofr | Feed::NyFedSofr99 | Feed::NyFedEffr | Feed::NyFedObfr => {
+            let kind = match feed {
+                Feed::NyFedEffr => "unsecured/effr",
+                Feed::NyFedObfr => "unsecured/obfr",
+                _ => "secured/sofr",
+            };
+            json!({
+                "url": format!("https://markets.newyorkfed.org/api/rates/{kind}/search.json"),
+                "parameters": {"startDate": from.format("%m/%d/%Y").to_string(), "endDate": through.format("%m/%d/%Y").to_string(), "type": "rate"},
+            })
+        }
+        _ => return None,
+    })
+}
+
+fn quarter(date: NaiveDate) -> String {
+    format!("{:04}-Q{}", date.year(), (date.month() - 1) / 3 + 1)
+}

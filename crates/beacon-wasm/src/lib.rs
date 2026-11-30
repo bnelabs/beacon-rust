@@ -9,6 +9,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
 
+mod monitor;
+
 #[path = "../../beacon/src/model_inventory.rs"]
 mod model_inventory;
 #[cfg(target_arch = "wasm32")]
@@ -61,6 +63,7 @@ enum Request {
     Models {
         id: Option<String>,
     },
+    Monitor(Box<monitor::Request>),
 }
 
 #[derive(Deserialize)]
@@ -96,6 +99,16 @@ pub fn render_report(format: &str, report_json: &str) -> std::result::Result<Vec
             "xlsx" => reports::spreadsheet(&verified),
             _ => anyhow::bail!("Choose a PDF or spreadsheet report."),
         }
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
+/// Certify the exact bytes retrieved by the browser and bind them to a refresh attempt.
+#[wasm_bindgen]
+pub fn finish_monitor(check_json: &str, payload: &[u8]) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let check = serde_json::from_str(check_json)?;
+        Ok(serde_json::to_string(&monitor::finish(check, payload)?)?)
     };
     execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }
@@ -168,6 +181,7 @@ fn run(request: Request) -> Result<Value> {
             }
             None => serde_json::to_value(model_inventory::CARDS)?,
         },
+        Request::Monitor(request) => monitor::run(*request)?,
     })
 }
 

@@ -1,4 +1,5 @@
 import { readWorkspace, saveWorkspace, workspaces } from "./workspace.js";
+import { monitoring } from "./monitor.js";
 
 const get = (id) => document.getElementById(id);
 const worker = new Worker(new URL("./engine.js", import.meta.url), { type: "module" });
@@ -32,15 +33,17 @@ function run(request) {
 }
 
 const pages = Array.from(document.querySelectorAll("main > section"));
+const monitor = monitoring({ run, currentWorkspace: () => workspaceId, perform, status });
 function navigate() {
   const id = location.hash.slice(1);
-  const page = pages.find((item) => item.id === id) ?? pages[0];
+  const page = pages.find((item) => item.id === id) ?? get("data");
   for (const item of pages) item.hidden = item !== page;
   for (const link of document.querySelectorAll("nav a")) {
     if (link.hash === "#" + page.id) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   if (page.id === "scenarios" && !get("models").children.length) void loadModels();
+  if (page.id === "monitoring") void monitor.open();
 }
 window.addEventListener("hashchange", navigate);
 navigate();
@@ -230,6 +233,7 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   workspaceId = target.value;
   get("data-result").hidden = true;
   reports.delete("data");
+  monitor.clear();
   try { await loadWorkspace(); } catch (error) { status("workspace-status", error.message, true); }
 });
 
@@ -350,6 +354,7 @@ get("restore-form").addEventListener("submit", (event) => {
     const title = "Restored workspace " + archive.created_at.slice(0, 10);
     await saveWorkspace({ id, title, revision: 0, state: archive.state });
     workspaceId = id;
+    monitor.clear();
     await loadWorkspace();
     return "Backup verified and opened as a separate workspace.";
   }, event.submitter);

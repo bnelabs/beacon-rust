@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatch, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
+import { dispatch, finish_monitor, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
 
 initSync({ module: readFileSync(new URL("../../dist/site/pkg/beacon_wasm_bg.wasm", import.meta.url)) });
 const run = (request) => JSON.parse(dispatch(JSON.stringify(request)));
@@ -45,4 +45,23 @@ test("the calculation reports and model inventory use the shared Rust routines",
     assert.deepEqual(run({ action: "replay_scenario", kind, report }), report);
   }
   assert.equal(run({ action: "models", id: "price-impact" }).id, "price-impact");
+});
+
+test("monitoring certifies exact provider bytes and stores a scheduled alert", () => {
+  const call = (operation, args = {}) => run({ action: "monitor", operation, ...args });
+  const id = "nyfed-sofr";
+  assert.equal(call("list").filter((feed) => feed.direct).length, 7);
+  const { history } = call("configure", {
+    id, interval: 2, threshold: { direction: "at_or_above", amount: 3 },
+  });
+  const { started, window, ticket, history: claimed } = call("prepare", { id, history, scheduled: true });
+  const source = new Uint8Array(Buffer.from(JSON.stringify({
+    refRates: [{ effectiveDate: window.through, type: "SOFR", percentRate: 3.13 }],
+  })));
+  const { history: saved, view } = JSON.parse(finish_monitor(JSON.stringify({ started, window, ticket, history: claimed }), source));
+  assert.equal(view.observations[0].observation.value, 3.13);
+  assert.equal(view.alerts.length, 1);
+  assert.equal(call("prepare", { id, history: saved, scheduled: true }), null);
+  assert.deepEqual(call("inspect", { id, history: saved }).alerts, view.alerts);
+  assert.throws(() => call("prepare", { id: "boe-bank-rate", scheduled: false }), /requires an approved connection/);
 });
