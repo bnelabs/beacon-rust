@@ -11,7 +11,10 @@ use rmcp::{
 use serde_json::Value;
 use tokio::sync::Semaphore;
 
-use crate::model_tools::{self, ClearingArgs, ModelArgs, SalesArgs, Tools};
+use crate::model_tools::{
+    self, ClearingArgs, InspectFeed, ModelArgs, RefreshFeed, SalesArgs, ScheduleFeed,
+    ThresholdFeed, Tools,
+};
 
 #[derive(Clone)]
 struct Server {
@@ -20,7 +23,12 @@ struct Server {
 }
 
 pub(crate) fn catalogue() -> Vec<Tool> {
-    Server::tool_router().list_all()
+    // Direct inference requests use the bounded calculation tools. Monitoring is a separate MCP grant.
+    Server::tool_router()
+        .list_all()
+        .into_iter()
+        .filter(|tool| !tool.name.starts_with("monitor_"))
+        .collect()
 }
 
 pub(crate) fn serve(tools: Tools) -> Result<()> {
@@ -40,6 +48,74 @@ pub(crate) fn serve(tools: Tools) -> Result<()> {
 
 #[tool_router]
 impl Server {
+    #[tool(
+        description = "List the official monitoring series and their published units, freshness windows and IDs.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn monitor_list(&self) -> Result<CallToolResult, ErrorData> {
+        Ok(CallToolResult::structured(model_tools::list_monitoring()))
+    }
+
+    #[tool(
+        description = "Read a feed's cached observations, freshness, alert history and evidence at a cutoff in the authorized monitoring workspace.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn monitor_inspect(
+        &self,
+        Parameters(args): Parameters<InspectFeed>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.inspect_monitoring(args)).await
+    }
+
+    #[tool(
+        description = "Fetch and certify one feed from its official provider. Requires permission to change monitoring.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = true
+        )
+    )]
+    async fn monitor_refresh(
+        &self,
+        Parameters(args): Parameters<RefreshFeed>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.refresh_monitoring(args)).await
+    }
+
+    #[tool(
+        description = "Set or turn off a feed's automatic refresh while its workspace is open. Requires permission to change monitoring.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn monitor_schedule(
+        &self,
+        Parameters(args): Parameters<ScheduleFeed>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.schedule_monitoring(args))
+            .await
+    }
+
+    #[tool(
+        description = "Set or clear a threshold in a feed's published units. Requires permission to change monitoring.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn monitor_threshold(
+        &self,
+        Parameters(args): Parameters<ThresholdFeed>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.threshold_monitoring(args))
+            .await
+    }
+
     #[tool(
         description = "List up to 100 datasets in the workspace chosen for this connection.",
         annotations(read_only_hint = true, open_world_hint = false)

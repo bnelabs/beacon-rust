@@ -1,7 +1,9 @@
+mod monitoring;
+
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, calibration, fire_sale, parse_cutoff};
+use beacon_core::{Assumptions, EXAMPLE_BEFORE, Run, calibration, fire_sale, parse_cutoff, study};
 use rmcp::schemars::{self, JsonSchema};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -10,18 +12,25 @@ use crate::model_inventory;
 use crate::store::{Store, read_bounded};
 use crate::workflow::{Selection, inspect, parse_endowment, preview};
 
+pub(crate) use monitoring::{
+    InspectFeed, MonitoringScope, RefreshFeed, ScheduleFeed, ThresholdFeed, list_monitoring,
+};
+
 #[derive(Clone, Default)]
 pub(crate) struct Tools {
     pub workspace: Option<PathBuf>,
     pub sale_history: Option<PathBuf>,
     pub fire_sale_scenario: Option<PathBuf>,
+    pub monitoring: Option<MonitoringScope>,
 }
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ClearingArgs {
-    /// Dataset ID from list_datasets. Omit for the synthetic three-bank example.
+    /// Workspace dataset ID from list_datasets.
     pub dataset: Option<String>,
+    /// Use the public March 2023 study. With no dataset or study, use the three-bank test fixture.
+    pub public_study: Option<bool>,
     /// An exact UTC date or timestamp. Required for a workspace dataset.
     pub known_by: Option<String>,
     /// Optional override written as INSTITUTION=AMOUNT in the dataset's currency.
@@ -60,14 +69,25 @@ impl Tools {
     }
 
     pub(crate) fn list_datasets(&self) -> Result<Value> {
-        let Some(path) = &self.workspace else {
-            return Ok(json!({"datasets": [], "sample_available": true}));
-        };
-        let entries =
-            Store::readonly_catalogue(path).context("Read the selected workspace catalogue.")?;
+        let entries = self
+            .workspace
+            .as_ref()
+            .map(|path| {
+                Store::readonly_catalogue(path).context("Read the selected workspace catalogue.")
+            })
+            .transpose()?
+            .unwrap_or_default();
         Ok(json!({
             "total": entries.len(),
             "sample_available": true,
+            "public_study": {
+                "id": study::ID,
+                "title": "March 2023 cross-border banking study",
+                "known_by": study::KNOWN_BY,
+                "scope": "90 public BIS claims across ten banking systems, with assumed outside cash",
+                "run_arguments": {"public_study": true},
+                "funding_freeze_arguments": {"public_study": true, "endowment": "FR=0"},
+            },
             "datasets": entries.into_iter().take(100).map(|(id, title)| json!({"id":id,"title":title})).collect::<Vec<_>>(),
         }))
     }
@@ -77,6 +97,7 @@ impl Tools {
             bail!("An endowment override applies when running clearing.");
         }
         let snapshot = self.clearing_snapshot(&args)?;
+        let public_study = args.public_study.unwrap_or(false);
         let edition = snapshot.inputs.network.as_ref();
         Ok(json!({
             "data_kind": snapshot.inputs.manifest.data_kind,
@@ -90,6 +111,10 @@ impl Tools {
             "network_revision": edition.map(|record| record.data.revision),
             "network_available": edition.is_some(),
             "currency": snapshot.inputs.manifest.network.unit,
+            "dataset_id": snapshot.inputs.manifest.dataset_id,
+            "network_source": public_study.then_some(&snapshot.inputs.manifest.network.source),
+            "network_assumptions": public_study.then_some(&snapshot.inputs.manifest.network.terms),
+            "network_links": edition.map(|record| record.data.liabilities.len()),
         }))
     }
 
@@ -102,6 +127,7 @@ impl Tools {
         let result = &run.result;
         Ok(json!({
             "data_kind": run.inputs.manifest.data_kind,
+            "dataset_id": run.inputs.manifest.dataset_id,
             "currency": run.inputs.manifest.network.unit,
             "known_by": run.inputs.as_of,
             "input_digest": run.certificate.input_digest,
@@ -160,12 +186,23 @@ impl Tools {
     }
 
     fn clearing_snapshot(&self, args: &ClearingArgs) -> Result<crate::workflow::Preview> {
+        if args.public_study.unwrap_or(false) {
+            anyhow::ensure!(
+                args.dataset.is_none(),
+                "Choose the public study or a workspace dataset."
+            );
+            return preview(
+                Path::new(""),
+                &Selection::PublicStudy,
+                args.known_by.as_deref().unwrap_or(study::KNOWN_BY),
+            );
+        }
         match &args.dataset {
             Some(id) => {
                 let path = self
                     .workspace
                     .as_deref()
-                    .context("This connection only has access to the synthetic example.")?;
+                    .context("This connection has access to bundled examples.")?;
                 let cutoff = args
                     .known_by
                     .as_deref()

@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use beacon_core::backup::{Archive, State};
@@ -17,8 +18,8 @@ use chrono::{DateTime, Utc};
 pub use legacy_jobs::Summary as ArchivedJobSummary;
 pub(crate) use queue::Finish as JobFinish;
 use redb::{
-    Database, ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable, TableDefinition,
-    TableError,
+    Database, DatabaseError, ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable,
+    TableDefinition, TableError,
 };
 
 const STORE_VERSION: u32 = 1;
@@ -40,19 +41,23 @@ impl Store {
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             fs::create_dir_all(parent).with_context(|| format!("Create {}", parent.display()))?;
         }
-        let db = Database::builder()
-            .set_cache_size(16 * MIB as usize)
-            .create(path)
-            .with_context(|| format!("Open dataset store at {}", path.display()))?;
+        let db = open_when_available(|| {
+            Database::builder()
+                .set_cache_size(16 * MIB as usize)
+                .create(path)
+        })
+        .with_context(|| format!("Open dataset store at {}", path.display()))?;
         Self::prepare(db)
     }
 
     #[cfg(target_os = "macos")]
     pub fn open_existing(path: &Path) -> Result<Self> {
-        let db = Database::builder()
-            .set_cache_size(16 * MIB as usize)
-            .open(path)
-            .with_context(|| format!("Open workspace at {}", path.display()))?;
+        let db = open_when_available(|| {
+            Database::builder()
+                .set_cache_size(16 * MIB as usize)
+                .open(path)
+        })
+        .with_context(|| format!("Open workspace at {}", path.display()))?;
         require_workspace(&db)?;
         Self::prepare(db)
     }
@@ -87,13 +92,13 @@ impl Store {
     }
 
     pub(crate) fn readonly_catalogue(path: &Path) -> Result<Vec<(String, String)>> {
-        let database = ReadOnlyDatabase::open(path)?;
+        let database = open_when_available(|| ReadOnlyDatabase::open(path))?;
         require_workspace(&database)?;
         read_catalogue(&database.begin_read()?)
     }
 
     pub fn archive_existing(path: &Path) -> Result<Archive> {
-        let db = ReadOnlyDatabase::open(path)
+        let db = open_when_available(|| ReadOnlyDatabase::open(path))
             .with_context(|| format!("Read workspace at {}", path.display()))?;
         require_workspace(&db)?;
         let txn = db.begin_read()?;
@@ -314,19 +319,37 @@ impl Store {
     }
 
     pub(crate) fn readonly_dataset(path: &Path, name: &str) -> Result<Dataset> {
-        let database = ReadOnlyDatabase::open(path)?;
+        let database = open_when_available(|| ReadOnlyDatabase::open(path))?;
         require_workspace(&database)?;
         read_dataset(&database.begin_read()?, name)
     }
 
     pub fn history(&self, feed: Feed) -> Result<MonitorHistory> {
-        let txn = self.0.begin_read()?;
-        let table = txn.open_table(MONITOR)?;
-        let history = table
-            .get(feed.contract().id)?
-            .map(|stored| serde_json::from_slice(stored.value()))
-            .transpose()?;
-        Ok(history.unwrap_or_else(|| MonitorHistory::new(feed)))
+        read_monitor_history(&self.0.begin_read()?, feed)
+    }
+
+    pub(crate) fn readonly_monitor_history(path: &Path, feed: Feed) -> Result<MonitorHistory> {
+        let database = Self::read_workspace(path)?;
+        read_monitor_history(&database.begin_read()?, feed)
+    }
+
+    pub(crate) fn read_workspace(path: &Path) -> Result<ReadOnlyDatabase> {
+        let database = open_when_available(|| ReadOnlyDatabase::open(path))?;
+        require_workspace(&database)?;
+        Ok(database)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn readonly_monitor_histories(
+        path: &Path,
+        feeds: &[Feed],
+    ) -> Result<Vec<MonitorHistory>> {
+        let database = Self::read_workspace(path)?;
+        let txn = database.begin_read()?;
+        feeds
+            .iter()
+            .map(|&feed| read_monitor_history(&txn, feed))
+            .collect()
     }
 
     pub(crate) fn news(&self) -> Result<NewsHistory> {
@@ -511,6 +534,33 @@ fn decode_exposure(key: ExposureKey<'_>, bytes: &[u8]) -> Result<ImportedExposur
 pub fn default_path() -> Result<PathBuf> {
     let base = std::env::home_dir().context("Locate your home directory or pass --db.")?;
     Ok(base.join("Library/Application Support/BEACON/beacon.redb"))
+}
+
+fn open_when_available<T>(
+    mut open: impl FnMut() -> std::result::Result<T, DatabaseError>,
+) -> std::result::Result<T, DatabaseError> {
+    for _ in 0..20 {
+        match open() {
+            Err(DatabaseError::DatabaseAlreadyOpen) => {
+                std::thread::sleep(Duration::from_millis(15))
+            }
+            result => return result,
+        }
+    }
+    open()
+}
+
+fn read_monitor_history(txn: &ReadTransaction, feed: Feed) -> Result<MonitorHistory> {
+    let table = match txn.open_table(MONITOR) {
+        Ok(table) => table,
+        Err(TableError::TableDoesNotExist(_)) => return Ok(MonitorHistory::new(feed)),
+        Err(error) => return Err(error.into()),
+    };
+    let history = table
+        .get(feed.contract().id)?
+        .map(|stored| serde_json::from_slice(stored.value()))
+        .transpose()?;
+    Ok(history.unwrap_or_else(|| MonitorHistory::new(feed)))
 }
 
 pub fn read_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {

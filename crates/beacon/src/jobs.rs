@@ -84,20 +84,6 @@ pub(crate) fn drain(
 }
 
 pub(crate) fn with_store<T>(db: &Path, use_store: impl FnOnce(&Store) -> Result<T>) -> Result<T> {
-    for _ in 0..20 {
-        match Store::open(db) {
-            Ok(store) => return use_store(&store),
-            Err(error)
-                if matches!(
-                    error.downcast_ref::<redb::DatabaseError>(),
-                    Some(redb::DatabaseError::DatabaseAlreadyOpen)
-                ) =>
-            {
-                std::thread::sleep(Duration::from_millis(15))
-            }
-            Err(error) => return Err(error),
-        }
-    }
     use_store(&Store::open(db)?)
 }
 

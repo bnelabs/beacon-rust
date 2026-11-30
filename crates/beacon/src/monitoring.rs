@@ -2,7 +2,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::Result;
-use beacon_core::monitoring::{Feed, Health, ProviderBatch, Refresh, Threshold, View, Window};
+use beacon_core::monitoring::{
+    Direction, Feed, Health, ProviderBatch, Refresh, RefreshTicket, Threshold, View, Window,
+};
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::{Agent, Body, http::Response};
@@ -22,40 +24,118 @@ pub fn views(db: &Path, feeds: &[Feed], cutoff: DateTime<Utc>) -> Result<Vec<Vie
         .collect()
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn cached_views(db: &Path, feeds: &[Feed], cutoff: DateTime<Utc>) -> Result<Vec<View>> {
+    Store::readonly_monitor_histories(db, feeds)?
+        .iter()
+        .map(|history| Ok(history.as_of(cutoff)?))
+        .collect()
+}
+
 pub fn set_threshold(db: &Path, feed: Feed, rule: Option<Threshold>) -> Result<()> {
-    Store::open(db)?.update_history(feed, |history| Ok(history.set_threshold(rule)?))
+    Store::open(db)?.update_history(feed, |history| {
+        history.set_threshold(rule)?;
+        history.evaluate_threshold(Utc::now());
+        Ok(())
+    })
+}
+
+pub fn set_schedule(db: &Path, feed: Feed, hours: Option<u16>) -> Result<()> {
+    Store::open(db)?.update_history(feed, |history| Ok(history.set_schedule(hours, Utc::now())?))
+}
+
+pub(crate) fn threshold_rule(
+    above: Option<f64>,
+    below: Option<f64>,
+    clear: bool,
+) -> Result<Option<Threshold>> {
+    match (above, below, clear) {
+        (Some(amount), None, false) => Ok(Some(Threshold {
+            direction: Direction::AtOrAbove,
+            amount,
+        })),
+        (None, Some(amount), false) => Ok(Some(Threshold {
+            direction: Direction::AtOrBelow,
+            amount,
+        })),
+        (None, None, true) => Ok(None),
+        _ => anyhow::bail!(
+            "Choose one action: set a threshold at or above a value, set it at or below a value, or clear it."
+        ),
+    }
+}
+
+pub(crate) fn schedule_interval(hours: Option<u16>, off: bool) -> Result<Option<u16>> {
+    match (hours, off) {
+        (Some(hours), false) => Ok(Some(hours)),
+        (None, true) => Ok(None),
+        _ => anyhow::bail!("Choose an interval in hours or turn off automatic refresh."),
+    }
 }
 
 pub fn refresh(db: &Path, feeds: &[Feed]) -> Result<Vec<View>> {
     let agent = provider_agent();
     for &feed in feeds {
-        let started = Utc::now();
-        let window = Store::open(db)?.history(feed)?.window(started.date_naive());
-        let response = fetch(&agent, feed, window);
-        let received = Utc::now().max(started);
-        let certified = response.and_then(|(data, metadata)| {
-            ProviderBatch::parse(feed, window, &data, metadata.as_deref())
-                .map_err(|error| (Health::Rejected, error.to_string()))
-        });
-        let finished = Utc::now().max(received);
-        Store::open(db)?.update_history(feed, |history| {
-            match certified {
-                Ok(batch) => {
-                    history.accept(batch, started, received, finished)?;
-                }
-                Err((health, detail)) => {
-                    history.record_failure(Refresh {
-                        started_at: started,
-                        finished_at: finished,
-                        health,
-                        detail,
-                    })?;
-                }
-            }
-            Ok(())
-        })?;
+        refresh_feed(db, feed, None, |window| fetch(&agent, feed, window))?;
     }
     views(db, feeds, Utc::now())
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn refresh_if_due(db: &Path, feed: Feed) -> Result<()> {
+    run_if_due(db, feed, |window| fetch(&provider_agent(), feed, window))
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn run_if_due(
+    db: &Path,
+    feed: Feed,
+    request: impl FnOnce(Window) -> FetchResult<(Vec<u8>, Option<Vec<u8>>)>,
+) -> Result<()> {
+    let ticket =
+        Store::open(db)?.update_history(feed, |history| Ok(history.claim_scheduled(Utc::now())))?;
+    if let Some(ticket) = ticket {
+        refresh_feed(db, feed, Some(ticket), request)?;
+    }
+    Ok(())
+}
+
+fn refresh_feed(
+    db: &Path,
+    feed: Feed,
+    ticket: Option<RefreshTicket>,
+    request: impl FnOnce(Window) -> FetchResult<(Vec<u8>, Option<Vec<u8>>)>,
+) -> Result<()> {
+    let started = ticket.map_or_else(Utc::now, |ticket| ticket.started_at);
+    let window = Store::open(db)?.history(feed)?.window(started.date_naive());
+    let response = request(window);
+    let received = Utc::now().max(started);
+    let certified = response.and_then(|(data, metadata)| {
+        ProviderBatch::parse(feed, window, &data, metadata.as_deref())
+            .map_err(|error| (Health::Rejected, error.to_string()))
+    });
+    let finished = Utc::now().max(received);
+    Store::open(db)?.update_history(feed, |history| {
+        if let Some(ticket) = ticket
+            && !history.finish_scheduled(ticket, finished)?
+        {
+            return Ok(());
+        }
+        match certified {
+            Ok(batch) => {
+                history.accept(batch, started, received, finished)?;
+            }
+            Err((health, detail)) => {
+                history.record_failure(Refresh {
+                    started_at: started,
+                    finished_at: finished,
+                    health,
+                    detail,
+                })?;
+            }
+        }
+        Ok(())
+    })
 }
 
 pub(crate) fn provider_agent() -> Agent {
@@ -63,7 +143,7 @@ pub(crate) fn provider_agent() -> Agent {
         .https_only(true)
         .max_redirects(0)
         .timeout_global(Some(REQUEST_TIMEOUT))
-        .user_agent("BEACON-Rust/0.1")
+        .user_agent(concat!("BEACON-Rust/", env!("CARGO_PKG_VERSION")))
         .tls_config(
             TlsConfig::builder()
                 .provider(TlsProvider::NativeTls)
@@ -249,4 +329,38 @@ pub fn save_fred_key(key: &str) -> Result<()> {
     security_framework::passwords::set_generic_password(KEYCHAIN_SERVICE, "fred", key.as_bytes())
         .map_err(|_| anyhow::anyhow!("macOS Keychain could not save the FRED key."))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scheduled_refresh_commits_the_next_due_time_and_new_alert_together() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = folder.path().join("test.redb");
+        let feed = Feed::NyFedSofr;
+        let cutoff = Utc::now();
+        set_threshold(&db, feed, threshold_rule(Some(3.0), None, false).unwrap()).unwrap();
+        set_schedule(&db, feed, Some(2)).unwrap();
+        run_if_due(&db, feed, |window| {
+            let json = serde_json::json!({
+                "refRates": [{"effectiveDate": window.through, "type": "SOFR", "percentRate": 3.13}],
+            });
+            Ok((serde_json::to_vec(&json).unwrap(), None))
+        }).unwrap();
+        let history = Store::readonly_monitor_history(&db, feed).unwrap();
+        let state = history.as_of(Utc::now()).unwrap();
+        let schedule = state.schedule.unwrap();
+        let finished = schedule.last_check.unwrap().finished_at.unwrap();
+        assert_eq!(schedule.due_at, finished + chrono::TimeDelta::hours(2));
+        assert_eq!(state.observations.len(), 1);
+        assert_eq!(state.alerts.len(), 1);
+        assert!(history.as_of(cutoff).unwrap().alerts.is_empty());
+        run_if_due(&db, feed, |_| {
+            panic!("the completed slot must not fetch again")
+        })
+        .unwrap();
+        assert!(Store::archive_existing(&db).is_ok());
+    }
 }

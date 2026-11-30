@@ -58,6 +58,12 @@ impl Harness {
                 args.extend([flag.into(), absolute_text(path)?]);
             }
         }
+        if let Some(scope) = &tools.monitoring {
+            args.extend(["--monitoring-db".into(), absolute_text(&scope.workspace)?]);
+            if scope.allow_changes {
+                args.push("--allow-monitoring-changes".into());
+            }
+        }
 
         let (format, instructions, text) = match self {
             Self::Codex | Self::ClaudeCode => {

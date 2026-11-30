@@ -31,9 +31,14 @@ def reference_module(path, name):
     return kernel
 
 
-def verify_local_tools(binary, root, version, modern=False):
+def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, manage=False):
+    arguments = [str(binary), "mcp"]
+    if monitoring_db:
+        arguments.extend(("--monitoring-db", str(monitoring_db)))
+    if manage:
+        arguments.append("--allow-monitoring-changes")
     with subprocess.Popen(
-        [str(binary), "mcp"], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        arguments, cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, text=True,
     ) as client:
         def send(method, parameters, request_id=None):
@@ -76,15 +81,19 @@ def verify_local_tools(binary, root, version, modern=False):
             assert {tool["name"] for tool in listed} == {
                 "list_datasets", "inspect_cutoff", "run_clearing", "describe_models",
                 "fit_sale_impact", "run_fitted_fire_sale",
+                "monitor_list", "monitor_inspect", "monitor_refresh", "monitor_schedule",
+                "monitor_threshold",
             }
-            assert all(tool["annotations"]["readOnlyHint"] for tool in listed)
+            assert {tool["name"] for tool in listed if not tool["annotations"]["readOnlyHint"]} == {
+                "monitor_refresh", "monitor_schedule", "monitor_threshold",
+            }
             def call(name, arguments, request_id):
                 return send("tools/call", {"name": name, "arguments": arguments}, request_id)["result"]
 
             sample = call("run_clearing", {"known_by": "2025-01-06"}, 3)["structuredContent"]
             assert sample["unpaid"] == 14.0 and sample["residual"] == 0.0
             denied = call("run_clearing", {"dataset": "unshared", "known_by": "2025-01-06"}, 4)
-            assert denied["isError"] and "only has access" in denied["content"][0]["text"]
+            assert denied["isError"] and "bundled examples" in denied["content"][0]["text"]
             fit = call("fit_sale_impact", {}, 5)["structuredContent"]
             assert math.isclose(fit["fit_with_reduced_outlier_weight"]["price_impact"], 4 / 7, abs_tol=1e-12)
             assert fit["meets_scenario_check"] is True and fit["scenario_check_failure"] is None
@@ -101,6 +110,28 @@ def verify_local_tools(binary, root, version, modern=False):
             inspection = call("inspect_cutoff", {"known_by": "2025-01-06"}, 10)["structuredContent"]
             assert inspection["missing_observation_count"] <= inspection["observation_count"]
             assert inspection["certification_policy"]
+            public_study = call("list_datasets", {}, 11)["structuredContent"]["public_study"]
+            assert public_study["id"] == "bis-march-2023"
+            freeze = call("run_clearing", public_study["funding_freeze_arguments"], 12)["structuredContent"]
+            assert math.isclose(freeze["unpaid"], 154_716_190_469.91418, abs_tol=0.01)
+            details = call("inspect_cutoff", {"public_study": True}, 13)["structuredContent"]
+            assert details["network_links"] == 90 and "Bank for International Settlements" in details["network_source"]
+            series = call("monitor_list", {}, 14)["structuredContent"]["feeds"]
+            assert {feed["id"] for feed in series} >= {"ecb-estr", "nyfed-sofr", "bls-cpi"}
+            scope = {"feed": "ecb-estr"}
+            inspection = call("monitor_inspect", scope, 15)
+            if monitoring_db is None:
+                assert inspection["isError"] and "outside the scope" in inspection["content"][0]["text"]
+            else:
+                assert inspection["structuredContent"]["contract"]["id"] == "ecb-estr"
+            if manage:
+                scheduled = call("monitor_schedule", {**scope, "every_hours": 6}, 16)["structuredContent"]
+                assert scheduled["schedule"]["every_hours"] == 6
+                threshold = call("monitor_threshold", {**scope, "above": 8.5}, 17)["structuredContent"]
+                assert threshold["threshold"]["amount"] == 8.5
+            else:
+                assert call("monitor_refresh", scope, 16)["isError"]
+                assert call("monitor_schedule", {**scope, "every_hours": 6}, 17)["isError"]
         finally:
             client.stdin.close()
             try:
@@ -110,6 +141,37 @@ def verify_local_tools(binary, root, version, modern=False):
                 client.wait()
     assert client.returncode == 0, "MCP server failed to exit after stdin closed"
     print("The local MCP client discovered BEACON tools, ran clearing and fitting, and refused unshared inputs.")
+
+
+def verify_public_study(command, kernel, root):
+    files = root / "public-study-files"
+    assert set(command("starter-files", "--study", "--output", files)["files"]) == {
+        "manifest.json", "observations.csv", "exposures.csv", "bis-claims.csv", "README.md",
+    }
+    assert sha256((files / "bis-claims.csv").read_bytes()).hexdigest() == (
+        "ef48313f1b82dd3e06f2b226a2a2bf2e3e1611f353cda67af0261ed92fe03501"
+    )
+    command("study", "--cutoff", "2026-11-29", error="No certified network edition")
+    baseline = command("study")
+    output = root / "public-study-result"
+    freeze = command("study", "--funding-freeze", "--output", output)
+    assert freeze == command("replay", output / "result.json")
+    assert freeze["certificate"] == baseline["certificate"]
+    assert baseline["result"]["total_shortfall"] == 0
+    assert freeze["result"]["residual_max_abs"] < 0.001
+    network = freeze["inputs"]["network"]["data"]
+    ids = [row["institution"] for row in network["endowments"]]
+    assert len(ids) == 10 and len(network["liabilities"]) == 90
+    matrix = np.zeros((len(ids), len(ids)))
+    for row in network["liabilities"]:
+        matrix[ids.index(row["debtor"]), ids.index(row["creditor"])] = row["amount"] / 1e9
+    cash = [0 if row["institution"] == "FR" else row["amount"] / 1e9 for row in network["endowments"]]
+    comparison = kernel.sequential_clearing(matrix, cash, node_ids=ids)
+    assert comparison.converged
+    payments = [row["paid"] / 1e9 for row in freeze["result"]["institutions"]]
+    np.testing.assert_allclose(payments, comparison.payments, atol=1e-7, rtol=0)
+    assert [row["defaulted"] for row in freeze["result"]["institutions"]] == comparison.defaulted.tolist()
+    print("The public BIS study preserved 90 bilateral claims and agreed with the pinned clearing kernel.")
 
 
 def verify_assistant_provider(binary, root):
@@ -136,7 +198,9 @@ def verify_assistant_provider(binary, root):
             assert self.path == "/v1/chat/completions"
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             assert body["model"] == "synthetic-tool-model" and body["max_completion_tokens"] > 0
-            assert {"run_clearing", "fit_sale_impact"} <= {item["function"]["name"] for item in body["tools"]}
+            tool_names = {item["function"]["name"] for item in body["tools"]}
+            assert {"run_clearing", "fit_sale_impact"} <= tool_names
+            assert not any(name.startswith("monitor_") for name in tool_names)
             if body["messages"][-1]["role"] == "user":
                 steps.append("task")
                 calls = [
@@ -888,8 +952,15 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         assert command("job", "list", workspace=restored_db) == settled
         assert command("job", "result", queued["id"], workspace=restored_db) == early
         verify_legacy_exports(command, root, fixture.parent, parquet_manifest)
+        verify_public_study(command, kernel, root)
         verify_local_tools(binary, root, version)
         verify_local_tools(binary, root, version, modern=True)
+        monitoring_scope = root / "mcp-monitoring.redb"
+        command("monitor", "status", workspace=monitoring_scope)
+        verify_local_tools(binary, root, version, monitoring_db=monitoring_scope)
+        verify_local_tools(binary, root, version, monitoring_db=monitoring_scope, manage=True)
+        saved = command("monitor", "status", "--feed", "ecb-estr", workspace=monitoring_scope)[0]
+        assert saved["schedule"]["every_hours"] == 6 and saved["threshold"]["amount"] == 8.5
         verify_assistant_provider(binary, root)
         command("backup", "restore", backup_file, restored_db, error="Choose a new file")
         print("A fresh restored database preserved the certified cutoff and monitoring threshold.")
