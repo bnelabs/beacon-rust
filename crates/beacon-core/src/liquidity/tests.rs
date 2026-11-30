@@ -1,0 +1,99 @@
+use super::*;
+use chrono::{Days, Utc};
+
+#[test]
+fn provider_parts_pin_period_and_identity() {
+    let market = Market::Us;
+    let selection = Selection {
+        from: date(2018, 4, 3),
+        through: date(2019, 1, 2),
+        markets: vec![market],
+    };
+    let requests = plan(&selection).unwrap();
+    assert_eq!(requests.len(), 4);
+    assert!(
+        requests[0]
+            .url
+            .ends_with("startDate=04/03/2018&endDate=12/31/2018&type=all")
+    );
+    let raw = br#"{"refRates":[{"effectiveDate":"2018-04-03","type":"SOFR","percentRate":2,"percentPercentile25":1.5,"percentPercentile99":3,"volumeInBillions":10}]}"#;
+    let batch = Batch::collect(requests[0].part, raw, Utc::now()).unwrap();
+    assert_eq!(batch.observations.len(), 3);
+    assert_eq!(batch.observations[1].value, Some(1.5));
+    assert_eq!(batch.raw_sha256, crate::sha256(raw));
+    assert!(Batch::collect(requests[1].part, raw, Utc::now()).is_err());
+    assert!(Batch::collect(requests[2].part, raw, Utc::now()).is_err());
+    assert!(
+        Report::fit(Input {
+            selection,
+            batches: vec![batch]
+        })
+        .is_err()
+    );
+}
+
+#[test]
+fn ecb_policy_units_are_checked_and_missing_fields_are_visible() {
+    let selection = Selection {
+        from: date(2023, 3, 6),
+        through: date(2023, 3, 7),
+        markets: vec![Market::EuroArea],
+    };
+    let requests = plan(&selection).unwrap();
+    let funding = b"KEY,TIME_PERIOD,OBS_VALUE,OBS_STATUS,CONF_STATUS,UNIT_MEASURE,UNIT_MULT\nEST.B.EU000A2X2A25.WT,2023-03-06,2.405,A,F,PC,0\nEST.B.EU000A2X2A25.WT,2023-03-07,2.405,P,F,PC,0\n";
+    let policy = b"KEY,TIME_PERIOD,OBS_VALUE,OBS_STATUS,OBS_CONF,UNIT_MEASURE,UNIT_MULT\nFM.D.U2.EUR.4F.KR.DFR.LEV,2023-03-06,2.5,A,F,PCPA,0\n";
+    let now = Utc::now();
+    let funding = Batch::collect(requests[0].part, funding, now).unwrap();
+    let invalid_policy = b"KEY,TIME_PERIOD,OBS_VALUE,OBS_STATUS,OBS_CONF,UNIT_MEASURE,UNIT_MULT\nFM.D.U2.EUR.4F.KR.DFR.LEV,2023-03-06,2.5,A,F,EUR,0\n";
+    assert!(Batch::collect(requests[1].part, invalid_policy, now).is_err());
+    let policy = Batch::collect(requests[1].part, policy, now).unwrap();
+    let report = Report::fit(Input {
+        selection,
+        batches: vec![funding, policy],
+    })
+    .unwrap();
+    let market = &report.markets[0];
+    assert_eq!(market.withheld_fields, 1);
+    assert_eq!(market.excluded.len(), 2);
+    assert!(!market.excluded[0].missing.contains(&Signal::EcbDeposit));
+    assert!(market.excluded[1].missing.contains(&Signal::EcbDeposit));
+    assert_eq!(report.replay().unwrap(), report);
+    let mut tampered = report;
+    tampered.markets[0].withheld_fields = 0;
+    assert!(tampered.replay().is_err());
+}
+
+#[test]
+fn held_out_jump_in_several_signals_requires_no_change_in_the_main_spread() {
+    let start = date(2022, 1, 1);
+    let mut days: Vec<_> = (0..350_u64)
+        .map(|index| SessionValues {
+            day: start.checked_add_days(Days::new(index)).unwrap(),
+            values: vec![
+                ((index % 13) as f64) / 10.0,
+                ((index % 11) as f64) / 10.0,
+                ((index % 5) as f64) / 10.0,
+                5.0,
+                10.0,
+            ],
+        })
+        .collect();
+    let fit = features(Market::EuroArea);
+    let (known_fits, known_sessions) = walk_forward(&fit, &days[..340]);
+    days[342].values[2] = -70.0;
+    days[342].values[3] = 2.0;
+    let (fits, sessions) = walk_forward(&fit, &days);
+    assert_eq!(known_sessions, sessions[..known_sessions.len()]);
+    for (earlier, later) in known_fits.iter().zip(fits.iter()) {
+        assert_eq!(earlier.threshold, later.threshold);
+        assert_eq!(earlier.calibration_through, later.calibration_through);
+        assert!(later.training_through < later.calibration_from);
+        assert!(later.calibration_through < later.first_score);
+    }
+    let shock = sessions
+        .iter()
+        .find(|session| session.day == days[342].day)
+        .unwrap();
+    assert!(shock.alert);
+    assert!(!shock.spread_only_alert);
+}

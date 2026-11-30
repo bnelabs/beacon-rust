@@ -7,6 +7,7 @@ pub mod funding;
 mod ingest;
 pub mod layered;
 pub mod legacy;
+pub mod liquidity;
 pub mod locations;
 mod model;
 pub mod monitoring;
