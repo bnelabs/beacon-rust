@@ -29,3 +29,13 @@ For a stress-warning comparison, preserve the archived track-specific lead requi
 A candidate for ranges under changing conditions is adaptive conformal prediction. Compare it with the fixed historical-error interval inside the same study. Check coverage and width during calm and stress periods. Keep its choice of update speed inside the training period. [Adaptive conformal inference study](https://arxiv.org/abs/2106.00170)
 
 The retrospective review and comparison rules are recorded. A new dated vintage dataset, a sealed later evaluation period, and Rust results on that period remain necessary for forecast release.
+
+## First real-data benchmark
+
+The first Rust forecast review will use the Philadelphia Fed's monthly vintage of the seasonally adjusted US Consumer Price Index (PCPI). Each column records the price history available just after that month's release. Use the end of that month as the cutoff. Score the next observation with its value in the following month's archive. Keep missing releases visible and skip them consistently for every comparison. The assessment uses the source's historical availability and records when BEACON acquired the workbook separately. [PCPI data and documentation](https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi)
+
+Reserve January 2012 through December 2018 for choosing future settings. For this comparison, use January 2019 through December 2021 to set the forecast range, and January 2022 through December 2024 as the held-out period. Compare carrying the last value forward, repeating the value from a year earlier, using a model fitted to the previous value (AR(1)), and using a recent median change in prices. Train each fitted method on the 60 most recent consecutive months visible at the cutoff. Report matched counts, average absolute error in index points, paired uncertainty across quarter-length time blocks, and which dates were excluded. For ranges, report how often the observed value falls inside the range and how wide it is.
+
+The published November 2026 workbook was downloaded on 30 November 2026. It contained 337 dated columns. Its SHA-256 was `fb53489950fd362a4f23174d3ccd338c29552cf31f978608ed81997656032f79`.
+
+These fixed rules establish a starting comparison for one indicator. A model can advance only if it improves on both the last-value and AR(1) comparisons on the matched holdout, and its uncertainty and runtime are reported. Broader claims need a separate family of indicators and the stress-warning checks above.

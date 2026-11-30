@@ -31,7 +31,13 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 </details>
 
-## Get started
+## Use in a browser
+
+1. Open the [public app](https://bnelabs.github.io/beacon-rust/) and choose **Import data**. Select your settings and two CSV files, or fetch the files from an HTTPS source you choose. [File format](docs/offline-format-v1.md)
+2. Choose a saved dataset and date. Inspect the available records, run clearing and download a replayable report.
+3. Open **Connections** for optional AI providers and data sources. Use **Workspaces** to save a backup or restore one on the Mac.
+
+## Get started on Apple Silicon
 
 1. Download the app for a Mac with an Apple chip (M series) and macOS 15 or later. [Download the app](https://github.com/bnelabs/beacon-rust/releases/latest/download/BEACON-macos-arm64.zip) · [All release assets](https://github.com/bnelabs/beacon-rust/releases/latest)
 2. Unzip the download and open **BEACON.app**. To verify the zip, save `SHA256SUMS.txt` in the same folder and run `shasum -a 256 -c SHA256SUMS.txt`. Apple notarization is pending. macOS may ask you to review the app in Privacy & Security. [Apple's guidance](https://support.apple.com/en-us/102445)
