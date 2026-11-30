@@ -296,6 +296,9 @@ enum AssistantCommand {
     Models {
         #[command(flatten)]
         connection: ConnectionArgs,
+        /// Include model card links and any tool-capable serving providers.
+        #[arg(long)]
+        details: bool,
     },
     /// Ask a selected model to use BEACON tools.
     Run {
@@ -700,11 +703,19 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
                 fire_sale_scenario,
             },
         )?),
-        AssistantCommand::Models { connection } => {
+        AssistantCommand::Models {
+            connection,
+            details,
+        } => {
             let key = assistant_key(connection.provider);
             let connection =
                 assistant::Connection::new(connection.provider, connection.base_url.as_deref())?;
             let models = connection.models(key.as_deref())?;
+            let models = if details {
+                serde_json::to_value(models)?
+            } else {
+                serde_json::to_value(models.into_iter().map(|model| model.id).collect::<Vec<_>>())?
+            };
             print_json(&serde_json::json!({"host":connection.destination(),"models":models}))
         }
         AssistantCommand::Run {

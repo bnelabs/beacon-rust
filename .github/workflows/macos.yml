@@ -71,11 +71,12 @@ jobs:
             "$RUNNER_TEMP/fire_sale.py" "$RUNNER_TEMP/liquidity_spiral.py" \
             "$RUNNER_TEMP/regulatory.py" "$RUNNER_TEMP/exceptions.py" "$RUNNER_TEMP/network_estimation.py" \
             "$RUNNER_TEMP/beacon-parquet-case/export.json"
-      - name: Benchmark clearing and fire sales
+      - name: Benchmark clearing, fire sales and price fitting
         run: |
           cargo test -p beacon-core --locked --release benchmark_single_layer -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --test layered benchmark_three_layers -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --test fire_sale benchmark_coupled_fire_sale -- --ignored --nocapture
+          cargo test -p beacon-core --locked --release --lib benchmark_bounded_price_fit -- --ignored --nocapture
       - name: Measure desktop launch where a GUI session is available
         run: |
           if ! launchctl print "gui/$(id -u)" >/dev/null 2>&1; then

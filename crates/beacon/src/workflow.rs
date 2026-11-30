@@ -18,6 +18,16 @@ pub struct Preview {
     pub inputs: Vintage,
 }
 
+impl Preview {
+    pub(crate) fn missing_observations(&self) -> usize {
+        self.inputs
+            .observations
+            .iter()
+            .filter(|row| row.data.value.is_none())
+            .count()
+    }
+}
+
 pub fn preview(db: &Path, selection: &Selection, cutoff: &str) -> Result<Preview> {
     let cutoff = parse_cutoff(cutoff)?;
     let data = match selection {

@@ -16,12 +16,26 @@ fi
 
 test "$(uname -m)" = arm64
 test "$(lipo -archs "$binary")" = arm64
+app_version="$("$binary" --version)"
+if [[ ! "$app_version" =~ ^beacon[[:space:]]((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))([-+][A-Za-z0-9.+-]+)?$ ]]; then
+    printf '%s\n' "Could not read the BEACON version from the executable." >&2
+    exit 1
+fi
+release_version="${BASH_REMATCH[1]}"
+build_number="${BEACON_BUILD_NUMBER:-${GITHUB_RUN_NUMBER:-1}}"
+if [[ ! "$build_number" =~ ^[1-9][0-9]*$ ]]; then
+    printf '%s\n' "The macOS build number must be a positive integer." >&2
+    exit 1
+fi
 plutil -lint "$script_dir/../packaging/Info.plist"
 mkdir -p "$output_dir"
 mkdir "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 install -m 755 "$binary" "$app/Contents/MacOS/beacon"
-install -m 644 "$script_dir/../packaging/Info.plist" "$app/Contents/Info.plist"
+info="$app/Contents/Info.plist"
+install -m 644 "$script_dir/../packaging/Info.plist" "$info"
+plutil -insert CFBundleShortVersionString -string "$release_version" "$info"
+plutil -insert CFBundleVersion -string "$build_number" "$info"
 icon_workspace="$(mktemp -d -t beacon-icon)"
 trap 'rm -r -- "$icon_workspace"' EXIT
 icon_set="$icon_workspace/BEACON.iconset"
@@ -44,7 +58,8 @@ if [[ -n "$notary_profile" ]]; then
     submission="$icon_workspace/notarization.zip"
     reply="$icon_workspace/notarization.json"
     ditto -c -k --sequesterRsrc --keepParent "$app" "$submission"
-    xcrun notarytool submit "$submission" --keychain-profile "$notary_profile" +        --wait --timeout 20m --output-format json > "$reply"
+    xcrun notarytool submit "$submission" --keychain-profile "$notary_profile" \
+        --wait --timeout 20m --output-format json > "$reply"
     status="$(plutil -extract status raw -o - "$reply")"
     if [[ "$status" != Accepted ]]; then
         printf '%s\n' "Apple notarization returned $status." >&2

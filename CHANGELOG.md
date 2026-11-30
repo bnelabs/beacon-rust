@@ -1,0 +1,33 @@
+# Changelog
+
+BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-progress 0.x series, minor releases mark new capabilities or compatibility changes. Patch releases fix problems within a minor release. The CLI, local assistant server and macOS app draw their version from the Cargo workspace. The separate macOS build number identifies a packaged build.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-11-30
+
+### Added
+
+- Browse and filter Hugging Face models without a token. Open a model card and choose a listed serving provider that supports BEACON tools.
+- Inspect the price fit's training error, later error, excluded receipts, input checksum and check for use in forced sales. Assistant clients can read model cards and see the same fit check.
+- See reported observations without a value in clearing and monitoring details.
+- See the current version and changelog in the Guide.
+
+### Changed
+
+- Package the macOS app with the version reported by the executable and verify that the changelog and local assistant server match.
+- Explain how to use a signed-in local assistant alongside the option to connect an inference API.
+
+### Fixed
+
+- Correct the notarization command used when Developer ID and notarization credentials are configured.
+
+## [0.1.0] - 2026-11-30
+
+### Added
+
+- Apple Silicon development app and CLI for CSV import, input checks, reviewing earlier data, interbank clearing and replayable exports. Includes a fictional three-bank example.
+- Official rates and indicator monitoring, Federal Reserve release headlines, offline cache and local value thresholds.
+- Seniority clearing, forced sales, price fitting, funding stress, regulatory measures, network estimates and exposure maps.
+- Local backup and restore, selected BEACON 6.2.4 imports, saved clearing jobs and clearing reports in PDF, spreadsheet and replay formats.
+- Model inventory, inference-provider connections and a local Model Context Protocol server for BEACON tools.

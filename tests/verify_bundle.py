@@ -5,6 +5,8 @@ import importlib.util
 import json
 import math
 import os
+import plistlib
+import re
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -29,7 +31,7 @@ def reference_module(path, name):
     return kernel
 
 
-def verify_local_tools(binary, root, modern=False):
+def verify_local_tools(binary, root, version, modern=False):
     with subprocess.Popen(
         [str(binary), "mcp"], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, text=True,
@@ -69,9 +71,11 @@ def verify_local_tools(binary, root, modern=False):
                 send("notifications/initialized", {})
                 server_info = initialization["serverInfo"]
             assert server_info["name"] == "beacon-rust"
+            assert server_info["version"] == version
             listed = send("tools/list", {}, 2)["result"]["tools"]
             assert {tool["name"] for tool in listed} == {
-                "list_datasets", "inspect_cutoff", "run_clearing", "fit_sale_impact", "run_fitted_fire_sale"
+                "list_datasets", "inspect_cutoff", "run_clearing", "describe_models",
+                "fit_sale_impact", "run_fitted_fire_sale",
             }
             assert all(tool["annotations"]["readOnlyHint"] for tool in listed)
             def call(name, arguments, request_id):
@@ -83,11 +87,20 @@ def verify_local_tools(binary, root, modern=False):
             assert denied["isError"] and "only has access" in denied["content"][0]["text"]
             fit = call("fit_sale_impact", {}, 5)["structuredContent"]
             assert math.isclose(fit["fit_with_reduced_outlier_weight"]["price_impact"], 4 / 7, abs_tol=1e-12)
+            assert fit["meets_scenario_check"] is True and fit["scenario_check_failure"] is None
+            assert fit["outlier_allowance"] > 0 and "records_received_after_evaluation" in fit
+            assert "input" not in fit and "sales" not in fit
             fitted = call("run_fitted_fire_sale", {}, 6)["structuredContent"]
             assert fitted["fit"]["input_sha256"] == fit["input_sha256"]
             assert fitted["unpaid_without_price_impact"] == 50.0
             denied = call("fit_sale_impact", {"use_selected_files": True}, 7)
             assert denied["isError"] and "Choose a sale history" in denied["content"][0]["text"]
+            model = call("describe_models", {"id": "price-impact"}, 8)["structuredContent"]["models"]
+            assert len(model) == 1 and model[0]["availability"] == "fit_locally"
+            assert call("describe_models", {"id": "unknown"}, 9)["isError"]
+            inspection = call("inspect_cutoff", {"known_by": "2025-01-06"}, 10)["structuredContent"]
+            assert inspection["missing_observation_count"] <= inspection["observation_count"]
+            assert inspection["certification_policy"]
         finally:
             client.stdin.close()
             try:
@@ -160,11 +173,14 @@ def verify_assistant_provider(binary, root):
                 return json.loads(result.stdout)
 
             assert assistant_command("models", *identity)["models"] == ["synthetic-tool-model"]
-            assert steps == ["models"]
+            assert assistant_command("models", *identity, "--details")["models"] == [
+                {"id": "synthetic-tool-model"}
+            ]
+            assert steps == ["models", "models"]
             report = assistant_command("run", *identity, "--model", "synthetic-tool-model",
                                        "--task", "Use local BEACON tools.")
             assert report["answer"].startswith("USD 14") and len(report["tool_calls"]) == 3
-            assert steps == ["models", "task", "tool results"]
+            assert steps == ["models", "models", "task", "tool results"]
         finally:
             server.shutdown()
             worker.join(timeout=5)
@@ -385,6 +401,17 @@ def compare_estimation_reference(reference, report, *, unique_solution=False):
 
 def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, exceptions_path, estimation_path, parquet_manifest):
     binary = app_path.resolve() / "Contents/MacOS/beacon"
+    cli_version = subprocess.run([str(binary), "--version"], check=True, capture_output=True,
+                                 text=True, timeout=10).stdout.strip()
+    version_match = re.fullmatch(r"beacon (\d+\.\d+\.\d+)(?:[-+][A-Za-z0-9.+-]+)?", cli_version)
+    assert version_match, cli_version
+    version = cli_version.removeprefix("beacon ")
+    with (app_path / "Contents/Info.plist").open("rb") as info_file:
+        info = plistlib.load(info_file)
+    assert info["CFBundleShortVersionString"] == version_match.group(1)
+    assert int(info["CFBundleVersion"]) > 0
+    changelog = Path(__file__).resolve().parents[1] / "CHANGELOG.md"
+    assert any(line.startswith(f"## [{version}]") for line in changelog.read_text().splitlines())
     fixture = Path(__file__).resolve().parents[1] / "fixtures/three-bank"
     for name in ("backend", "backend.modules", "backend.modules.risk"):
         package = ModuleType(name)
@@ -740,8 +767,8 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         command("legacy", "job", "extract", job_id, "summary.json", extracted, workspace=restored_db, error="Save a new file")
         assert command("job", "list", workspace=restored_db) == settled
         assert command("job", "result", queued["id"], workspace=restored_db) == early
-        verify_local_tools(binary, root)
-        verify_local_tools(binary, root, modern=True)
+        verify_local_tools(binary, root, version)
+        verify_local_tools(binary, root, version, modern=True)
         verify_assistant_provider(binary, root)
         command("backup", "restore", backup_file, restored_db, error="Choose a new file")
         print("A fresh restored database preserved the certified cutoff and monitoring threshold.")

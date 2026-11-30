@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use eframe::egui::{self, Color32, RichText};
 use serde_json::Value;
 
-use crate::assistant::{Connection, Provider, Report};
+use crate::assistant::{AvailableModel, Connection, Provider, Report};
 use crate::desktop::{ALERT, MUTED, panel, primary_button};
 use crate::harness::Harness;
 use crate::model_tools::Tools;
@@ -14,7 +14,8 @@ pub(crate) struct Panel {
     address: String,
     key: String,
     model: String,
-    pub(crate) models: Vec<String>,
+    pub(crate) models: Vec<AvailableModel>,
+    catalogue_search: String,
     task: String,
     share_workspace: bool,
     sale_history: Option<PathBuf>,
@@ -59,6 +60,21 @@ impl Panel {
         )
     }
 
+    pub(crate) fn choose_provider(&mut self, provider: Provider) {
+        if self.provider != Some(provider) {
+            self.provider = Some(provider);
+            self.reset_model();
+        }
+    }
+
+    fn reset_model(&mut self) {
+        self.key.clear();
+        self.models.clear();
+        self.catalogue_search.clear();
+        self.model.clear();
+        self.result = None;
+    }
+
     pub(crate) fn sidebar(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         ui.label(RichText::new("Model provider").size(18.0).strong());
         ui.add_space(8.0);
@@ -83,10 +99,7 @@ impl Panel {
             false
         };
         if self.provider != before || address_changed {
-            self.key.clear();
-            self.models.clear();
-            self.model.clear();
-            self.result = None;
+            self.reset_model();
         }
         let provider = self.provider?;
         ui.add_space(7.0);
@@ -122,13 +135,20 @@ impl Panel {
         let model_label = ui.label("Model name");
         ui.add(egui::TextEdit::singleline(&mut self.model).hint_text("Select or type a model"))
             .labelled_by(model_label.id);
+        if provider == Provider::HuggingFace {
+            ui.hyperlink_to(
+                "Get a Hugging Face token",
+                "https://huggingface.co/settings/tokens",
+            );
+            return None;
+        }
         if !self.models.is_empty() {
             egui::ComboBox::from_id_salt("assistant-model")
                 .width(ui.available_width() - 8.0)
                 .selected_text("Available models")
                 .show_ui(ui, |ui| {
-                    for name in &self.models {
-                        ui.selectable_value(&mut self.model, name.clone(), name);
+                    for model in &self.models {
+                        ui.selectable_value(&mut self.model, model.id.clone(), &model.id);
                     }
                 });
         }
@@ -145,14 +165,87 @@ impl Panel {
                 key: entered_key(&self.key),
             });
         }
-        if provider == Provider::HuggingFace {
-            ui.label(RichText::new("Browse models without a token. To run a task, use a token that can make inference requests.").small().color(MUTED));
-            ui.hyperlink_to(
-                "Hugging Face token guide",
-                "https://huggingface.co/docs/hub/en/security-tokens",
-            );
-        }
         None
+    }
+
+    fn hugging_face_models(&mut self, ui: &mut egui::Ui) -> bool {
+        panel(Color32::WHITE)
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.label(RichText::new("Hugging Face models").size(18.0).strong());
+                ui.label("Browse models that can call BEACON tools. Running a task requires your own token with inference access.");
+                let refresh = ui.button(if self.models.is_empty() {
+                    "Load public model list"
+                } else {
+                    "Refresh model list"
+                });
+                if self.models.is_empty() {
+                    return refresh.clicked();
+                }
+
+                ui.add_space(4.0);
+                let filter = ui.label("Find a model");
+                ui.add(egui::TextEdit::singleline(&mut self.catalogue_search).hint_text("Filter by name"))
+                    .labelled_by(filter.id);
+                let query = self.catalogue_search.trim().to_ascii_lowercase();
+                let base = self.model.trim().split(':').next().unwrap_or_default();
+                let mut choice = self.models.iter().find(|model| model.id == base)
+                    .map(|model| model.id.as_str());
+                let current_choice = choice;
+                egui::ComboBox::from_id_salt("hugging-face-model")
+                    .width(ui.available_width().min(420.0))
+                    .height(220.0)
+                    .selected_text(choice.unwrap_or("Choose a Hugging Face model"))
+                    .show_ui(ui, |ui| {
+                        let mut found = false;
+                        for model in &self.models {
+                            if model.id.to_ascii_lowercase().contains(&query) {
+                                found = true;
+                                ui.selectable_value(&mut choice, Some(model.id.as_str()), &model.id);
+                            }
+                        }
+                        if !found {
+                            ui.label("No matching models.");
+                        }
+                    });
+
+                if choice != current_choice {
+                    self.model = choice.unwrap_or_default().to_owned();
+                }
+                let (base, suffix) = self.model.trim().split_once(':').unwrap_or((self.model.trim(), ""));
+                if let Some(model) = self.models.iter().find(|model| model.id == base) {
+                    let mut provider = suffix;
+                    ui.horizontal_wrapped(|ui| {
+                        let label = ui.label("Serving provider");
+                        egui::ComboBox::from_id_salt("hugging-face-serving-provider")
+                            .selected_text(if provider.is_empty() { "Automatic" } else { provider })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut provider, "", "Automatic");
+                                for route in &model.serving_providers {
+                                    ui.selectable_value(&mut provider, route.name.as_str(), &route.name);
+                                }
+                            }).response.labelled_by(label.id);
+                        if let Some(tokens) = model.serving_providers.iter()
+                            .find(|route| route.name == provider)
+                            .and_then(|route| route.context_tokens)
+                        {
+                            ui.label(RichText::new(format!("Context limit {tokens} tokens")).small().color(MUTED));
+                        }
+                    });
+                    if let Some(url) = &model.card_url {
+                        ui.hyperlink_to("Read the model card on Hugging Face", url);
+                    }
+                    if provider != suffix {
+                        self.model = if provider.is_empty() {
+                            model.id.clone()
+                        } else {
+                            format!("{}:{provider}", model.id)
+                        };
+                    }
+                }
+                refresh.clicked()
+            })
+            .inner
     }
 
     pub(crate) fn workspace(&mut self, ui: &mut egui::Ui, db: &Path) -> Option<Action> {
@@ -162,6 +255,17 @@ impl Panel {
                 .color(MUTED),
         );
         ui.add_space(10.0);
+        if self.provider == Some(Provider::HuggingFace) {
+            if self.hugging_face_models(ui)
+                && let Ok(connection) = self.connection()
+            {
+                return Some(Action::Models {
+                    connection,
+                    key: None,
+                });
+            }
+            ui.add_space(10.0);
+        }
         panel(Color32::WHITE).show(ui, |ui| {
                 let task_label = ui.label(RichText::new("What should the assistant calculate?").strong());
                 ui.add(
@@ -242,7 +346,7 @@ impl Panel {
         }
         ui.add_space(13.0);
         egui::CollapsingHeader::new("Connect a command-line assistant (MCP)").show(ui, |ui| {
-            ui.label("Copy setup for the assistant you already use. The connection can run BEACON tools with the data choices above.");
+            ui.label("Copy setup for your signed-in assistant. BEACON uses its local tool connection. Leave the API key blank for this setup.");
             ui.horizontal_wrapped(|ui| {
                 for client in Harness::ALL {
                     if ui.button(format!("Copy {} setup", client.label())).clicked() {
@@ -280,6 +384,7 @@ fn show_report(ui: &mut egui::Ui, report: &Report) {
                 "list_datasets" => "List datasets",
                 "inspect_cutoff" => "Check what was known",
                 "run_clearing" => "Run clearing",
+                "describe_models" => "Read model cards",
                 "fit_sale_impact" => "Fit price impact",
                 "run_fitted_fire_sale" => "Run forced sales with the fit",
                 _ => "Unknown tool",

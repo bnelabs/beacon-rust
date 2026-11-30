@@ -226,6 +226,11 @@ impl Report {
                 "The fitted asset, currency, data type and price impact must match the scenario.",
             ));
         }
+        self.check_for_scenario()
+    }
+
+    /// Check the fit's later sales before allowing its use in a forced-sale scenario.
+    pub fn check_for_scenario(&self) -> Result<()> {
         if self.robust_fit.nonpositive_check_prices > 0 {
             return Err(invalid(
                 "The fitted model reached a nonpositive price in the later check.",
@@ -304,4 +309,48 @@ fn measures(price_impact: f64, fit: &[&Sale], check: &[&Sale]) -> Result<Measure
 
 fn strictly_positive(value: f64) -> bool {
     value.is_finite() && value > 0.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "measured on the hosted Apple Silicon runner"]
+    fn benchmark_bounded_price_fit() {
+        let mut input = Input::example().unwrap();
+        let start = input.sales[0].occurred_at;
+        input.sales = (0..4_000)
+            .map(|index| {
+                let occurred_at = start + chrono::TimeDelta::seconds(i64::from(index));
+                let units_sold = f64::from(index % 48 + 1);
+                let extra_drop = if index % 23 == 0 { 9.0 } else { 0.0 };
+                Sale {
+                    occurred_at,
+                    known_at: occurred_at,
+                    units_sold,
+                    reference_price: 100.0,
+                    observed_price: 100.0 - units_sold * 0.25 - extra_drop,
+                }
+            })
+            .collect();
+        input.fit_through = input.sales[2_999].known_at;
+        input.evaluate_through = input.sales[3_999].known_at;
+
+        let mut elapsed = Vec::new();
+        for _ in 0..31 {
+            let input = input.clone();
+            let start = std::time::Instant::now();
+            let fit = std::hint::black_box(Report::new(input).unwrap());
+            elapsed.push(start.elapsed());
+            assert_eq!((fit.fit_events, fit.check_events), (3_000, 1_000));
+            fit.check_for_scenario().unwrap();
+        }
+        elapsed.sort_unstable();
+        println!(
+            "4,000 sales, 31 price fits and later checks. Median {:?}, max {:?}.",
+            elapsed[elapsed.len() / 2],
+            elapsed[elapsed.len() - 1]
+        );
+    }
 }

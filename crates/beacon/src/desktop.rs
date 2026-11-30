@@ -182,7 +182,7 @@ enum Update {
     QueueEntry(Entry),
     QueueRefreshed(Vec<Entry>),
     QueuedResult(u64, Box<Run>),
-    AssistantModels(Vec<String>),
+    AssistantModels(Vec<crate::assistant::AvailableModel>),
     AssistantResult(Box<crate::assistant::Report>),
     SavedModel(Box<beacon_core::calibration::Report>),
 }
@@ -445,7 +445,11 @@ impl Desktop {
                 ))
             }
             AssistantAction::Models { connection, key } => {
-                let key = key.or_else(|| connection.key_from_keychain());
+                let key = if connection.public_catalogue() {
+                    None
+                } else {
+                    key.or_else(|| connection.key_from_keychain())
+                };
                 Ok(Update::AssistantModels(connection.models(key.as_deref())?))
             }
             AssistantAction::Run {
@@ -698,6 +702,11 @@ impl Desktop {
                     )?)))
                 });
             }
+            ModelsAction::BrowseHuggingFace => {
+                self.assistant
+                    .choose_provider(crate::assistant::Provider::HuggingFace);
+                self.page = Page::Connections;
+            }
         }
     }
 
@@ -926,6 +935,14 @@ impl Desktop {
             });
             ui.add_space(12.0);
         }
+        egui::CollapsingHeader::new("About BEACON").show(ui, |ui| {
+            ui.label(format!("BEACON Rust {}", env!("CARGO_PKG_VERSION")));
+            ui.label("Work in progress. Expect occasional bugs and incomplete workflows during the migration.");
+            ui.hyperlink_to(
+                "Changelog and version policy",
+                "https://github.com/bnelabs/beacon-rust/blob/main/CHANGELOG.md",
+            );
+        });
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
@@ -1261,6 +1278,11 @@ impl Desktop {
         egui::CollapsingHeader::new("Verification details").show(ui, |ui| {
             ui.label(format!("Policy {}", inspection.certificate.policy_version));
             ui.label(format!("Exact cutoff {}", utc(input.as_of)));
+            ui.label(format!(
+                "{} reported observations · {} recorded without a value",
+                input.observations.len(),
+                inspection.missing_observations()
+            ));
             if let Some(time) = inspection.certificate.certified_at {
                 ui.label(format!("Records last checked at {}", utc(time)));
             }
@@ -1535,7 +1557,11 @@ impl eframe::App for Desktop {
                                 self.scenario_action(&ui.ctx().clone(), action);
                             }
                         }
-                        Page::Models => self.models.sidebar(ui),
+                        Page::Models => {
+                            if let Some(action) = self.models.sidebar(ui) {
+                                self.model_action(&ui.ctx().clone(), action);
+                            }
+                        }
                         Page::Jobs => {
                             let queued = self
                                 .archived_jobs

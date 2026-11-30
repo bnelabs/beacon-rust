@@ -316,20 +316,25 @@ pub(crate) fn calibration_result(ui: &mut egui::Ui, report: &calibration::Report
             ui.monospace(format!("{:.4} {unit}", row.check_mean_absolute_error));
         },
     );
-    if report.robust_fit.nonpositive_check_prices > 0 {
-        ui.colored_label(
-            ALERT,
-            "The fitted model reached zero or a negative price in the later check.",
-        );
-    } else if report.robust_fit.check_mean_absolute_error
-        > report.no_impact.check_mean_absolute_error
-    {
-        ui.colored_label(
-            ALERT,
-            "The fitted impact did worse on later sales than assuming no impact.",
-        );
+    ui.label(
+        RichText::new(
+            "Lower average error means the predicted prices were closer to the later sale prices.",
+        )
+        .small()
+        .color(MUTED),
+    );
+    match report.check_for_scenario() {
+        Ok(()) => {
+            ui.colored_label(
+                ACCENT,
+                "Meets the check for use in a matching forced-sale scenario.",
+            );
+        }
+        Err(error) => {
+            ui.colored_label(ALERT, error.to_string());
+        }
     }
-    egui::CollapsingHeader::new("Fitting details").show(ui, |ui| {
+    egui::CollapsingHeader::new("Training and verification details").show(ui, |ui| {
         ui.label(format!(
             "Fitted to sales known by {}",
             utc(report.input.fit_through)
@@ -343,10 +348,37 @@ pub(crate) fn calibration_result(ui: &mut egui::Ui, report: &calibration::Report
             report.records_after_fit_receipt
         ));
         ui.label(format!(
+            "Records received after the evaluation cutoff {}",
+            report.records_after_evaluation_receipt
+        ));
+        ui.label(format!(
             "Largest sale used in fitting {} units",
             report.largest_fitted_sale
         ));
+        ui.label(format!(
+            "Outlier allowance {} {unit}",
+            report.input.noise_allowance
+        ));
+        table(
+            ui,
+            "price-fit-training-measures",
+            &[
+                "Method",
+                "Average price error on fitting sales",
+                "Zero or negative prices in later check",
+            ],
+            rows.len(),
+            |ui, index| {
+                let (label, row) = rows[index];
+                ui.label(label);
+                ui.monospace(format!("{:.4} {unit}", row.fit_mean_absolute_error));
+                ui.monospace(row.nonpositive_check_prices.to_string());
+            },
+        );
+        ui.label("Reference price source");
         ui.label(&report.input.reference_source);
+        ui.label("Fitting method and input checksum");
+        ui.monospace(&report.method);
         ui.monospace(&report.input_sha256);
     });
 }

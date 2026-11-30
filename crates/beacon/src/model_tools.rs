@@ -6,6 +6,7 @@ use rmcp::schemars::{self, JsonSchema};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::model_inventory;
 use crate::store::{Store, read_bounded};
 use crate::workflow::{Selection, inspect, parse_endowment, preview};
 
@@ -34,6 +35,13 @@ pub(crate) struct SalesArgs {
     pub use_selected_files: Option<bool>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ModelArgs {
+    /// Optional ID to show one card. Omit to read the model inventory.
+    pub id: Option<String>,
+}
+
 impl Tools {
     pub(crate) fn call(&self, name: &str, arguments: &str) -> Result<Value> {
         match name {
@@ -44,6 +52,7 @@ impl Tools {
             }
             "inspect_cutoff" => self.inspect(serde_json::from_str(arguments)?),
             "run_clearing" => self.clear(serde_json::from_str(arguments)?),
+            "describe_models" => describe_models(serde_json::from_str(arguments)?),
             "fit_sale_impact" => self.fit_impact(serde_json::from_str(arguments)?),
             "run_fitted_fire_sale" => self.run_fitted_sale(serde_json::from_str(arguments)?),
             _ => bail!("BEACON does not provide that tool."),
@@ -75,6 +84,8 @@ impl Tools {
             "input_digest": snapshot.certificate.input_digest,
             "certified_at": snapshot.certificate.certified_at,
             "observation_count": snapshot.inputs.observations.len(),
+            "missing_observation_count": snapshot.missing_observations(),
+            "certification_policy": snapshot.certificate.policy_version,
             "network_period": edition.map(|record| record.data.period),
             "network_revision": edition.map(|record| record.data.revision),
             "network_available": edition.is_some(),
@@ -173,6 +184,7 @@ impl Tools {
 }
 
 fn fit_summary(fit: &calibration::Report) -> Value {
+    let check = fit.check_for_scenario();
     json!({
         "asset": fit.input.asset_id,
         "data_kind": fit.input.data_kind,
@@ -184,11 +196,23 @@ fn fit_summary(fit: &calibration::Report) -> Value {
         "fitting_sales": fit.fit_events,
         "later_sales": fit.check_events,
         "records_received_after_fitting": fit.records_after_fit_receipt,
+        "records_received_after_evaluation": fit.records_after_evaluation_receipt,
         "largest_fitted_sale": fit.largest_fitted_sale,
+        "outlier_allowance": fit.input.noise_allowance,
+        "meets_scenario_check": check.is_ok(),
+        "scenario_check_failure": check.err().map(|error| error.to_string()),
         "fit_with_reduced_outlier_weight": fit.robust_fit,
         "ordinary_fit": fit.least_squares,
         "no_impact": fit.no_impact,
     })
+}
+
+pub(crate) fn describe_models(args: ModelArgs) -> Result<Value> {
+    let cards = match args.id {
+        Some(id) => std::slice::from_ref(model_inventory::card(&id).context("Unknown model ID.")?),
+        None => model_inventory::CARDS,
+    };
+    Ok(json!({ "models": cards }))
 }
 
 fn load_selected<T: serde::de::DeserializeOwned>(

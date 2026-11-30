@@ -306,6 +306,15 @@ fn details(ui: &mut egui::Ui, view: &View) {
         "Freshness window {} calendar days",
         contract.fresh_days
     ));
+    let missing = view
+        .observations
+        .iter()
+        .filter(|row| row.observation.value.is_none())
+        .count();
+    ui.label(format!(
+        "{} reported periods · {missing} recorded without a value",
+        view.observations.len()
+    ));
     if let Some(check) = &view.latest_refresh {
         ui.label(format!("Last refresh attempt {}", utc(check.finished_at)));
     }

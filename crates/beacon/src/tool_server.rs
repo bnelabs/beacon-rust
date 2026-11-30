@@ -11,7 +11,7 @@ use rmcp::{
 use serde_json::Value;
 use tokio::sync::Semaphore;
 
-use crate::model_tools::{ClearingArgs, SalesArgs, Tools};
+use crate::model_tools::{self, ClearingArgs, ModelArgs, SalesArgs, Tools};
 
 #[derive(Clone)]
 struct Server {
@@ -68,6 +68,17 @@ impl Server {
         Parameters(args): Parameters<ClearingArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         self.calculate(|tools| tools.clear(args)).await
+    }
+
+    #[tool(
+        description = "Read BEACON model cards, including which models can be fitted, their training data, evaluation, hardware and limits.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn describe_models(
+        &self,
+        Parameters(args): Parameters<ModelArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|_| model_tools::describe_models(args)).await
     }
 
     #[tool(

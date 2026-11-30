@@ -16,15 +16,20 @@ pub(crate) struct Panel {
 pub(crate) enum Action {
     Fit,
     OpenSaved(PathBuf),
+    BrowseHuggingFace,
 }
 
 impl Panel {
-    pub(crate) fn sidebar(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn sidebar(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         ui.label(RichText::new("Model inventory").size(18.0).strong());
         ui.add_space(9.0);
         for (index, card) in CARDS.iter().enumerate() {
             ui.selectable_value(&mut self.chosen, index, card.name);
         }
+        ui.add_space(12.0);
+        ui.button("Browse Hugging Face models")
+            .clicked()
+            .then_some(Action::BrowseHuggingFace)
     }
 
     pub(crate) fn workspace(&self, ui: &mut egui::Ui) -> Option<Action> {

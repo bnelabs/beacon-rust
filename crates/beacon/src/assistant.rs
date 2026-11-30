@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -102,8 +102,26 @@ struct Model {
 
 #[derive(Deserialize)]
 struct HostedRoute {
+    provider: Option<String>,
     status: String,
     supports_tools: Option<bool>,
+    context_length: Option<u64>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct AvailableModel {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_url: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub serving_providers: Vec<ServingProvider>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct ServingProvider {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_tokens: Option<u64>,
 }
 
 impl Connection {
@@ -147,8 +165,12 @@ impl Connection {
         self.base.host_str().expect("connection has an API host")
     }
 
-    pub(crate) fn models(&self, key: Option<&str>) -> Result<Vec<String>> {
-        let key = if self.provider == Provider::HuggingFace {
+    pub(crate) fn public_catalogue(&self) -> bool {
+        self.provider == Provider::HuggingFace
+    }
+
+    pub(crate) fn models(&self, key: Option<&str>) -> Result<Vec<AvailableModel>> {
+        let key = if self.public_catalogue() {
             // Hugging Face offers this catalogue publicly. Browsing does not need a token.
             None
         } else {
@@ -164,7 +186,7 @@ impl Connection {
             request = request.header("Authorization", format!("Bearer {key}"));
         }
         let response: ModelList = read_response(request.call())?;
-        Ok(model_ids(response, self.provider == Provider::HuggingFace))
+        Ok(available_models(response, self.public_catalogue()))
     }
 
     pub(crate) fn run(
@@ -302,21 +324,68 @@ impl Connection {
     }
 }
 
-fn model_ids(response: ModelList, require_tools: bool) -> Vec<String> {
-    let ids: BTreeSet<_> = response
+fn available_models(response: ModelList, from_hub: bool) -> Vec<AvailableModel> {
+    let mut models = BTreeMap::new();
+    for model in response
         .data
         .into_iter()
-        .filter(|model| {
-            valid_model(&model.id)
-                && (!require_tools
-                    || model
-                        .providers
-                        .iter()
-                        .any(|route| route.status == "live" && route.supports_tools == Some(true)))
+        .filter(|model| valid_model(&model.id))
+    {
+        let mut serving_providers = Vec::new();
+        let card_url = if from_hub {
+            let Some(card_url) = hugging_face_card(&model.id) else {
+                continue;
+            };
+            serving_providers = tool_providers(model.providers);
+            if serving_providers.is_empty() {
+                continue;
+            }
+            Some(card_url)
+        } else {
+            None
+        };
+        models.entry(model.id.clone()).or_insert(AvailableModel {
+            id: model.id,
+            card_url,
+            serving_providers,
+        });
+    }
+    models.into_values().take(1_000).collect()
+}
+
+fn tool_providers(routes: Vec<HostedRoute>) -> Vec<ServingProvider> {
+    let mut providers = BTreeMap::new();
+    for route in routes {
+        if route.status != "live" || route.supports_tools != Some(true) {
+            continue;
+        }
+        if let Some(name) = route.provider.filter(|name| hub_segment(name)) {
+            providers
+                .entry(name)
+                .or_insert(route.context_length.filter(|&size| size > 0));
+        }
+    }
+    providers
+        .into_iter()
+        .map(|(name, context_tokens)| ServingProvider {
+            name,
+            context_tokens,
         })
-        .map(|model| model.id)
-        .collect();
-    ids.into_iter().take(1_000).collect()
+        .collect()
+}
+
+fn hugging_face_card(id: &str) -> Option<String> {
+    let (owner, name) = id.split_once('/')?;
+    (hub_segment(owner) && hub_segment(name)).then(|| format!("https://huggingface.co/{id}"))
+}
+
+fn hub_segment(segment: &str) -> bool {
+    !segment.is_empty()
+        && segment != "."
+        && segment != ".."
+        && segment
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
 }
 
 fn valid_model(id: &str) -> bool {
@@ -370,13 +439,38 @@ mod tests {
     #[test]
     fn hugging_face_catalogue_lists_live_tool_models_and_requires_a_token_to_run() {
         let body = r#"{"data":[
-            {"id":"example/tools","providers":[{"status":"live","supports_tools":true}]},
-            {"id":"example/down","providers":[{"status":"error","supports_tools":true}]},
-            {"id":"example/text","providers":[{"status":"live","supports_tools":false}]},
-            {"id":"example/unknown","providers":[{"status":"live","supports_tools":null}]}
+            {"id":"example/tools","providers":[
+                {"provider":"second","status":"live","supports_tools":true},
+                {"provider":"well-known","status":"live","supports_tools":false},
+                {"provider":"refresh","status":"error","supports_tools":true},
+                {"provider":"bad;route","status":"live","supports_tools":true},
+                {"provider":"first","status":"live","supports_tools":true,"context_length":32768}
+            ]},
+            {"id":"example/down","providers":[{"provider":"one","status":"error","supports_tools":true}]},
+            {"id":"example/text","providers":[{"provider":"one","status":"live","supports_tools":false}]},
+            {"id":"example/unknown","providers":[{"provider":"one","status":"live","supports_tools":null}]},
+            {"id":"../tools","providers":[{"provider":"one","status":"live","supports_tools":true}]}
         ]}"#;
-        let models = model_ids(serde_json::from_str(body).unwrap(), true);
-        assert_eq!(models, ["example/tools"]);
+        let models = available_models(serde_json::from_str(body).unwrap(), true);
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].id, "example/tools");
+        assert_eq!(
+            models[0].card_url.as_deref(),
+            Some("https://huggingface.co/example/tools")
+        );
+        assert_eq!(
+            models[0].serving_providers,
+            [
+                ServingProvider {
+                    name: "first".into(),
+                    context_tokens: Some(32_768)
+                },
+                ServingProvider {
+                    name: "second".into(),
+                    context_tokens: None
+                },
+            ]
+        );
         let connection = Connection::new(Provider::HuggingFace, None).unwrap();
         assert_eq!(
             connection.base.as_str(),
