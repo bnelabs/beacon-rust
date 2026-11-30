@@ -30,7 +30,7 @@ fn the_study_preserves_the_public_claims_and_declares_its_cash_assumption() {
         assert_eq!(
             [
                 &row[0], &row[1], &row[2], &row[4], &row[5], &row[6], &row[7], &row[8], &row[9],
-                &row[10], &row[12], &row[15], &row[16], &row[23], &row[24]
+                &row[10], &row[12], &row[15], &row[16], &row[22], &row[23]
             ],
             [
                 "BIS:WS_CBS_PUB(1.0)",
