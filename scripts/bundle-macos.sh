@@ -4,7 +4,8 @@ set -euo pipefail
 binary="${1:?Usage: bundle-macos.sh RELEASE_BINARY OUTPUT_DIR}"
 output_dir="${2:?Usage: bundle-macos.sh RELEASE_BINARY OUTPUT_DIR}"
 app="$output_dir/BEACON.app"
-zip="BEACON-macos-arm64.zip"
+architecture="${BEACON_BUNDLE_ARCH:-arm64}"
+zip="BEACON-macos-$architecture.zip"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 sign_identity="${BEACON_MACOS_SIGN_IDENTITY:-}"
 notary_profile="${BEACON_MACOS_NOTARY_PROFILE:-}"
@@ -14,9 +15,14 @@ if [[ -n "$sign_identity" || -n "$notary_profile" ]]; then
     : "${notary_profile:?Set the runner keychain's notarization profile.}"
 fi
 
-test "$(uname -m)" = arm64
-test "$(lipo -archs "$binary")" = arm64
-app_version="$("$binary" --version)"
+case "$architecture" in arm64|x86_64) ;; *) exit 1 ;; esac
+test "$(lipo -archs "$binary")" = "$architecture"
+version_binary="$binary"
+if [[ "$(uname -m)" != "$architecture" ]]; then
+    version_binary="${BEACON_VERSION_BINARY:?Supply the host executable from the same build.}"
+    test "$(lipo -archs "$version_binary")" = "$(uname -m)"
+fi
+app_version="$("$version_binary" --version)"
 if [[ ! "$app_version" =~ ^beacon[[:space:]]((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))([-+][A-Za-z0-9.+-]+)?$ ]]; then
     printf '%s\n' "Could not read the BEACON version from the executable." >&2
     exit 1

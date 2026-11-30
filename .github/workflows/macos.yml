@@ -14,6 +14,7 @@ on:
         options:
           - macos-15
           - macos-26
+          - macos-15-intel
 
 permissions:
   contents: read
@@ -25,7 +26,7 @@ concurrency:
 jobs:
   offline-slice:
     runs-on: ${{ inputs.apple_runner || 'macos-15' }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       MACOSX_DEPLOYMENT_TARGET: '15.0'
       CARGO_TERM_COLOR: always
@@ -39,9 +40,12 @@ jobs:
         run: git merge-base --is-ancestor HEAD origin/main
       - name: Set up Rust
         run: |
-          test "$(uname -m)" = arm64
+          case "$(uname -m)" in arm64|x86_64) ;; *) exit 1 ;; esac
           rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
           rustup override set 1.99.1
+          if [[ "$(uname -m)" == x86_64 ]]; then
+            rustup target add aarch64-apple-darwin
+          fi
           rustc -Vv
       - name: Check and test
         run: |
@@ -52,7 +56,17 @@ jobs:
       - name: Package the app
         run: |
           cargo build --release --locked -p beacon
-          scripts/bundle-macos.sh target/release/beacon dist
+          if [[ "$(uname -m)" == arm64 ]]; then
+            scripts/bundle-macos.sh target/release/beacon dist
+            test_archive="$PWD/dist/BEACON-macos-arm64.zip"
+          else
+            BEACON_BUNDLE_ARCH=x86_64 scripts/bundle-macos.sh target/release/beacon "$RUNNER_TEMP/host-package"
+            test_archive="$RUNNER_TEMP/host-package/BEACON-macos-x86_64.zip"
+            cargo clippy --locked -p beacon --target aarch64-apple-darwin -- -D warnings
+            cargo build --release --locked -p beacon --target aarch64-apple-darwin
+            BEACON_VERSION_BINARY=target/release/beacon scripts/bundle-macos.sh target/aarch64-apple-darwin/release/beacon dist
+          fi
+          printf 'BEACON_TEST_ARCHIVE=%s\n' "$test_archive" >> "$GITHUB_ENV"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             test "$(target/release/beacon --version)" = "beacon ${GITHUB_REF_NAME#v}"
           fi
@@ -81,7 +95,7 @@ jobs:
           printf '%s  %s\n' 8be6437eaae1026dd41f4dbb98779d6b9fef7eb70c0c80fc79d17067d9ec8c90 "$RUNNER_TEMP/exceptions.py" | shasum -a 256 -c
           python -m pip install --only-binary=:all: numpy==2.4.6
           fresh="$RUNNER_TEMP/beacon-unpacked"
-          ditto -x -k dist/BEACON-macos-arm64.zip "$fresh"
+          ditto -x -k "$BEACON_TEST_ARCHIVE" "$fresh"
           codesign --verify --strict "$fresh/BEACON.app"
           test -s "$fresh/BEACON.app/Contents/Resources/BEACON.icns"
           python tests/verify_bundle.py "$fresh/BEACON.app" "$reference" \
@@ -89,12 +103,14 @@ jobs:
             "$RUNNER_TEMP/regulatory.py" "$RUNNER_TEMP/exceptions.py" "$RUNNER_TEMP/network_estimation.py" \
             "$RUNNER_TEMP/beacon-parquet-case/export.json"
       - name: Benchmark clearing, fire sales and price fitting
+        if: runner.arch == 'ARM64'
         run: |
           cargo test -p beacon-core --locked --release benchmark_single_layer -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --test layered benchmark_three_layers -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --test fire_sale benchmark_coupled_fire_sale -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --lib benchmark_bounded_price_fit -- --ignored --nocapture
       - name: Measure desktop launch where a GUI session is available
+        if: runner.arch == 'ARM64'
         run: |
           if ! launchctl print "gui/$(id -u)" >/dev/null 2>&1; then
             echo "No macOS GUI session is available on this runner."
