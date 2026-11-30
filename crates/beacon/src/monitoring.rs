@@ -262,7 +262,10 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .send(payload.as_bytes());
             Ok((response_body(call)?, None))
         }
-        Feed::FdicChaseDeposits | Feed::WorldBankUsBankCredit => {
+        Feed::FdicChaseDeposits
+        | Feed::WorldBankUsBankCredit
+        | Feed::CftcTreasuryNetShort
+        | Feed::ImfUsHouseholdDebt => {
             let request = public_request(feed, window).expect("bounded public feed");
             let call = agent
                 .get(request.url)

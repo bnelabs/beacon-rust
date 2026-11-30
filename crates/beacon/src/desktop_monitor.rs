@@ -293,6 +293,7 @@ fn series_card(
             if let Some((period, value)) = latest {
                 let decimals = match view.contract.unit {
                     Unit::PercentOfGdp | Unit::PercentagePoints => 2,
+                    Unit::Contracts => 0,
                     _ => 3,
                 };
                 let (condition, color) = match view.freshness {
@@ -336,6 +337,8 @@ fn series_card(
                 Feed::BlsCpi => "Consumer price index details",
                 Feed::FdicChaseDeposits => "Domestic deposit details",
                 Feed::WorldBankUsBankCredit => "Bank credit details",
+                Feed::CftcTreasuryNetShort => "Treasury futures details",
+                Feed::ImfUsHouseholdDebt => "Household debt details",
             };
             egui::CollapsingHeader::new(details_label)
                 .id_salt(view.contract.id)
