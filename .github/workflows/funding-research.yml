@@ -7,6 +7,10 @@ on:
         description: Reuse Fed data from a completed collection run
         type: string
         required: false
+      compare:
+        description: Fit and verify the frozen weekly comparison
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -44,6 +48,19 @@ jobs:
           gh run download "$RUN_ID" --name fed-funding-research --dir dist/fed-funding-research
           test -s dist/fed-funding-research/fed-primary-credit.json
           test -s dist/fed-funding-research/collection.json
+      - name: Compare the four methods on the archived release weeks
+        if: inputs.compare
+        run: |
+          target/release/beacon liquidity fit --market us --from 2018-04-03 --through 2026-10-31 \
+            --output "$RUNNER_TEMP/market-funding.json"
+          target/release/beacon liquidity compare-weekly "$RUNNER_TEMP/market-funding.json" \
+            --fed-borrowing dist/fed-funding-research/fed-primary-credit.json \
+            --output "$RUNNER_TEMP/weekly-funding.json" > dist/fed-funding-research/weekly-review.json
+          target/release/beacon liquidity replay-weekly "$RUNNER_TEMP/weekly-funding.json" \
+            > "$RUNNER_TEMP/weekly-replay.json"
+          cmp "$RUNNER_TEMP/weekly-funding.json" "$RUNNER_TEMP/weekly-replay.json"
+          node tests/verify_weekly_funding.mjs "$RUNNER_TEMP/weekly-funding.json" \
+            dist/fed-funding-research/weekly-review.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

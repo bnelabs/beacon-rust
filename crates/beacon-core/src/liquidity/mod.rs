@@ -1,5 +1,6 @@
 //! Retrospective detection of unusual daily wholesale funding conditions.
 mod sources;
+pub mod weekly;
 
 use sources::Signal;
 pub use sources::{Batch, Part, Request, plan};
@@ -462,6 +463,21 @@ struct Model {
 impl Model {
     fn fit(features: &[Feature], history: &[SessionValues]) -> Self {
         let (training, calibration) = history.split_at(TRAIN);
+        let mut model = Self::from_training(features, training);
+        model.threshold = alert_quantile(
+            calibration
+                .iter()
+                .map(|session| model.score(&deviations(&model.scales, &session.values))),
+        );
+        model.rate_threshold = alert_quantile(
+            calibration
+                .iter()
+                .map(|session| model.rate_distance(&session.values)),
+        );
+        model
+    }
+
+    fn from_training(features: &[Feature], training: &[SessionValues]) -> Self {
         let scales = features
             .iter()
             .enumerate()
@@ -475,7 +491,7 @@ impl Model {
                 (center, (1.4826 * mad).max(feature.minimum_scale))
             })
             .collect::<Vec<_>>();
-        let mut model = Self {
+        Self {
             training: training
                 .iter()
                 .map(|session| deviations(&scales, &session.values))
@@ -483,18 +499,7 @@ impl Model {
             scales,
             threshold: 0.0,
             rate_threshold: 0.0,
-        };
-        model.threshold = alert_quantile(
-            calibration
-                .iter()
-                .map(|session| model.score(&deviations(&model.scales, &session.values))),
-        );
-        model.rate_threshold = alert_quantile(
-            calibration
-                .iter()
-                .map(|session| model.rate_distance(&session.values)),
-        );
-        model
+        }
     }
 
     fn score(&self, point: &[f64]) -> f64 {

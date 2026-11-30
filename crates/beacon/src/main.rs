@@ -251,6 +251,16 @@ enum LiquidityCommand {
         #[arg(long)]
         day: NaiveDate,
     },
+    /// Compare four weekly methods using a saved funding report and dated Fed releases.
+    CompareWeekly {
+        report: PathBuf,
+        #[arg(long, value_name = "FILE")]
+        fed_borrowing: PathBuf,
+        #[arg(long, value_name = "NEW_FILE")]
+        output: Option<PathBuf>,
+    },
+    /// Rebuild a saved weekly comparison from its original inputs.
+    ReplayWeekly { result: PathBuf },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -1240,6 +1250,35 @@ fn liquidity_command(command: LiquidityCommand) -> Result<()> {
                 market.into(),
                 day,
             )?)
+        }
+        LiquidityCommand::CompareWeekly {
+            report,
+            fed_borrowing: archive,
+            output,
+        } => {
+            let funding = liquidity::replay(&report)?.input;
+            let borrowing = fed_borrowing::open(&archive)?;
+            let review = beacon_core::liquidity::weekly::Report::run(
+                beacon_core::liquidity::weekly::Input { funding, borrowing },
+            )?;
+            if let Some(path) = output {
+                export::write_json(&review, &path)?;
+                print_json(&serde_json::json!({
+                    "recipe": review.recipe,
+                    "input_sha256": review.input_sha256,
+                    "market_input_sha256": review.market_input_sha256,
+                    "borrowing_input_sha256": review.borrowing_input_sha256,
+                    "scored": review.weeks.len(),
+                    "unavailable": review.unavailable,
+                    "periods": review.periods,
+                    "episodes": review.episodes,
+                }))
+            } else {
+                print_json(&review)
+            }
+        }
+        LiquidityCommand::ReplayWeekly { result } => {
+            print_json(&liquidity::replay_weekly(&result)?)
         }
     }
 }
