@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "applies_to": "three-bank-example",
+  "available_at": "2025-01-02T09:00:00Z",
+  "source": "Synthetic locations using city centres",
+  "institutions": [
+    { "institution": "A", "country": "USA", "latitude": 40.71, "longitude": -74.01 },
+    { "institution": "B", "country": "GBR", "latitude": 51.51, "longitude": -0.13 },
+    { "institution": "C", "country": "JPN", "latitude": 35.68, "longitude": 139.69 }
+  ]
+}

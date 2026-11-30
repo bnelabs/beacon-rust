@@ -8,6 +8,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 
 use crate::desktop_monitor::{self, Action};
+use crate::desktop_network::{self, NetworkView};
 use crate::desktop_scenarios::{self, Action as ScenarioAction};
 use crate::store::Store;
 use crate::workflow::{Preview, Selection, parse_endowment, preview};
@@ -74,6 +75,7 @@ struct Desktop {
     page: Page,
     monitor: desktop_monitor::Panel,
     scenarios: desktop_scenarios::Panel,
+    network_map: desktop_network::Panel,
     db: PathBuf,
     catalogue: Vec<(String, String)>,
     selected: Option<Selection>,
@@ -114,6 +116,7 @@ impl Desktop {
             page: Page::Clearing,
             monitor: desktop_monitor::Panel::default(),
             scenarios: desktop_scenarios::Panel::default(),
+            network_map: desktop_network::Panel::default(),
             db,
             catalogue: Vec::new(),
             selected: None,
@@ -551,6 +554,18 @@ impl Desktop {
                     },
                 );
         });
+        self.network_map.show(
+            ui,
+            NetworkView {
+                scope: &input.manifest.dataset_id,
+                revision: &inspection.certificate.input_digest,
+                as_of: input.as_of,
+                unit: network.unit,
+                links: &edition.data.liabilities,
+                example: (self.selected == Some(Selection::Example))
+                    .then_some(desktop_network::Example::ThreeBank),
+            },
+        );
         let ids = &network.institutions;
         let mut changed = ui
             .checkbox(

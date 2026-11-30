@@ -1,10 +1,20 @@
-use beacon_core::estimation::{FitStatus, Run};
+use std::sync::OnceLock;
+
+use beacon_core::estimation::{FitStatus, Inputs, Run};
 use eframe::egui::{self, RichText};
 
 use crate::desktop::{ACCENT, ALERT, MUTED, utc};
+use crate::desktop_network::{Example, NetworkView, Panel};
 use crate::desktop_scenarios::{amount, table};
 
-pub(crate) fn estimation_result(ui: &mut egui::Ui, run: &Run, selected: &mut usize) {
+static EXAMPLE_INPUT: OnceLock<Option<Inputs>> = OnceLock::new();
+
+pub(crate) fn estimation_result(
+    ui: &mut egui::Ui,
+    run: &Run,
+    selected: &mut usize,
+    map: &mut Panel,
+) {
     let input = &run.inputs;
     ui.label(RichText::new("Estimated exposures").color(ACCENT).strong());
     ui.heading(&input.title);
@@ -87,7 +97,8 @@ pub(crate) fn estimation_result(ui: &mut egui::Ui, run: &Run, selected: &mut usi
             );
         }
     }
-    egui::CollapsingHeader::new("Estimated liabilities").show(ui, |ui| {
+    ui.horizontal(|ui| {
+        ui.label("View links");
         egui::ComboBox::from_id_salt("completion-kind")
             .selected_text(methods[*selected].0)
             .show_ui(ui, |ui| {
@@ -95,7 +106,26 @@ pub(crate) fn estimation_result(ui: &mut egui::Ui, run: &Run, selected: &mut usi
                     ui.selectable_value(selected, index, *label);
                 }
             });
-        let estimate = methods[*selected].1;
+    });
+    let (method, estimate) = methods[*selected];
+    let revision = format!("{}:{method}", run.scenario_digest);
+    let example = EXAMPLE_INPUT
+        .get_or_init(|| Inputs::example().ok())
+        .as_ref()
+        .is_some_and(|example| example == input)
+        .then_some(Example::Estimation);
+    map.show(
+        ui,
+        NetworkView {
+            scope: &run.input_digest,
+            revision: &revision,
+            as_of: input.as_of,
+            unit: input.unit,
+            links: &estimate.liabilities,
+            example,
+        },
+    );
+    egui::CollapsingHeader::new("Estimated liabilities").show(ui, |ui| {
         table(
             ui,
             "estimated-liabilities",

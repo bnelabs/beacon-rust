@@ -69,3 +69,9 @@ beacon scenario estimate-network
 beacon scenario estimate-network --input fixtures/network-estimation/scenario.json --seed 17 > result.json
 beacon scenario replay-estimate-network result.json
 ```
+
+### Exposure map
+
+Open **Exposure map** alongside the exposure table in **Clearing** or **Network estimation**. The two bundled examples include labeled synthetic locations. **Country focus** narrows the arcs to links touching institutions in that country. Stroke width follows nominal size. Arrows point from the debtor to the creditor. The table retains all rows.
+
+Use **Open location file** for another network. The JSON contains `schema_version` 1, `applies_to`, an RFC 3339 `available_at`, `source`, and `institutions`. Each row gives `institution`, a three-letter `country` code, and `latitude` and `longitude` in decimal degrees. Use the dataset ID for a certified network and the result's input digest for an estimate. Availability is a declared time for this separate annotation. Files are loaded in the current app session. [Location example](../fixtures/three-bank/locations.json)

@@ -11,6 +11,8 @@ mod desktop_estimation;
 #[cfg(target_os = "macos")]
 mod desktop_monitor;
 #[cfg(target_os = "macos")]
+mod desktop_network;
+#[cfg(target_os = "macos")]
 mod desktop_scenarios;
 
 use std::io::{self, Write};

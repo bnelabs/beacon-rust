@@ -10,6 +10,7 @@ use eframe::egui::{self, Color32, RichText};
 
 use crate::desktop::{ACCENT, ALERT, MUTED, utc};
 use crate::desktop_estimation::estimation_result;
+use crate::desktop_network;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -53,6 +54,7 @@ pub struct Panel {
     pub run: Option<Arc<Report>>,
     kind: Kind,
     selected_detail: usize,
+    network_map: desktop_network::Panel,
 }
 
 impl Panel {
@@ -134,7 +136,7 @@ impl Panel {
                 return;
             }
             Some(Report::Estimation(run)) => {
-                estimation_result(ui, run, &mut self.selected_detail);
+                estimation_result(ui, run, &mut self.selected_detail, &mut self.network_map);
                 return;
             }
             None => {
