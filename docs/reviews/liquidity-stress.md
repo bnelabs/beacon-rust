@@ -22,7 +22,7 @@ The published event dates are retrospective checks of the detector. The existing
 
 ## First historical run
 
-The WebAssembly engine collected 33 bounded responses from April 2018 through December 2024 and replayed the exact result. It checked 23,177 normalized source fields and scored 2,364 later market sessions, 1,352 in the United States and 1,012 in the euro area. The earliest scored sessions were 1 August 2019 and 21 January 2021, respectively. Two US spread fields were withheld, and incomplete data or special calculations excluded 11 US dates and 3 euro-area dates. [Hosted official-data check](https://github.com/bnelabs/beacon-rust/actions/runs/46497708916)
+The WebAssembly engine collected 33 bounded responses from April 2018 through December 2024 and replayed the exact result. It checked 23,177 normalized source fields and scored 2,364 later market sessions, 1,352 in the United States and 1,012 in the euro area. The earliest scored sessions were 1 August 2019 and 21 January 2021, respectively. Two US spread fields were withheld, and incomplete data or special calculations excluded 11 US dates and 3 euro-area dates. [Hosted official-data check](https://github.com/bnelabs/beacon-rust/actions/runs/46499501388)
 
 | Historical window | Market | Scored sessions | Model alerts | One-spread rule alerts |
 | --- | --- | ---: | ---: | ---: |
@@ -37,6 +37,10 @@ The WebAssembly engine collected 33 bounded responses from April 2018 through De
 On 17 September 2019, secured overnight borrowing was 295 basis points above the effective federal funds rate. The repo trade spread between its 99th and 25th percentiles reached 400 basis points. The detector flagged both increases alongside a wider spread among federal funds trades. Across all scored dates, the model flagged 168 US sessions and 74 euro-area sessions. Of those, 16 and 10 respectively fell near calendar quarter-end. The selected comparison interval is outside the named event windows and can still contain unusual funding conditions.
 
 **Release judgment.** This is a research workbench for inspecting observed wholesale funding. The historical checks show trade-offs against the one-spread rule and a clear coverage gap during the March 2023 banking episode. A forecasting review needs a separately sealed period, vintage data with release times, additional funding instruments and more independently labelled events. [Forecast evidence and release criteria](forecast-evidence.md)
+
+## Browser verification
+
+The public app collected the official history through 2024 on an M1 Air and reopened the saved result after a fresh Chrome launch. With networking disabled, it reproduced the 17 September 2019 alert and its signal values. The hosted browser suite checked desktop Chromium, iPhone-profile WebKit and Pixel-profile Chromium. It also verified that a downloaded report can reopen the map offline. [Public workbench](https://bnelabs.github.io/beacon-rust/#liquidity) · [Browser checks and deployment](https://github.com/bnelabs/beacon-rust/actions/runs/46501155901)
 
 ## Data and model review to extend coverage
 

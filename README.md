@@ -8,10 +8,14 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 > **Work in progress.** Expect some bugs and incomplete workflows while BEACON 6.2.4 is migrated. [Changelog](CHANGELOG.md) · [Migration progress](docs/milestone-reviews.md)
 
-![BEACON in a browser showing the March 2023 funding freeze by banking system, with USD 154.72 billion unpaid and four report formats](assets/screenshots/browser-study.png)
+![The public BEACON liquidity map showing the 17 September 2019 US repo shock and its observed funding rates](assets/screenshots/liquidity-stress.png)
 
 <details>
-<summary>More screenshots from the 0.2.0 macOS app</summary>
+<summary>More screenshots from the browser and earlier macOS build</summary>
+
+**March 2023 funding freeze study**
+
+![BEACON in a browser showing the March 2023 funding freeze by banking system, with USD 154.72 billion unpaid and four report formats](assets/screenshots/browser-study.png)
 
 **Clearing on Apple Silicon**
 
