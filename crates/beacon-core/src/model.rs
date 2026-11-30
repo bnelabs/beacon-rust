@@ -107,6 +107,7 @@ pub enum Cadence {
     Daily,
     Monthly,
     Quarterly,
+    Annual,
     Irregular,
 }
 
@@ -119,6 +120,7 @@ impl Cadence {
             Self::Daily | Self::Irregular => true,
             Self::Monthly => is_month_end,
             Self::Quarterly => is_month_end && period.month().is_multiple_of(3),
+            Self::Annual => period.month() == 12 && period.day() == 31,
         }
     }
 }

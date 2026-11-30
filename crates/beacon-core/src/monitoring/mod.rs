@@ -11,6 +11,7 @@ use crate::model::{Cadence, Observation, Series, Unit};
 use crate::{Result, digest, invalid, valid_sha256};
 
 pub use payload::ProviderBatch;
+pub use payload::pinned::{PublicRequest, public_request};
 pub use schedule::{RefreshTicket, ScheduleView};
 use schedule::{Schedule, ScheduledCheck};
 
@@ -30,6 +31,8 @@ pub enum Feed {
     BoeBankRate,
     BoeSonia,
     BlsCpi,
+    FdicChaseDeposits,
+    WorldBankUsBankCredit,
 }
 
 #[derive(Debug, Serialize)]
@@ -170,6 +173,34 @@ const CONTRACTS: [Contract; Feed::ALL.len()] = [
         initial_days: 730,
         overlap_days: 90,
     },
+    Contract {
+        id: "fdic-chase-deposits",
+        title: "JPMorgan Chase Bank domestic deposits",
+        provider: "FDIC",
+        series_key: "CERT:628/DEPDOM",
+        unit: Unit::UsdBillions,
+        cadence: Cadence::Quarterly,
+        citation: "Federal Deposit Insurance Corporation · BankFind Suite",
+        source_url: "https://banks.data.fdic.gov/bankfind-suite/bankfind/details/628",
+        terms_url: "https://api.fdic.gov/banks/docs/",
+        fresh_days: 190,
+        initial_days: 1100,
+        overlap_days: 365,
+    },
+    Contract {
+        id: "world-bank-us-bank-credit",
+        title: "US bank credit to the private sector",
+        provider: "World Bank",
+        series_key: "WDI:2/USA/FD.AST.PRVT.GD.ZS",
+        unit: Unit::PercentOfGdp,
+        cadence: Cadence::Annual,
+        citation: "World Bank · World Development Indicators · CC BY 4.0",
+        source_url: "https://data.worldbank.org/indicator/FD.AST.PRVT.GD.ZS?locations=US",
+        terms_url: "https://creativecommons.org/licenses/by/4.0/",
+        fresh_days: 730,
+        initial_days: 3660,
+        overlap_days: 730,
+    },
 ];
 
 const fn boe(
@@ -218,7 +249,7 @@ const fn nyfed(
 }
 
 impl Feed {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::FredRrp,
         Self::EcbEstr,
         Self::BisCreditRatio,
@@ -230,6 +261,8 @@ impl Feed {
         Self::BoeBankRate,
         Self::BoeSonia,
         Self::BlsCpi,
+        Self::FdicChaseDeposits,
+        Self::WorldBankUsBankCredit,
     ];
 
     pub fn contract(self) -> &'static Contract {
@@ -271,6 +304,12 @@ pub struct VerifiedObservation {
     pub first_seen_at: DateTime<Utc>,
     pub certified_at: DateTime<Utc>,
     pub response: ResponseEvidence,
+}
+
+impl VerifiedObservation {
+    fn visible_at(&self, cutoff: DateTime<Utc>) -> bool {
+        self.certified_at <= cutoff && self.observation.known_at(self.first_seen_at, cutoff)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -442,8 +481,7 @@ impl MonitorHistory {
                         .get(&(alert.period, alert.revision))
                         .is_some_and(|row| {
                             row.observation.value == Some(alert.value)
-                                && row.certified_at <= alert.raised_at
-                                && row.observation.known_at(row.first_seen_at, alert.raised_at)
+                                && row.visible_at(alert.raised_at)
                                 && row.response.response_sha256 == alert.response_sha256
                                 && self.is_fresh(alert.period, alert.raised_at)
                         })
@@ -499,7 +537,7 @@ impl MonitorHistory {
         let latest = self
             .observations
             .iter()
-            .filter(|row| row.certified_at <= at && row.observation.known_at(row.first_seen_at, at))
+            .filter(|row| row.visible_at(at))
             .max_by_key(|row| (row.observation.period, row.observation.revision));
         let Some(row) = latest.filter(|row| self.is_fresh(row.observation.period, at)) else {
             return;
@@ -529,7 +567,7 @@ impl MonitorHistory {
         received_at: DateTime<Utc>,
         certified_at: DateTime<Utc>,
     ) -> Result<Option<usize>> {
-        if self.obsolete(started_at) {
+        if self.obsolete(started_at, certified_at) {
             return Ok(None);
         }
         if batch.feed != self.feed
@@ -543,7 +581,7 @@ impl MonitorHistory {
                 "Refresh identity or timestamps do not match the feed.",
             ));
         }
-        let latest = self.latest_by_period(certified_at);
+        let latest = self.latest_by_period(None);
         let mut incoming = Vec::new();
         for mut row in batch.rows {
             if let Some(previous) = latest.get(&row.period) {
@@ -579,7 +617,7 @@ impl MonitorHistory {
         if failure.health == Health::Available || failure.finished_at < failure.started_at {
             return Err(invalid("Invalid provider failure."));
         }
-        if self.obsolete(failure.started_at) {
+        if self.obsolete(failure.started_at, failure.finished_at) {
             return Ok(false);
         }
         self.refresh = Some(failure);
@@ -589,7 +627,7 @@ impl MonitorHistory {
     pub fn as_of(&self, cutoff: DateTime<Utc>) -> Result<View> {
         let contract = self.feed.contract();
         let observations: Vec<_> = self
-            .latest_by_period(cutoff)
+            .latest_by_period(Some(cutoff))
             .into_values()
             .cloned()
             .collect();
@@ -616,7 +654,11 @@ impl MonitorHistory {
             cutoff,
             freshness,
             latest_available_period,
-            latest_refresh: self.refresh.clone(),
+            latest_refresh: self
+                .refresh
+                .as_ref()
+                .filter(|refresh| refresh.finished_at <= cutoff)
+                .cloned(),
             policy_version: POLICY,
             input_digest,
             observations,
@@ -637,17 +679,20 @@ impl MonitorHistory {
             .contains(&(cutoff.date_naive() - period).num_days())
     }
 
-    fn obsolete(&self, started_at: DateTime<Utc>) -> bool {
-        self.refresh
-            .as_ref()
-            .is_some_and(|refresh| refresh.started_at >= started_at)
+    fn obsolete(&self, started_at: DateTime<Utc>, finished_at: DateTime<Utc>) -> bool {
+        self.refresh.as_ref().is_some_and(|refresh| {
+            refresh.started_at >= started_at || refresh.finished_at > finished_at
+        })
     }
 
-    fn latest_by_period(&self, cutoff: DateTime<Utc>) -> BTreeMap<NaiveDate, &VerifiedObservation> {
+    fn latest_by_period(
+        &self,
+        cutoff: Option<DateTime<Utc>>,
+    ) -> BTreeMap<NaiveDate, &VerifiedObservation> {
         let mut latest: BTreeMap<_, &VerifiedObservation> = BTreeMap::new();
         for row in &self.observations {
             let observation = &row.observation;
-            if observation.known_at(row.first_seen_at, cutoff) {
+            if cutoff.is_none_or(|at| row.visible_at(at)) {
                 latest
                     .entry(observation.period)
                     .and_modify(|prev| {
