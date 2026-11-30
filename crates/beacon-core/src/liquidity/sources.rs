@@ -392,7 +392,7 @@ struct EcbRow {
     status: String,
     #[serde(rename = "CONF_STATUS", alias = "OBS_CONF")]
     confidentiality: String,
-    #[serde(rename = "UNIT_MEASURE")]
+    #[serde(rename = "UNIT_MEASURE", alias = "UNIT")]
     unit: String,
     #[serde(rename = "UNIT_MULT")]
     multiplier: u8,
@@ -407,20 +407,23 @@ fn parse_ecb(source: Source, raw: &[u8]) -> Result<Vec<Observation>> {
     let columns = csv
         .headers()
         .map_err(|_| invalid("The ECB response has an invalid CSV header."))?;
+    let (confidence, unit) = if source == Source::EuroPolicy {
+        ("OBS_CONF", "UNIT")
+    } else {
+        ("CONF_STATUS", "UNIT_MEASURE")
+    };
     let required = [
         "KEY",
         "TIME_PERIOD",
         "OBS_VALUE",
         "OBS_STATUS",
-        "UNIT_MEASURE",
+        confidence,
+        unit,
         "UNIT_MULT",
     ];
     if !required
         .iter()
         .all(|name| columns.iter().any(|column| column == *name))
-        || !columns
-            .iter()
-            .any(|column| matches!(column, "CONF_STATUS" | "OBS_CONF"))
     {
         return Err(invalid(
             "The ECB response is missing a required funding column.",

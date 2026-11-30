@@ -41,10 +41,10 @@ fn ecb_policy_units_are_checked_and_missing_fields_are_visible() {
     };
     let requests = plan(&selection).unwrap();
     let funding = b"KEY,TIME_PERIOD,OBS_VALUE,OBS_STATUS,CONF_STATUS,UNIT_MEASURE,UNIT_MULT\nEST.B.EU000A2X2A25.WT,2023-03-06,2.405,A,F,PC,0\nEST.B.EU000A2X2A25.WT,2023-03-07,2.405,P,F,PC,0\n";
-    let policy = b"KEY,TIME_PERIOD,OBS_VALUE,OBS_STATUS,OBS_CONF,UNIT_MEASURE,UNIT_MULT\nFM.D.U2.EUR.4F.KR.DFR.LEV,2023-03-06,2.5,A,F,PCPA,0\n";
+    let policy = b"KEY,TIME_PERIOD,OBS_VALUE,OBS_STATUS,OBS_CONF,UNIT,UNIT_MULT\nFM.D.U2.EUR.4F.KR.DFR.LEV,2023-03-06,2.5,A,F,PCPA,0\n";
     let now = Utc::now();
     let funding = Batch::collect(requests[0].part, funding, now).unwrap();
-    let invalid_policy = b"KEY,TIME_PERIOD,OBS_VALUE,OBS_STATUS,OBS_CONF,UNIT_MEASURE,UNIT_MULT\nFM.D.U2.EUR.4F.KR.DFR.LEV,2023-03-06,2.5,A,F,EUR,0\n";
+    let invalid_policy = b"KEY,TIME_PERIOD,OBS_VALUE,OBS_STATUS,OBS_CONF,UNIT,UNIT_MULT\nFM.D.U2.EUR.4F.KR.DFR.LEV,2023-03-06,2.5,A,F,EUR,0\n";
     assert!(Batch::collect(requests[1].part, invalid_policy, now).is_err());
     let policy = Batch::collect(requests[1].part, policy, now).unwrap();
     let report = Report::fit(Input {

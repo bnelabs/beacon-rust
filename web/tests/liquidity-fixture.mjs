@@ -52,7 +52,7 @@ export function providerFixture(url) {
         ["VL", 49 + index % 3, "PC", 0], ["CM", Number(day === contingency), "_Z", 0],
       ].map(([key, value, unit, multiplier]) => ["EST.B.EU000A2X2A25." + key, day, value, "A", "F", unit, multiplier]);
     });
-  return { contentType: "text/csv", body: [ecbColumns, ...csv].map((row) => row.join(",")).join("\n") };
+  return { contentType: "text/csv", body: [funding ? ecbColumns : ["KEY", "TIME_PERIOD", "OBS_VALUE", "OBS_STATUS", "OBS_CONF", "UNIT", "UNIT_MULT"], ...csv].map((row) => row.join(",")).join("\n") };
 }
 
 export async function mockFunding(context, requests) {
