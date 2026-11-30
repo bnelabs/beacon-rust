@@ -10,6 +10,7 @@ pub mod legacy;
 pub mod locations;
 mod model;
 pub mod monitoring;
+pub mod news;
 pub mod queue;
 pub mod regulatory;
 mod regulatory_factors;

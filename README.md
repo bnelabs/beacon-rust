@@ -34,6 +34,8 @@ Keep private input files in the ignored `local/` directory or outside the checko
 
 Use **Workspace** to save and verify a portable backup or restore it into a new database. [Backup and restore commands](docs/reviews/migration-release.md#workspace-backup)
 
+Under **Monitoring**, choose **News and releases** to read Federal Reserve monetary policy headlines. Refresh once to save them in the workspace. Later you can read the saved headlines offline or choose a date to see what BEACON had received by then. [Feed review](docs/reviews/news-and-releases.md)
+
 Use **Connections** to choose a model provider or connect an existing Codex or Antigravity client. The assistant can call BEACON's calculation tools for clearing and price-impact fitting. Start with the sample data, then choose any local inputs you want to make available. [Model tools and setup](docs/model-tools.md)
 
 The [scenario guide](docs/scenarios.md) covers seniority clearing, coupled fire sales, the funding spiral, balance sheet stress and network estimation. See [monitoring and source contracts](docs/monitoring.md) and [the v1 format and clearing example](docs/offline-format-v1.md) for column definitions, certification rules and the hand calculation. [Migration plan](docs/rust-migration-plan.md) · [Milestone reviews](docs/milestone-reviews.md) · [Pinned BEACON 6.2.4 reference](https://github.com/bnelabs/beacon/tree/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8)

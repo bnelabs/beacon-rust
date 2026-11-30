@@ -34,3 +34,15 @@ beacon monitor status --feed ecb-estr --cutoff 2026-11-30
 beacon monitor threshold ecb-estr --above 3
 beacon monitor threshold ecb-estr --clear
 ```
+
+## News and releases
+
+Open **Monitoring** → **News and releases** and select **Refresh releases**. The Federal Reserve Board's official feed provides each headline, link and publication time. BEACON records when it first received that version. Refreshing again preserves that first receipt when the headline is unchanged. Saved headlines open without connecting to the provider, and they are included in workspace backups.
+
+```sh
+beacon --db workspace.redb news refresh
+beacon --db workspace.redb news status
+beacon --db workspace.redb news status --cutoff 2026-01-30
+```
+
+A cutoff uses both times. A release published before the cutoff stays out of that view if BEACON first received it later. [Federal Reserve feed directory](https://www.federalreserve.gov/feeds/feeds.htm) · [Source choice and research review](reviews/news-and-releases.md)

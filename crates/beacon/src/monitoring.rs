@@ -27,20 +27,7 @@ pub fn set_threshold(db: &Path, feed: Feed, rule: Option<Threshold>) -> Result<(
 }
 
 pub fn refresh(db: &Path, feeds: &[Feed]) -> Result<Vec<View>> {
-    let agent = Agent::config_builder()
-        .https_only(true)
-        .max_redirects(0)
-        .timeout_global(Some(REQUEST_TIMEOUT))
-        .user_agent("BEACON-Rust/0.1")
-        .tls_config(
-            TlsConfig::builder()
-                .provider(TlsProvider::NativeTls)
-                .root_certs(RootCerts::PlatformVerifier)
-                .build(),
-        )
-        .build()
-        .new_agent();
-
+    let agent = provider_agent();
     for &feed in feeds {
         let started = Utc::now();
         let window = Store::open(db)?.history(feed)?.window(started.date_naive());
@@ -71,7 +58,23 @@ pub fn refresh(db: &Path, feeds: &[Feed]) -> Result<Vec<View>> {
     views(db, feeds, Utc::now())
 }
 
-type FetchResult<T> = std::result::Result<T, (Health, String)>;
+pub(crate) fn provider_agent() -> Agent {
+    Agent::config_builder()
+        .https_only(true)
+        .max_redirects(0)
+        .timeout_global(Some(REQUEST_TIMEOUT))
+        .user_agent("BEACON-Rust/0.1")
+        .tls_config(
+            TlsConfig::builder()
+                .provider(TlsProvider::NativeTls)
+                .root_certs(RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .new_agent()
+}
+
+pub(crate) type FetchResult<T> = std::result::Result<T, (Health, String)>;
 
 fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Option<Vec<u8>>)> {
     let from = window.from.to_string();
@@ -153,7 +156,7 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
     }
 }
 
-fn response_body(
+pub(crate) fn response_body(
     response: std::result::Result<Response<Body>, ureq::Error>,
 ) -> FetchResult<Vec<u8>> {
     let mut response = response.map_err(|error| {

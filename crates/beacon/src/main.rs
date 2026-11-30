@@ -5,6 +5,7 @@ mod jobs;
 mod legacy;
 mod model_tools;
 mod monitoring;
+mod news;
 mod reports;
 mod scenarios;
 mod store;
@@ -23,6 +24,8 @@ mod desktop_jobs;
 mod desktop_monitor;
 #[cfg(target_os = "macos")]
 mod desktop_network;
+#[cfg(target_os = "macos")]
+mod desktop_news;
 #[cfg(target_os = "macos")]
 mod desktop_probe;
 #[cfg(target_os = "macos")]
@@ -94,6 +97,11 @@ enum Command {
     Monitor {
         #[command(subcommand)]
         command: MonitorCommand,
+    },
+    /// Refresh official releases or read the locally saved headlines.
+    News {
+        #[command(subcommand)]
+        command: NewsCommand,
     },
     /// Run and replay explicitly declared systemic scenarios.
     Scenario {
@@ -171,6 +179,17 @@ enum MonitorCommand {
         #[arg(long)]
         clear: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum NewsCommand {
+    /// Read the headlines BEACON had received by a given time, without going online.
+    Status {
+        #[arg(long)]
+        cutoff: Option<String>,
+    },
+    /// Fetch the Federal Reserve Board's monetary policy announcements.
+    Refresh,
 }
 
 #[derive(Subcommand)]
@@ -577,6 +596,13 @@ fn main() -> Result<()> {
                     output.as_deref(),
                 ),
                 Some(Command::Monitor { command }) => monitor(&db, command),
+                Some(Command::News { command }) => match command {
+                    NewsCommand::Status { cutoff } => {
+                        let cutoff = cutoff.as_deref().map(parse_cutoff).transpose()?;
+                        print_json(&news::views(&db, cutoff.unwrap_or_else(Utc::now))?)
+                    }
+                    NewsCommand::Refresh => print_json(&news::refresh(&db)?),
+                },
                 #[cfg(target_os = "macos")]
                 Some(Command::DesktopCheck) => unreachable!("Handled desktop performance check"),
                 None => launch(db),

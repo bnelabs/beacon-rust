@@ -430,6 +430,9 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         command("run", dataset, "--cutoff", "2025-01-09", error="No certified network edition")
 
         monitored = command("monitor", "status")
+        news = command("news", "status", "--cutoff", "2025-01-06")
+        assert news["source"] == "Federal Reserve Board"
+        assert news["releases"] == [] and news["latest_refresh_at"] is None
         assert [feed["contract"]["id"] for feed in monitored] == [
             "fred-rrp", "ecb-estr", "bis-credit-ratio", "bis-credit-gap",
             "nyfed-sofr", "nyfed-sofr-99", "nyfed-effr", "nyfed-obfr",

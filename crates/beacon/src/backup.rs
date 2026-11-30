@@ -115,6 +115,7 @@ mod tests {
                 legacy_exposures: Vec::new(),
                 legacy_jobs: Vec::new(),
                 clearing_jobs: Vec::new(),
+                news: Default::default(),
             })
             .unwrap();
         drop(source);

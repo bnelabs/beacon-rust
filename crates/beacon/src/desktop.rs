@@ -17,13 +17,14 @@ use crate::desktop_assistant::{self, Action as AssistantAction};
 use crate::desktop_jobs::{self, Action as JobAction};
 use crate::desktop_monitor::{self, Action};
 use crate::desktop_network::{self, NetworkView};
+use crate::desktop_news::{self, Action as NewsAction};
 use crate::desktop_probe::{Measurement, Metrics, Probe};
 use crate::desktop_scenarios::{self, Action as ScenarioAction};
 use crate::desktop_storage::{self, Action as StorageAction};
 use crate::store::ArchivedJobSummary;
 use crate::store::Store;
 use crate::workflow::{Preview, Selection, parse_endowment, preview};
-use crate::{backup, export, jobs, legacy, monitoring, scenarios};
+use crate::{backup, export, jobs, legacy, monitoring, news, scenarios};
 
 pub(crate) const INK: Color32 = Color32::from_rgb(24, 39, 51);
 pub(crate) const MUTED: Color32 = Color32::from_rgb(78, 96, 108);
@@ -93,10 +94,18 @@ enum Page {
     Connections,
 }
 
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+enum MonitorTab {
+    Rates,
+    News,
+}
+
 struct Desktop {
     logo: egui::TextureHandle,
     page: Page,
     monitor: desktop_monitor::Panel,
+    monitor_tab: MonitorTab,
+    news: desktop_news::Panel,
     scenarios: desktop_scenarios::Panel,
     network_map: desktop_network::Panel,
     legacy_catalogue: Vec<legacy::Summary>,
@@ -125,12 +134,17 @@ enum Update {
         path: PathBuf,
         catalogue: Vec<(String, String)>,
         monitoring: Vec<View>,
+        news: beacon_core::news::View,
         legacy: Vec<legacy::Summary>,
         exposure_sources: Vec<String>,
         archived_jobs: Vec<ArchivedJobSummary>,
         queue: Vec<Entry>,
     },
     Monitoring(Vec<View>),
+    News {
+        view: beacon_core::news::View,
+        added: Option<usize>,
+    },
     Scenario(desktop_scenarios::Report),
     Notice(String),
     Imported {
@@ -191,6 +205,8 @@ impl Desktop {
             logo,
             page: Page::Guide,
             monitor: desktop_monitor::Panel::default(),
+            monitor_tab: MonitorTab::Rates,
+            news: desktop_news::Panel::default(),
             scenarios: desktop_scenarios::Panel::default(),
             network_map: desktop_network::Panel::default(),
             legacy_catalogue: Vec::new(),
@@ -240,15 +256,20 @@ impl Desktop {
             };
             let monitoring = monitoring::views(&path, &Feed::ALL, Utc::now())?;
             let legacy = legacy::list(&path)?;
-            let (exposure_sources, archived_jobs) = {
+            let (exposure_sources, archived_jobs, news) = {
                 let store = Store::open(&path)?;
-                (store.legacy_exposure_sources()?, store.archived_jobs()?)
+                (
+                    store.legacy_exposure_sources()?,
+                    store.archived_jobs()?,
+                    store.news()?.as_of(Utc::now()),
+                )
             };
             let queue = jobs::list(&path)?;
             Ok(Update::Opened {
                 path,
                 catalogue,
                 monitoring,
+                news,
                 legacy,
                 exposure_sources,
                 archived_jobs,
@@ -554,6 +575,49 @@ impl Desktop {
             };
             Ok(Update::Monitoring(views))
         });
+    }
+
+    fn news_action(&mut self, ctx: &egui::Context, action: NewsAction) {
+        let path = self.db.clone();
+        let caption = match action {
+            NewsAction::Inspect(_) => "Reading saved releases…",
+            NewsAction::Refresh => "Checking the Federal Reserve feed…",
+        };
+        self.work(ctx, caption, move || {
+            let (view, added) = match action {
+                NewsAction::Inspect(value) => (news::views(&path, monitor_cutoff(&value)?)?, None),
+                NewsAction::Refresh => {
+                    let refreshed = news::refresh(&path)?;
+                    (refreshed.view, Some(refreshed.added))
+                }
+            };
+            Ok(Update::News { view, added })
+        });
+    }
+
+    fn monitor_sidebar(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        ui.selectable_value(
+            &mut self.monitor_tab,
+            MonitorTab::Rates,
+            "Rates and indicators",
+        );
+        ui.selectable_value(&mut self.monitor_tab, MonitorTab::News, "News and releases");
+        ui.add_space(6.0);
+        ui.separator();
+        ui.add_space(4.0);
+        match self.monitor_tab {
+            MonitorTab::Rates => {
+                if let Some(action) = self.monitor.sidebar(ui) {
+                    self.monitor_action(&ctx, action);
+                }
+            }
+            MonitorTab::News => {
+                if let Some(action) = self.news.sidebar(ui) {
+                    self.news_action(&ctx, action);
+                }
+            }
+        }
     }
 
     fn scenario_action(&mut self, ctx: &egui::Context, action: ScenarioAction) {
@@ -1214,6 +1278,7 @@ impl eframe::App for Desktop {
                 path,
                 catalogue,
                 monitoring,
+                news,
                 legacy,
                 exposure_sources,
                 archived_jobs,
@@ -1224,6 +1289,8 @@ impl eframe::App for Desktop {
                 self.catalogue = catalogue;
                 self.monitor = desktop_monitor::Panel::default();
                 self.monitor.update(monitoring);
+                self.news = desktop_news::Panel::default();
+                self.news.update(news, true);
                 self.selected = None;
                 self.cutoff = today();
                 self.inspected = None;
@@ -1242,6 +1309,17 @@ impl eframe::App for Desktop {
                 self.reset_override();
             }
             Ok(Update::Monitoring(views)) => self.monitor.update(views),
+            Ok(Update::News { view, added }) => {
+                self.news.update(view, added.is_some());
+                if let Some(count) = added {
+                    let message = match count {
+                        0 => "The Federal Reserve feed has no new or updated headlines.".to_owned(),
+                        1 => "Saved one new or updated headline.".to_owned(),
+                        _ => format!("Saved {count} new or updated headlines."),
+                    };
+                    self.status = Some((false, message));
+                }
+            }
             Ok(Update::Scenario(run)) => self.scenarios.show_run(run),
             Ok(Update::Notice(message)) => self.status = Some((false, message)),
             Ok(Update::Imported {
@@ -1417,11 +1495,7 @@ impl eframe::App for Desktop {
                     ui.add_enabled_ui(active, |ui| match self.page {
                         Page::Guide => {}
                         Page::Clearing => self.sidebar(ui),
-                        Page::Monitoring => {
-                            if let Some(action) = self.monitor.sidebar(ui) {
-                                self.monitor_action(&ui.ctx().clone(), action);
-                            }
-                        }
+                        Page::Monitoring => self.monitor_sidebar(ui),
                         Page::Scenarios => {
                             if let Some(action) = self.scenarios.sidebar(ui) {
                                 self.scenario_action(&ui.ctx().clone(), action);
@@ -1460,7 +1534,10 @@ impl eframe::App for Desktop {
             )
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
-                    .id_salt(self.page)
+                    .id_salt((
+                        self.page,
+                        (self.page == Page::Monitoring).then_some(self.monitor_tab),
+                    ))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.add_enabled_ui(active && self.job.is_none(), |ui| match self.page {
@@ -1481,11 +1558,14 @@ impl eframe::App for Desktop {
                                     self.job_action(&ui.ctx().clone(), action);
                                 }
                             }
-                            Page::Monitoring => {
-                                if let Some(action) = self.monitor.workspace(ui) {
-                                    self.monitor_action(&ui.ctx().clone(), action);
+                            Page::Monitoring => match self.monitor_tab {
+                                MonitorTab::Rates => {
+                                    if let Some(action) = self.monitor.workspace(ui) {
+                                        self.monitor_action(&ui.ctx().clone(), action);
+                                    }
                                 }
-                            }
+                                MonitorTab::News => self.news.workspace(ui),
+                            },
                         });
                     });
             });
@@ -1574,7 +1654,7 @@ pub(crate) fn result_view(ui: &mut egui::Ui, run: &Run) {
             "{state} after {} rounds · largest remaining error {:.3e} {unit}",
             result.iterations, result.residual_max_abs,
         ));
-        ui.label("Method: Eisenberg–Noe clearing");
+        ui.label("Eisenberg–Noe clearing method");
         ui.label(&run.solver.version);
     });
 }

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::legacy::jobs::ArchivedJob;
 use crate::queue::Job;
-use crate::{Dataset, Result, digest, invalid};
+use crate::{Dataset, Result, digest, invalid, news};
 use crate::{
     legacy::ImportedSnapshot, legacy::exposure::ImportedExposure, monitoring::MonitorHistory,
 };
@@ -34,6 +34,8 @@ pub struct State {
     pub legacy_jobs: Vec<ArchivedJob>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clearing_jobs: Vec<Job>,
+    #[serde(default, skip_serializing_if = "news::History::is_empty")]
+    pub news: news::History,
 }
 
 impl Archive {
@@ -135,6 +137,7 @@ impl State {
                 ));
             }
         }
+        self.news.validate_stored()?;
         Ok(())
     }
 }

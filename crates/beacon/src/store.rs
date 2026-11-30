@@ -11,6 +11,7 @@ use beacon_core::backup::{Archive, State};
 use beacon_core::legacy::ImportedSnapshot;
 use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::monitoring::{Feed, MonitorHistory};
+use beacon_core::news::{self, History as NewsHistory};
 use beacon_core::{Batch, Dataset, ImportSummary, Manifest};
 use chrono::{DateTime, Utc};
 pub use legacy_jobs::Summary as ArchivedJobSummary;
@@ -25,6 +26,7 @@ const METADATA: TableDefinition<&str, u32> = TableDefinition::new("metadata");
 const DATASETS: TableDefinition<&str, &str> = TableDefinition::new("catalogue_v1");
 const VINTAGES: TableDefinition<&str, &[u8]> = TableDefinition::new("dataset_vintages_v1");
 const MONITOR: TableDefinition<&str, &[u8]> = TableDefinition::new("monitoring_v1");
+const NEWS: TableDefinition<&str, &[u8]> = TableDefinition::new("release_history_v1");
 const LEGACY: TableDefinition<&str, &[u8]> = TableDefinition::new("legacy_snapshots_v1");
 type ExposureKey<'a> = (&'a str, i64, u32);
 const LEGACY_EXPOSURES: TableDefinition<ExposureKey<'_>, &[u8]> =
@@ -71,6 +73,7 @@ impl Store {
             }
         }
         txn.open_table(MONITOR)?;
+        txn.open_table(NEWS)?;
         txn.open_table(LEGACY)?;
         txn.open_table(LEGACY_EXPOSURES)?;
         legacy_jobs::prepare(&txn)?;
@@ -158,6 +161,7 @@ impl Store {
                 legacy_exposures,
                 legacy_jobs: legacy_jobs::archive_all(&txn)?,
                 clearing_jobs: queue::archive_all(&txn)?,
+                news: read_news(&txn)?,
             },
             Utc::now(),
         )?)
@@ -169,11 +173,13 @@ impl Store {
             let mut catalogue = txn.open_table(DATASETS)?;
             let mut datasets = txn.open_table(VINTAGES)?;
             let mut monitoring = txn.open_table(MONITOR)?;
+            let mut news_table = txn.open_table(NEWS)?;
             let mut legacy = txn.open_table(LEGACY)?;
             let mut legacy_exposures = txn.open_table(LEGACY_EXPOSURES)?;
             if catalogue.iter()?.next().is_some()
                 || datasets.iter()?.next().is_some()
                 || monitoring.iter()?.next().is_some()
+                || news_table.iter()?.next().is_some()
                 || legacy.iter()?.next().is_some()
                 || legacy_exposures.iter()?.next().is_some()
             {
@@ -188,6 +194,10 @@ impl Store {
             for history in &state.monitoring {
                 let encoded = serde_json::to_vec(history)?;
                 monitoring.insert(history.feed().contract().id, encoded.as_slice())?;
+            }
+            if !state.news.is_empty() {
+                let encoded = serde_json::to_vec(&state.news)?;
+                news_table.insert(news::FEED_ID, encoded.as_slice())?;
             }
             for snapshot in &state.legacy {
                 let encoded = serde_json::to_vec(snapshot)?;
@@ -319,6 +329,32 @@ impl Store {
         Ok(history.unwrap_or_else(|| MonitorHistory::new(feed)))
     }
 
+    pub(crate) fn news(&self) -> Result<NewsHistory> {
+        read_news(&self.0.begin_read()?)
+    }
+
+    pub(crate) fn add_news(
+        &self,
+        headlines: Vec<news::Headline>,
+        received: DateTime<Utc>,
+    ) -> Result<usize> {
+        let txn = self.0.begin_write()?;
+        let added;
+        {
+            let mut table = txn.open_table(NEWS)?;
+            let mut history: NewsHistory = table
+                .get(news::FEED_ID)?
+                .map(|stored| serde_json::from_slice(stored.value()))
+                .transpose()?
+                .unwrap_or_default();
+            added = history.accept(headlines, received)?;
+            let encoded = serde_json::to_vec(&history)?;
+            table.insert(news::FEED_ID, encoded.as_slice())?;
+        }
+        txn.commit()?;
+        Ok(added)
+    }
+
     pub fn update_history<T>(
         &self,
         feed: Feed,
@@ -402,6 +438,19 @@ fn read_catalogue(txn: &ReadTransaction) -> Result<Vec<(String, String)>> {
             Ok((id.value().to_owned(), title.value().to_owned()))
         })
         .collect()
+}
+
+fn read_news(txn: &ReadTransaction) -> Result<NewsHistory> {
+    let table = match txn.open_table(NEWS) {
+        Ok(table) => table,
+        Err(TableError::TableDoesNotExist(_)) => return Ok(NewsHistory::default()),
+        Err(error) => return Err(error.into()),
+    };
+    Ok(table
+        .get(news::FEED_ID)?
+        .map(|stored| serde_json::from_slice(stored.value()))
+        .transpose()?
+        .unwrap_or_default())
 }
 
 fn read_dataset(txn: &ReadTransaction, id: &str) -> Result<Dataset> {
