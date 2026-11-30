@@ -7,7 +7,7 @@ pub use sources::{Batch, Part, Request, plan};
 use crate::{Result, digest, invalid};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 
 pub const RECIPE: &str = "funding-neighbors-1.0.0";
 const TRAIN: usize = 252;
