@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use beacon_core::estimation::Run as EstimationRun;
 use beacon_core::fire_sale::{Outcome, Run as FireSaleRun};
 use beacon_core::funding::{Driver, Outcome as FundingOutcome, Run as FundingRun};
 use beacon_core::layered::{DefaultCause, LayeredRun};
@@ -8,6 +9,7 @@ use beacon_core::regulatory::{Ratio, Run as RegulatoryRun, Threshold};
 use eframe::egui::{self, Color32, RichText};
 
 use crate::desktop::{ACCENT, ALERT, MUTED, utc};
+use crate::desktop_estimation::estimation_result;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -16,6 +18,7 @@ pub enum Kind {
     FireSale,
     Funding,
     Regulatory,
+    Estimation,
 }
 
 impl Kind {
@@ -25,6 +28,7 @@ impl Kind {
             Self::FireSale => "Coupled fire sale",
             Self::Funding => "Funding spiral",
             Self::Regulatory => "Balance sheet stress",
+            Self::Estimation => "Network estimation",
         }
     }
 }
@@ -36,6 +40,7 @@ pub enum Report {
     FireSale(Box<FireSaleRun>),
     Funding(Box<FundingRun>),
     Regulatory(Box<RegulatoryRun>),
+    Estimation(Box<EstimationRun>),
 }
 
 pub enum Action {
@@ -68,6 +73,7 @@ impl Panel {
                     Kind::FireSale,
                     Kind::Funding,
                     Kind::Regulatory,
+                    Kind::Estimation,
                 ] {
                     ui.selectable_value(&mut self.kind, kind, kind.label());
                 }
@@ -83,6 +89,7 @@ impl Panel {
                 "Run balance sheet example",
                 "BEACON Balance Sheet Result.json",
             ),
+            Kind::Estimation => ("Run estimation example", "BEACON Estimated Network.json"),
         };
         let example =
             egui::Button::new(RichText::new(example_label).strong().color(Color32::WHITE))
@@ -126,6 +133,10 @@ impl Panel {
                 balance_sheet_result(ui, run, &mut self.selected_detail);
                 return;
             }
+            Some(Report::Estimation(run)) => {
+                estimation_result(ui, run, &mut self.selected_detail);
+                return;
+            }
             None => {
                 ui.heading(self.kind.label());
                 ui.label(match self.kind {
@@ -133,6 +144,7 @@ impl Panel {
                     Kind::FireSale => "Run the synthetic example to see how forced sales change prices and clearing losses.",
                     Kind::Funding => "Run the synthetic example to see how clearing shortfalls and tighter margin reduce the position a holder can finance.",
                     Kind::Regulatory => "Run the synthetic example to compare liquidity, funding and leverage before and after a loss.",
+                    Kind::Estimation => "Run the synthetic example to see how missing bilateral exposures affect clearing results.",
                 });
                 return;
             }
@@ -450,12 +462,12 @@ fn regulatory_ratio(ui: &mut egui::Ui, ratio: &Ratio) {
     ui.label(RichText::new(formatted).monospace().color(color));
 }
 
-fn amount(ui: &mut egui::Ui, value: f64) {
+pub(crate) fn amount(ui: &mut egui::Ui, value: f64) {
     ui.monospace(format!("{value:.2}"))
         .on_hover_text(value.to_string());
 }
 
-fn table(
+pub(crate) fn table(
     ui: &mut egui::Ui,
     id: &str,
     headings: &[&str],

@@ -206,7 +206,34 @@ def compare_regulatory_reference(kernel, reference, report):
                 assert math.isclose(row[phase][metric]["value"], getattr(expected_row, f"{metric}_{phase}"), abs_tol=1e-12)
 
 
-def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, exceptions_path):
+def compare_estimation_reference(reference, report, *, unique_solution=False):
+    inputs = report["inputs"]
+    institutions = inputs["institutions"]
+    assets = {row["id"]: row["interbank_assets"] for row in institutions}
+    obligations = {row["id"]: row["interbank_obligations"] for row in institutions}
+    index = {row["id"]: i for i, row in enumerate(institutions)}
+    methods = {"maximum_entropy": reference.estimate_bilateral_matrix}
+    if unique_solution:
+        methods["sparse"] = reference.estimate_minimum_density
+    for name, estimate in methods.items():
+        expected = estimate(assets, obligations)
+        assert expected.marginal_residual <= 1e-8
+        observed = np.zeros_like(expected.liabilities)
+        for link in report[name]["liabilities"]:
+            observed[index[link["debtor"]], index[link["creditor"]]] = link["amount"]
+        np.testing.assert_allclose(observed, expected.liabilities, rtol=0, atol=2e-8)
+        if unique_solution:
+            original = reference.propagate_estimation_uncertainty(
+                expected, endowment_ratio=1.0, shocks={"C": 1.0}, n_draws=8,
+                rng=np.random.default_rng(3),
+            )
+            assert original.point["defaulted"] == ["C"]
+            observed_clear = report[name]["clearing"]
+            assert abs(observed_clear["total_shortfall"] - original.point["total_shortfall"]) <= 1e-8
+            assert [row["institution"] for row in observed_clear["institutions"] if row["default_cause"]] == ["C"]
+
+
+def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, exceptions_path, estimation_path):
     binary = app_path.resolve() / "Contents/MacOS/beacon"
     fixture = Path(__file__).resolve().parents[1] / "fixtures/three-bank"
     for name in ("backend", "backend.modules", "backend.modules.risk"):
@@ -218,6 +245,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
     spiral = reference_module(spiral_path, "backend.modules.risk.liquidity_spiral")
     reference = reference_module(fire_sale_path, "backend.modules.risk.fire_sale")
     regulatory = reference_module(regulatory_path, "backend.modules.risk.regulatory")
+    estimation = reference_module(estimation_path, "backend.modules.risk.network_estimation")
 
     with TemporaryDirectory(prefix="beacon-bundle-") as temporary:
         root = Path(temporary)
@@ -343,6 +371,25 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         legacy_file = root / "historical-balance-sheet.json"
         legacy_file.write_text(json.dumps(legacy_inputs))
         compare_regulatory_reference(kernel, regulatory, command("scenario", "balance-sheet", "--input", legacy_file))
+        estimated = command("scenario", "estimate-network")
+        compare_estimation_reference(estimation, estimated)
+        assert estimated["network_kind"] == "estimated" and len(estimated["structural_bands"]) == 3
+        estimate_file = root / "estimated-network.json"
+        estimate_file.write_text(json.dumps(estimated))
+        assert estimated == command("scenario", "replay-estimate-network", estimate_file)
+        unique_inputs = estimated["inputs"]
+        unique_inputs["endowment_basis"]["ratio"] = 1.0
+        unique_inputs["institutions"] = [
+            {"id": name, "interbank_assets": asset, "interbank_obligations": liability, "endowment_loss_fraction": loss}
+            for name, asset, liability, loss in zip("ABC", [60.0, 30.0, 10.0], [40.0, 35.0, 25.0], [0.0, 0.0, 1.0])
+        ]
+        unique_file = root / "unique-estimate.json"
+        unique_file.write_text(json.dumps(unique_inputs))
+        compare_estimation_reference(
+            estimation, command("scenario", "estimate-network", "--input", unique_file, "--draws", "8"),
+            unique_solution=True,
+        )
+        print("Maximum entropy, the constrained sparse case, and clearing matched the pinned network reference.")
         print("Balance sheet ratios and creditor losses matched BEACON 6.2.4 under its historical factor edition.")
         print("The funding shock, positions, margin and amplification matched the pinned spiral.")
         print("Coupled fire sale matched the pinned round path and zero-impact comparison.")

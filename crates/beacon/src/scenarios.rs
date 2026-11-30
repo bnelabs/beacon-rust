@@ -109,3 +109,22 @@ pub fn replay_balance_sheet(path: &Path) -> Result<beacon_core::regulatory::Run>
         serde_json::from_slice(&read_bounded(path, 256 * 1024 * 1024)?)?;
     Ok(exported.replay()?)
 }
+
+pub fn estimate_network(
+    input: Option<&Path>,
+    settings: beacon_core::estimation::Settings,
+) -> Result<beacon_core::estimation::Run> {
+    use beacon_core::estimation::{Inputs, Run};
+
+    let input = match input {
+        Some(path) => serde_json::from_slice(&read_bounded(path, 16 * 1024 * 1024)?)?,
+        None => Inputs::example()?,
+    };
+    Ok(Run::new(input, settings)?)
+}
+
+pub fn replay_estimate_network(path: &Path) -> Result<beacon_core::estimation::Run> {
+    let exported: beacon_core::estimation::Run =
+        serde_json::from_slice(&read_bounded(path, 256 * 1024 * 1024)?)?;
+    Ok(exported.replay()?)
+}

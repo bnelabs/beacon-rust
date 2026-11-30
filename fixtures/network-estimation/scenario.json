@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "title": "What unknown links change",
+  "source": "Synthetic aggregate claims and obligations",
+  "as_of": "2025-01-06T23:59:59Z",
+  "aggregates_kind": "synthetic",
+  "unit": "USD",
+  "marginal_policy": "require_matching_totals",
+  "endowment_basis": { "kind": "ratio_of_obligations", "ratio": 0.12 },
+  "institutions": [
+    { "id": "A", "interbank_assets": 15.0, "interbank_obligations": 30.0, "endowment_loss_fraction": 1.0 },
+    { "id": "B", "interbank_assets": 25.0, "interbank_obligations": 25.0 },
+    { "id": "C", "interbank_assets": 35.0, "interbank_obligations": 25.0 },
+    { "id": "D", "interbank_assets": 25.0, "interbank_obligations": 20.0 }
+  ]
+}

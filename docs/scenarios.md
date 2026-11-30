@@ -55,3 +55,17 @@ beacon scenario balance-sheet
 beacon scenario balance-sheet --input fixtures/regulatory/scenario.json > result.json
 beacon scenario replay-balance-sheet result.json
 ```
+
+## Network estimation
+
+Choose **Network estimation** under **Scenarios** to compare two possible networks from the same aggregate claims and obligations. Each estimated link names its debtor and creditor. The first section shows how the two completions differ in link count, shortfall and marginal residual. The next section reports shortfall and default counts across seeded structural draws. The percentiles measure sensitivity to unknown bilateral links under the declared totals, endowments and shock.
+
+Supply explicit totals per institution in one currency. Use `require_matching_totals` to catch a population mismatch or `scale_to_smaller` to opt into proportional rescaling. The report includes both original totals, both factors and the matched targets. Set the endowment basis to `explicit` with an `external_endowment` for each institution, or `ratio_of_obligations` with a declared `ratio`. The optional `endowment_loss_fraction` runs from zero to one and is applied to the same endowment for every completion.
+
+The default uses 64 draws, seed 42 and concentration 1. The CLI supports 1–512 draws and up to 1,000 institutions. Higher concentration keeps sampled links closer to the maximum-entropy allocation. Each draw reconciles to the declared targets before clearing. A failed fit or unsettled clearing leaves the bands unavailable and records the residual. The result includes the exact settings and the seeded computations for replay from JSON. [Synthetic aggregate inputs](../fixtures/network-estimation/scenario.json) · [Network estimation process review](reviews/network-estimation.md)
+
+```sh
+beacon scenario estimate-network
+beacon scenario estimate-network --input fixtures/network-estimation/scenario.json --seed 17 > result.json
+beacon scenario replay-estimate-network result.json
+```

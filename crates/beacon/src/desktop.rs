@@ -200,6 +200,11 @@ impl Desktop {
                                 scenarios::run_balance_sheet(path.as_deref(), None)?,
                             ))
                         }
+                        desktop_scenarios::Kind::Estimation => {
+                            desktop_scenarios::Report::Estimation(Box::new(
+                                scenarios::estimate_network(path.as_deref(), Default::default())?,
+                            ))
+                        }
                     };
                     Ok(Update::Scenario(report))
                 });

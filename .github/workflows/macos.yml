@@ -50,12 +50,13 @@ jobs:
             --output "$reference"
           printf '%s  %s\n' 7e561790993ea45818b38fe0b2a74531554f6a4c1de726eeb0fc832d76b21ae2 "$reference" | shasum -a 256 -c
           risk_source=https://raw.githubusercontent.com/bnelabs/beacon/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/modules/risk
-          for module in fire_sale.py liquidity_spiral.py regulatory.py; do
+          for module in fire_sale.py liquidity_spiral.py regulatory.py network_estimation.py; do
             curl --fail --silent --show-error --location --retry 3 "$risk_source/$module" --output "$RUNNER_TEMP/$module"
           done
           printf '%s  %s\n' 13ad5cfd8baa162748c1af09dbbba806cd82ba9ec20cb0d7c81a6e1494d7db66 "$RUNNER_TEMP/fire_sale.py" | shasum -a 256 -c
           printf '%s  %s\n' f7b8737a1b3d9c311b48daa4e6e7f186792531a2a9350baa7559e456ad7b1115 "$RUNNER_TEMP/liquidity_spiral.py" | shasum -a 256 -c
           printf '%s  %s\n' bad8d9cd5cbb588049f3a19aefed17e0f94000be728f03b7b03d98a571980358 "$RUNNER_TEMP/regulatory.py" | shasum -a 256 -c
+          printf '%s  %s\n' a134e92ebaba265dd1edb910d626e60b9bf7234dd6781f3b4390d4663ae41da3 "$RUNNER_TEMP/network_estimation.py" | shasum -a 256 -c
           curl --fail --silent --show-error --location --retry 3 \
             https://raw.githubusercontent.com/bnelabs/beacon/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/exceptions.py \
             --output "$RUNNER_TEMP/exceptions.py"
@@ -67,7 +68,7 @@ jobs:
           test -s "$fresh/BEACON.app/Contents/Resources/BEACON.icns"
           python tests/verify_bundle.py "$fresh/BEACON.app" "$reference" \
             "$RUNNER_TEMP/fire_sale.py" "$RUNNER_TEMP/liquidity_spiral.py" \
-            "$RUNNER_TEMP/regulatory.py" "$RUNNER_TEMP/exceptions.py"
+            "$RUNNER_TEMP/regulatory.py" "$RUNNER_TEMP/exceptions.py" "$RUNNER_TEMP/network_estimation.py"
       - name: Benchmark clearing and fire sales
         run: |
           cargo test -p beacon-core --locked --release benchmark_single_layer -- --ignored --nocapture

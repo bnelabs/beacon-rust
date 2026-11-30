@@ -7,6 +7,8 @@ mod workflow;
 #[cfg(target_os = "macos")]
 mod desktop;
 #[cfg(target_os = "macos")]
+mod desktop_estimation;
+#[cfg(target_os = "macos")]
 mod desktop_monitor;
 #[cfg(target_os = "macos")]
 mod desktop_scenarios;
@@ -140,12 +142,25 @@ enum ScenarioCommand {
         #[arg(long)]
         max_iterations: Option<u32>,
     },
+    /// Estimate bilateral links and compare structural clearing outcomes.
+    EstimateNetwork {
+        #[arg(long, value_name = "FILE")]
+        input: Option<PathBuf>,
+        #[arg(long)]
+        seed: Option<u64>,
+        #[arg(long)]
+        draws: Option<u32>,
+        #[arg(long)]
+        concentration: Option<f64>,
+    },
     /// Recompute and verify a fire-sale run from exported JSON.
     ReplayFireSale { result: PathBuf },
     /// Recompute and verify a funding spiral run from exported JSON.
     ReplayFundingSpiral { result: PathBuf },
     /// Recompute and verify balance sheet stress from exported JSON.
     ReplayBalanceSheet { result: PathBuf },
+    /// Recompute and verify estimated networks and bands from exported JSON.
+    ReplayEstimateNetwork { result: PathBuf },
     /// Recompute and verify a layered run from exported JSON.
     ReplayLayered { result: PathBuf },
 }
@@ -175,6 +190,24 @@ fn main() -> Result<()> {
                 input.as_deref(),
                 max_iterations,
             )?),
+            ScenarioCommand::EstimateNetwork {
+                input,
+                seed,
+                draws,
+                concentration,
+            } => {
+                let mut settings = beacon_core::estimation::Settings::default();
+                if let Some(seed) = seed {
+                    settings.seed = seed;
+                }
+                if let Some(draws) = draws {
+                    settings.draws = draws;
+                }
+                if let Some(concentration) = concentration {
+                    settings.concentration = concentration;
+                }
+                print_json(&scenarios::estimate_network(input.as_deref(), settings)?)
+            }
             ScenarioCommand::ReplayFireSale { result } => {
                 print_json(&scenarios::replay_fire_sale(&result)?)
             }
@@ -183,6 +216,9 @@ fn main() -> Result<()> {
             }
             ScenarioCommand::ReplayBalanceSheet { result } => {
                 print_json(&scenarios::replay_balance_sheet(&result)?)
+            }
+            ScenarioCommand::ReplayEstimateNetwork { result } => {
+                print_json(&scenarios::replay_estimate_network(&result)?)
             }
             ScenarioCommand::ReplayLayered { result } => {
                 print_json(&scenarios::replay_layers(&result)?)
