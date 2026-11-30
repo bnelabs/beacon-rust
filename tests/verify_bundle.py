@@ -690,6 +690,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
             "nyfed-sofr", "nyfed-sofr-99", "nyfed-effr", "nyfed-obfr",
             "boe-bank-rate", "boe-sonia", "bls-cpi",
             "fdic-chase-deposits", "world-bank-us-bank-credit",
+            "cftc-treasury-net-short", "imf-us-household-debt",
         ]
         assert all(feed["freshness"] == "unavailable" for feed in monitored)
         command("monitor", "threshold", "ecb-estr", "--above", "3")
