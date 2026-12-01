@@ -97,7 +97,9 @@ test("the calculation reports and model inventory use the shared Rust routines",
 test("monitoring certifies exact provider bytes and stores a scheduled alert", () => {
   const call = (operation, args = {}) => run({ action: "monitor", operation, ...args });
   const id = "nyfed-sofr";
-  assert.equal(call("list").filter((feed) => feed.direct).length, 11);
+  const direct = call("list").filter((feed) => feed.direct);
+  assert.equal(direct.length, 12);
+  assert.ok(direct.some(({ contract }) => contract.id === "nyfed-overnight-rrp"));
   const treasury = call("prepare", { id: "cftc-treasury-net-short", scheduled: false });
   assert.ok(treasury.request.url.endsWith("/resource/gpe5-46if.json"));
   assert.match(treasury.request.parameters.$where, /cftc_contract_market_code='043602'/);
