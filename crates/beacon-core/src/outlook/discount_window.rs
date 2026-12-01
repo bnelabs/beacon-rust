@@ -312,6 +312,7 @@ impl Inputs<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Row<'a> {
     inputs: Inputs<'a>,
     outcome: &'a primary_credit::Release,
@@ -403,12 +404,12 @@ fn rows<'a>(
 }
 
 struct Case<'a> {
-    row: &'a Row<'a>,
+    row: Row<'a>,
     fit: Fit,
 }
 
 fn rolling<'a>(
-    rows: &'a [Row<'a>],
+    rows: &[Row<'a>],
     from: NaiveDate,
     through: NaiveDate,
     excluded: &mut Vec<Excluded>,
@@ -417,7 +418,7 @@ fn rolling<'a>(
         .enumerate()
         .filter(|(_, row)| (from..=through).contains(&row.inputs.target))
         .filter_map(|(index, row)| match fit(row.inputs, &rows[..index]) {
-            Some(fit) => Some(Case { row, fit }),
+            Some(fit) => Some(Case { row: *row, fit }),
             None => {
                 excluded.push(Excluded {
                     target_wednesday: row.inputs.target,
