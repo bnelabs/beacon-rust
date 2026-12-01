@@ -128,7 +128,7 @@ test("monitoring certifies exact provider bytes and stores a scheduled alert", (
   assert.equal(view.alerts.length, 1);
   assert.equal(call("prepare", { id, history: saved, scheduled: true }), null);
   assert.deepEqual(call("inspect", { id, history: saved }).alerts, view.alerts);
-  assert.throws(() => call("prepare", { id: "fred-rrp", scheduled: false }), /requires its two official response files/);
+  assert.throws(() => call("prepare", { id: "fred-rrp", scheduled: false }), /available as saved history/);
 });
 
 test("saved jobs keep exact inputs and fence results from canceled attempts", () => {
