@@ -4,13 +4,20 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
-### Added
-
-- Compare weekly forecasts of aggregate Fed primary credit using dated US bank balance sheets and Fed borrowing releases. The research command fits boosted trees, checks the same later weeks for each method and exports the source dates, errors and missed surges.
-
 ### Changed
 
 - Recheck the public Apple Silicon download from a fresh Mac after publishing. The Developer ID workflow reuses a tested bundle and requires an Apple ticket plus a separate verification before publication.
+
+## [0.23.0] - 2026-12-01
+
+### Added
+
+- Compare weekly forecasts of aggregate Fed primary credit using dated US bank balance sheets and Fed borrowing releases. The research command fits boosted trees, checks the same later weeks for each method and exports the source dates, errors and missed surges.
+- Browse official U.S. bank closures by year and headquarters state. The FDIC archive combines the current closure list and BankFind, preserves edition receipt times and exports the selected records.
+
+### Changed
+
+- Train liquidity models directly from the model inventory. The map opens on the isolation forest when it has scores and reports how many source fields, signals, training windows and later trading sessions each run used.
 
 ## [0.22.0] - 2026-12-01
 

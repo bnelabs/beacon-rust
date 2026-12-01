@@ -80,12 +80,14 @@ Check financial data, see what was known on a chosen date, and test how losses m
 1. Open the [public app](https://bnelabs.github.io/beacon-rust/) and choose **Import data**. Select your settings and two CSV files, or fetch the files from an HTTPS source you choose. [File format](docs/offline-format-v1.md)
 2. Choose a saved dataset and date. Inspect the available records, run clearing and download a replayable report.
 3. Open **Data sources** to choose an official series, use the BIS banking dataset, or save your own HTTPS source. Use **Workspaces** to save a backup or restore one on the Mac.
-4. Choose **Liquidity stress** to collect official overnight funding data and build a map of unusual activity. Check documented stress dates and compare single-session matching, three-session matching and the isolation forest. For each forest score, see how it changes when a funding signal stays at its earlier typical level. [Open liquidity stress](https://bnelabs.github.io/beacon-rust/#liquidity) · [Backtest design and results](docs/reviews/funding-isolation-forest.md)
+4. Choose **Train liquidity models** to collect official overnight funding data. Check documented stress dates and compare single-session matching, three-session matching and the isolation forest. For each forest score, see how it changes when a funding signal stays at its earlier typical level. [Open liquidity training](https://bnelabs.github.io/beacon-rust/#training) · [Backtest design and results](docs/reviews/funding-isolation-forest.md)
 5. Add the 2018–2026 Fed release history and open **Compare weekly US funding** to check four methods on the same weeks. Export a weekly report to replay the comparison offline. [Open weekly comparison](https://bnelabs.github.io/beacon-rust/#weekly-funding)
 
 Open **Data sources → European banks’ government exposures** or **Scenarios → Portfolio overlap**. Compare the holdings reported to the European Banking Authority in June 2025, see where the data is incomplete, and recalculate the amount held above a threshold you choose. [Data and replay instructions](examples/eba-june-2025/)
 
 Open **US output and income** from **Data sources** in the browser or **Monitoring** on Mac. Choose a quarter and cutoff to see the GDP and income estimates available at that time. [Open GDP release history](https://bnelabs.github.io/beacon-rust/#gdp-history) · [Try the May 2024 revision](docs/reviews/bea-output-and-income.md#check-a-revision-one-second-apart)
+
+Open **Data sources → U.S. bank failures** in the browser or **Monitoring → U.S. bank failures** on Mac. Refresh the FDIC records, then choose a closing year or headquarters state. Use a receipt cutoff to reopen an earlier edition and export the selected closures. [Source and coverage review](docs/reviews/fdic-bank-failures.md)
 
 ## Get started on Apple Silicon
 
@@ -102,7 +104,7 @@ Open **US output and income** from **Data sources** in the browser or **Monitori
 | **Monitoring** | Refresh official rates, credit measures and US consumer prices. Set a refresh schedule while the workspace is open. Review cached values, threshold alerts, Federal Reserve releases and imported SEC filings offline. |
 | **Liquidity stress** | Check unusual overnight funding activity across the US, euro area and UK. See the earlier trading sessions behind a score, and inspect when Fed borrowing figures were public. |
 | **Scenarios** | Compare payment priority, forced sales, funding stress, regulatory measures estimated links and common holdings. Replay results with the original inputs and settings. |
-| **Models** | Fit how sales affect a price, compare errors on later sales, verify a saved fit and read model cards. |
+| **Models** | Train liquidity models, check forecasts on later releases, read model cards and open sale-price calibration for forced-sale scenarios. |
 | **Jobs and Workspace** | Save and replay clearing jobs, bring in supported BEACON 6.2.4 exports, and verify or restore a portable workspace backup. |
 | **Connections** | Let a model you select call BEACON's local calculations. Browse Hugging Face or connect the assistant you already use. |
 
@@ -132,7 +134,7 @@ Open **Models → Monthly forecast workbench** on Mac or **Forecast study → Mo
 
 Open **Models → Forecasts across three indicators** on Mac or **Forecast study** in the browser. Run the point-in-time research comparison on original monthly workbooks for industrial production, housing and payrolls. The results show the error, range coverage and training dates behind each check. [Official workbook links and review](docs/reviews/multisource-forecast.md) · [Open the browser study](https://bnelabs.github.io/beacon-rust/#forecast)
 
-Open **Liquidity stress**, choose one or more markets, and select **Build funding stress map**. The models learn typical combinations of borrowing rates, trading volumes and other funding signals from earlier sessions. For the UK, choose **United Kingdom** or open **UK overnight funding** in the browser’s source catalogue. Its Bank of England data cover unsecured overnight sterling trades from 23 April 2018. [Sterling funding review](docs/reviews/sterling-funding.md)
+Open **Models → Train liquidity models** on Mac or follow **Train liquidity models** on the browser start screen. Choose the US, euro area, UK or any combination. The forest learns typical combinations of borrowing rates, trading volumes and other funding signals from earlier sessions. The map shows unusual trading sessions after release, with the number of fields, training windows and later sessions used. [Funding model review](docs/reviews/funding-isolation-forest.md) · [Sterling funding data](docs/reviews/sterling-funding.md)
 
 The weekly Fed borrowing research tests whether dated bank balance sheets improve next-Wednesday estimates of the discount-window balance. Its boosted trees use cash, deposits, borrowing and the Fed’s recent primary credit balances. The source tree includes a command-line replay with the forecast dates and release checks. [Study protocol and readiness review](docs/reviews/discount-window-outlook.md)
 
@@ -142,7 +144,7 @@ Choose **Show closest earlier sessions** on a market card to inspect a score. Op
 
 For a longer study, use the 448-release archive and a saved US daily funding report in **Weekly US funding comparison**. The result shows four methods, their alert counts, unavailable weeks, and the dates used to fit each check. [Download the Fed archive](https://raw.githubusercontent.com/bnelabs/beacon-rust/main/fixtures/primary-credit/fed-2018-2026.json) · [Weekly comparison and results](docs/reviews/weekly-funding-protocol.md)
 
-Open **Models → Price change from selling → Open price fitting** and fit the sample. The result shows the number of sales used to fit, the number checked later, and the average price error for three methods. Expand **Training and verification details** for the fitted errors, excluded receipts, cutoffs, settings and checksum. The original forecasting cards are available for reference. A new indicator forecast still needs to beat simple comparisons on separate later data. [Training and backtest review](docs/reviews/training-and-connectivity.md) · [Forecast evidence](docs/reviews/forecast-evidence.md)
+Open **Models → Price change from selling → Open scenario calibration** to estimate the price impact used in a forced-sale scenario. Open your trade receipts or explore the fictional example. The result shows the number of sales used to fit, the number checked later, and the average price error for three methods. [Calibration and backtest review](docs/reviews/training-and-connectivity.md)
 
 ## Connect an assistant
 

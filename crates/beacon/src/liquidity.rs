@@ -46,7 +46,7 @@ pub(crate) fn fit(
     progress(
         batches.len(),
         requests.len(),
-        "Fitting earlier funding sessions and patterns",
+        "Training on earlier sessions and scoring later dates…",
     );
     Ok(Report::fit(Input { selection, batches })?)
 }

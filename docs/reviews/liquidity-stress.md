@@ -1,6 +1,6 @@
 # Liquidity stress review
 
-BEACON collects official daily overnight funding data, learns what trading conditions usually look like, and marks unusual sessions on a map. Open **Liquidity stress**, select the United States, the euro area or both, and choose **Build funding stress map**. Use the full history to score the earliest stress windows. Export the report to replay it offline in the browser, Mac app or command line. Select **Three-session pattern** to check whether recent sessions together looked unusual. [Three-session study](funding-patterns.md)
+BEACON collects official overnight funding data, learns what trading conditions usually look like, and maps unusual sessions. Open **Liquidity stress**, select the United States, euro area or United Kingdom, and choose **Train liquidity models**. Use the full history to score the earliest stress windows. The result shows how many source fields, signals, training windows and later sessions were checked. Choose a method in the map controls, then select a trading day or a documented episode. Export the report for offline replay in the browser, Mac app or command line. [Three-session study](funding-patterns.md) · [Isolation forest study](funding-isolation-forest.md)
 
 ## Source checks
 

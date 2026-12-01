@@ -106,7 +106,7 @@ pub(crate) const CARDS: &[Card] = &[
         name: "Price change from selling",
         availability: Availability::FitLocally,
         version: beacon_core::calibration::METHOD,
-        purpose: "Estimate how far the price of one asset falls as more units are sold. Use an accepted fit in a forced-sale scenario.",
+        purpose: "Set the price-impact assumption for a forced-sale scenario. Use trade receipts to estimate how far the price of one asset falls as more units are sold.",
         method: "Fits one slope, gives unusual observations less weight (Huber loss), and compares the fit with a standard fit and a no-change baseline.",
         training_data: "Sales of one asset in one currency, with units sold, a reference price, a trading price, an event time and a receipt time. You choose the dates that end fitting and evaluation.",
         evaluation: "In the fictional sample, average error on later sales was USD 0.3929. The standard fit gave USD 2.9333 and the no-change baseline gave USD 2.7500. Each saved fit records its own scores and data checksum.",

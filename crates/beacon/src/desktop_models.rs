@@ -26,6 +26,10 @@ pub(crate) enum Action {
 
 impl Panel {
     pub(crate) fn sidebar(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        if ui.add(primary_button("Train liquidity models")).clicked() {
+            return Some(Action::Liquidity);
+        }
+        ui.add_space(9.0);
         ui.label(RichText::new("Model inventory").size(18.0).strong());
         ui.add_space(9.0);
         for (index, card) in CARDS.iter().enumerate() {
@@ -55,7 +59,7 @@ impl Panel {
         }
         let mut action = None;
         if matches!(card.id, "funding-neighbors" | "funding-isolation-forest")
-            && ui.add(primary_button("Open liquidity stress")).clicked()
+            && ui.add(primary_button("Open funding data")).clicked()
         {
             return Some(Action::Liquidity);
         }
@@ -66,7 +70,10 @@ impl Panel {
         }
         if card.id == "price-impact" {
             ui.horizontal_wrapped(|ui| {
-                if ui.add(primary_button("Open price fitting")).clicked() {
+                if ui
+                    .add(primary_button("Open scenario calibration"))
+                    .clicked()
+                {
                     action = Some(Action::Fit);
                 }
                 if ui.button("Open saved fit…").clicked()

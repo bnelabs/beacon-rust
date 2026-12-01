@@ -143,14 +143,15 @@ fn weekly_method(method: Method) -> &'static str {
 
 impl Panel {
     pub(crate) fn show_report(&mut self, report: Arc<Report>) {
-        if self.view == View::Isolation
-            && report
-                .markets
-                .iter()
-                .all(|market| market.isolation.is_none())
+        self.view = if report
+            .markets
+            .iter()
+            .any(|market| View::Isolation.latest(market).is_some())
         {
-            self.view = View::Daily;
-        }
+            View::Isolation
+        } else {
+            View::Daily
+        };
         let selection = &report.input.selection;
         self.from = selection.from.to_string();
         self.through = selection.through.to_string();
@@ -160,7 +161,7 @@ impl Panel {
         self.day = report
             .markets
             .iter()
-            .filter_map(|market| market.sessions.last().map(|session| session.day))
+            .filter_map(|market| self.view.latest(market))
             .max()
             .unwrap_or(report.input.selection.through)
             .to_string();
@@ -208,7 +209,7 @@ impl Panel {
         if ui
             .add_enabled(
                 selection.is_some(),
-                primary_button("Build funding stress map"),
+                primary_button("Train liquidity models"),
             )
             .clicked()
             && let Some(selection) = selection
@@ -225,11 +226,18 @@ impl Panel {
         if let Ok(progress) = self.progress.lock()
             && let Some((done, total, label)) = progress.as_ref()
         {
-            ui.add(
-                egui::ProgressBar::new(*done as f32 / *total as f32)
-                    .text(format!("{done} of {total} batches")),
-            );
-            ui.label(label);
+            if done < total {
+                ui.add(
+                    egui::ProgressBar::new(*done as f32 / *total as f32)
+                        .text(format!("{done} of {total} batches")),
+                );
+                ui.label(label);
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spinner();
+                    ui.label(label);
+                });
+            }
         }
         None
     }
@@ -256,8 +264,7 @@ impl Panel {
 
     pub(crate) fn workspace(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         ui.heading("Liquidity stress");
-        ui.label("Find unusual borrowing costs and trading activity in wholesale funding markets.");
-        ui.label(RichText::new("Compare joint moves in rates and trading activity with earlier funding conditions.").small().color(MUTED));
+        ui.label("Train on borrowing costs and trading volumes. Map unusual trading sessions and compare the models on the same dates.");
         if let Some(action) = ui
             .collapsing("Fed borrowing archive", |ui| self.credit_panel(ui))
             .body_returned
@@ -274,11 +281,43 @@ impl Panel {
         }
         let Some(report) = &self.report else {
             ui.add_space(12.0);
-            ui.label("Choose markets and a date range. BEACON collects official data from the New York Fed, European Central Bank and Bank of England. It fits the models on this Mac.");
+            ui.label("Choose markets and a date range. BEACON checks official data from the New York Fed, European Central Bank and Bank of England, then fits the models on this Mac.");
             ui.label("Open a saved report to inspect results offline.");
             return None;
         };
         ui.add_space(9.0);
+        ui.label(
+            RichText::new(format!(
+                "{} checked source fields in {} batches",
+                report
+                    .markets
+                    .iter()
+                    .map(|market| market.source_fields)
+                    .sum::<usize>(),
+                report.input.batches.len()
+            ))
+            .strong(),
+        );
+        for market in &report.markets {
+            if let Some(forest) = &market.isolation
+                && !forest.scores.is_empty()
+            {
+                ui.label(format!(
+                    "{} · {} signals · {} forest fits · {} later sessions compared",
+                    name(market.market),
+                    market.features.len(),
+                    forest.alert_levels.len(),
+                    forest.scores.len()
+                ));
+            } else {
+                ui.label(format!(
+                    "{} · {} signals · {} later sessions scored by single-session matching",
+                    name(market.market),
+                    market.features.len(),
+                    market.sessions.len()
+                ));
+            }
+        }
         if report
             .input
             .selection
@@ -307,7 +346,7 @@ impl Panel {
             self.view = View::Daily;
         }
         if self.view == View::Isolation {
-            ui.label(RichText::new("Research comparison · Finds unusual combinations across three sessions. Check its results against the two matching methods below.").small().color(MUTED));
+            ui.label(RichText::new("Research comparison · Each forest learns from earlier funding patterns. Another earlier period sets its alert level before it scores later sessions.").small().color(MUTED));
         }
         if ui.button("Export replayable report…").clicked()
             && let Some(path) = rfd::FileDialog::new()
