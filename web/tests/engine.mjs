@@ -268,6 +268,8 @@ test("European bank positions recalculate a holder rule and replay the full pair
   assert.notEqual(report.input_sha256, strict.input_sha256);
   assert.deepEqual(strict.pairs, report.pairs);
   assert.equal(strict.unwind.holders.length, 0);
+  assert.equal(strict.unwind.gross_exposure, 0);
+  assert.equal(strict.unwind.share_of_instrument, 0);
   strict.pairs[0].signed_cosine = 0.123;
   assert.throws(() => run({ action: "portfolio_pairs", report: strict }), /did not reproduce/);
 });
