@@ -27,13 +27,13 @@ export function portfolioResult(view, report, update) {
   for (const [label, value] of [
     ["Positions dated", input.observed_on],
     ["Gross positions", format(system.gross_exposure) + " " + money],
-    ["Concentration score", share(system.normalized_crowding)],
+    ["Shared holdings score", share(system.normalized_crowding)],
   ]) {
     const row = text("div", "");
     row.append(text("dt", label), text("dd", value));
     stats.append(row);
   }
-  const score = text("p", "The score increases as gross positions concentrate in fewer hands. It accounts for the number of institutions in the calculation.");
+  const score = text("p", "The score rises when positions are spread more evenly across institutions. It accounts for how many institutions are included.");
   score.className = "quiet";
   const coverage = text("p", quality.retained_institutions + " of " + input.institutions.length + " institutions · "
     + quality.retained_instruments + " of " + input.instruments.length + " position groups · "
