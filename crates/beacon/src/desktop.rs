@@ -16,6 +16,7 @@ use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 
 use crate::desktop_assistant::{self, Action as AssistantAction};
 use crate::desktop_bea::{self, Action as BeaAction};
+use crate::desktop_failures::{self, Action as FailureAction};
 use crate::desktop_filings::{self, Action as FilingAction};
 use crate::desktop_jobs::{self, Action as JobAction};
 use crate::desktop_liquidity;
@@ -107,6 +108,7 @@ enum MonitorTab {
     Alerts,
     News,
     Filings,
+    BankFailures,
     Bea,
     Custom,
 }
@@ -122,6 +124,7 @@ struct Desktop {
     monitor_modified: Option<SystemTime>,
     news: desktop_news::Panel,
     filings: desktop_filings::Panel,
+    failures: desktop_failures::Panel,
     bea: desktop_bea::Panel,
     custom_sources: crate::desktop_sources::Panel,
     scenarios: desktop_scenarios::Panel,
@@ -172,6 +175,7 @@ enum Update {
         imported: Option<usize>,
     },
     Bea(beacon_core::bea::Archive, usize),
+    BankFailures(Box<beacon_core::failures::View>, Option<bool>),
     CustomSources(Vec<beacon_core::custom_source::Source>),
     CustomPreview(Box<beacon_core::custom_source::Checked>),
     CustomView(
@@ -261,6 +265,7 @@ impl Desktop {
             monitor_modified: None,
             news: desktop_news::Panel::default(),
             filings: desktop_filings::Panel::default(),
+            failures: desktop_failures::Panel::default(),
             bea: desktop_bea::Panel::default(),
             scenarios: desktop_scenarios::Panel::default(),
             models: desktop_models::Panel::default(),
@@ -855,6 +860,41 @@ impl Desktop {
         });
     }
 
+    fn bank_failure_action(&mut self, ctx: &egui::Context, action: FailureAction) {
+        use crate::failure_data;
+        let db = self.db.clone();
+        let message = match &action {
+            FailureAction::Read(_) => "Reading the saved FDIC edition…",
+            FailureAction::Refresh => "Checking both FDIC sources…",
+            FailureAction::Import(_, _) => "Checking the FDIC source files…",
+            FailureAction::Export(_, _, _) => "Saving the selected closures…",
+        };
+        self.work(ctx, message, move || {
+            let (view, changed) = match action {
+                FailureAction::Read(cutoff) => {
+                    (failure_data::status(&db, monitor_cutoff(&cutoff)?)?, None)
+                }
+                FailureAction::Refresh => {
+                    let (view, changed) = failure_data::refresh(&db)?;
+                    (view, Some(changed))
+                }
+                FailureAction::Import(closures, bankfind) => {
+                    let (view, changed) = failure_data::import(&db, &closures, &bankfind)?;
+                    (view, Some(changed))
+                }
+                FailureAction::Export(view, path, csv) => {
+                    if csv {
+                        export::write_bytes(&view.csv()?, &path)?;
+                    } else {
+                        export::write_json(view.as_ref(), &path)?;
+                    }
+                    return Ok(Update::Exported(path));
+                }
+            };
+            Ok(Update::BankFailures(Box::new(view), changed))
+        });
+    }
+
     fn monitor_sidebar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         ui.selectable_value(
@@ -874,6 +914,16 @@ impl Desktop {
             MonitorTab::Filings,
             "Company filings",
         );
+        if ui
+            .selectable_value(
+                &mut self.monitor_tab,
+                MonitorTab::BankFailures,
+                "U.S. bank failures",
+            )
+            .changed()
+        {
+            self.bank_failure_action(&ctx, self.failures.open());
+        }
         if ui
             .selectable_value(
                 &mut self.monitor_tab,
@@ -910,6 +960,11 @@ impl Desktop {
             MonitorTab::Filings => {
                 if let Some(action) = self.filings.sidebar(ui) {
                     self.filing_action(&ctx, action);
+                }
+            }
+            MonitorTab::BankFailures => {
+                if let Some(action) = self.failures.sidebar(ui) {
+                    self.bank_failure_action(&ctx, action);
                 }
             }
             MonitorTab::Bea => {
@@ -1887,7 +1942,10 @@ impl eframe::App for Desktop {
                 self.monitor = desktop_monitor::Panel::default();
                 self.custom_sources = crate::desktop_sources::Panel::default();
                 self.models.monthly = crate::desktop_monthly::Panel::default();
-                if self.monitor_tab == MonitorTab::Custom {
+                if matches!(
+                    self.monitor_tab,
+                    MonitorTab::Custom | MonitorTab::BankFailures
+                ) {
                     self.monitor_tab = MonitorTab::Rates;
                 }
                 self.monitor.update(monitoring);
@@ -1895,6 +1953,7 @@ impl eframe::App for Desktop {
                 self.news.update(news, true);
                 self.filings = desktop_filings::Panel::default();
                 self.filings.update(*filings, true);
+                self.failures = desktop_failures::Panel::default();
                 self.bea = desktop_bea::Panel::default();
                 self.bea.update(bea);
                 self.selected = None;
@@ -1916,6 +1975,17 @@ impl eframe::App for Desktop {
                 self.reset_override();
             }
             Ok(Update::Monitoring(views)) => self.monitor.update(views),
+            Ok(Update::BankFailures(view, changed)) => {
+                self.failures.update(*view, changed.is_some());
+                if let Some(changed) = changed {
+                    let message = if changed {
+                        "Saved a checked FDIC edition."
+                    } else {
+                        "The FDIC records match the saved edition."
+                    };
+                    self.status = Some((false, message.to_owned()));
+                }
+            }
             Ok(Update::Bea(archive, added)) => {
                 self.bea.update(archive);
                 self.status = Some((
@@ -2290,6 +2360,11 @@ impl eframe::App for Desktop {
                                 MonitorTab::Filings => {
                                     if let Some(action) = self.filings.workspace(ui) {
                                         self.filing_action(&ui.ctx().clone(), action);
+                                    }
+                                }
+                                MonitorTab::BankFailures => {
+                                    if let Some(action) = self.failures.workspace(ui) {
+                                        self.bank_failure_action(&ui.ctx().clone(), action);
                                     }
                                 }
                                 MonitorTab::Custom => {

@@ -20,6 +20,26 @@ const MAX_EVENTS: usize = 10_000;
 const FIRST_DATE: NaiveDate = NaiveDate::from_ymd_opt(1934, 1, 1).unwrap();
 const LIST_START: NaiveDate = NaiveDate::from_ymd_opt(2000, 10, 1).unwrap();
 
+/// Approximate state positions for the headquarters view. County and branch locations are out of scope.
+pub const STATE_TILES: &[[&str; 12]] = &[
+    ["", "", "", "", "", "", "", "", "", "", "", "ME"],
+    ["", "", "", "", "", "", "", "", "", "VT", "NH", ""],
+    [
+        "WA", "ID", "MT", "ND", "MN", "WI", "MI", "", "NY", "MA", "", "",
+    ],
+    [
+        "OR", "NV", "WY", "SD", "IA", "IL", "IN", "OH", "PA", "NJ", "CT", "RI",
+    ],
+    [
+        "CA", "UT", "CO", "NE", "MO", "KY", "WV", "VA", "MD", "DE", "", "",
+    ],
+    [
+        "", "AZ", "NM", "KS", "AR", "TN", "NC", "SC", "DC", "", "", "",
+    ],
+    ["", "", "", "OK", "LA", "MS", "AL", "GA", "", "", "", ""],
+    ["AK", "HI", "", "TX", "", "", "", "FL", "", "PR", "VI", ""],
+];
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Identity {

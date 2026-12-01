@@ -33,6 +33,8 @@ mod desktop_bea;
 #[cfg(target_os = "macos")]
 mod desktop_estimation;
 #[cfg(target_os = "macos")]
+mod desktop_failures;
+#[cfg(target_os = "macos")]
 mod desktop_filings;
 #[cfg(target_os = "macos")]
 mod desktop_jobs;

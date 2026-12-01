@@ -13,9 +13,9 @@ use tokio::sync::Semaphore;
 
 use crate::model_tools::{
     self, ClearingArgs, CompareWeeklyLiquidity, FitLiquidity, ForecastStudyArgs,
-    InspectFedBorrowing, InspectFeed, InspectGdpHistory, InspectLiquidity, InspectSource,
-    ModelArgs, PortfolioArgs, RefreshFeed, RefreshSource, SalesArgs, SavedMonthlyForecast,
-    ScheduleFeed, ThresholdFeed, Tools,
+    InspectBankFailures, InspectFedBorrowing, InspectFeed, InspectGdpHistory, InspectLiquidity,
+    InspectSource, ModelArgs, PortfolioArgs, RefreshFeed, RefreshSource, SalesArgs,
+    SavedMonthlyForecast, ScheduleFeed, ThresholdFeed, Tools,
 };
 
 #[derive(Clone)]
@@ -119,6 +119,30 @@ impl Server {
     )]
     async fn monitor_refresh_gdp_history(&self) -> Result<CallToolResult, ErrorData> {
         self.calculate(|tools| tools.refresh_gdp_history()).await
+    }
+
+    #[tool(
+        description = "Read dated FDIC closures from the authorized monitoring workspace. Returns a page of records and the edition receipt.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn monitor_bank_failures(
+        &self,
+        Parameters(args): Parameters<InspectBankFailures>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.inspect_bank_failures(args))
+            .await
+    }
+
+    #[tool(
+        description = "Refresh both official FDIC closure sources. Requires permission to change monitoring.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = true
+        )
+    )]
+    async fn monitor_refresh_bank_failures(&self) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.refresh_bank_failures()).await
     }
 
     #[tool(

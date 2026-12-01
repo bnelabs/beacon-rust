@@ -75,6 +75,23 @@ pub(crate) struct InspectGdpHistory {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct InspectBankFailures {
+    /// Read the last edition received by this UTC date or timestamp. Defaults to now.
+    pub known_by: Option<String>,
+    /// Two-letter headquarters state or territory, for example CA.
+    pub state: Option<String>,
+    /// Earliest effective closure date, in YYYY-MM-DD format.
+    pub from: Option<String>,
+    /// Latest effective closure date, in YYYY-MM-DD format.
+    pub through: Option<String>,
+    /// Skip this many matching closures to continue a list.
+    pub offset: Option<usize>,
+    /// Return up to 50 closures. Defaults to 20.
+    pub limit: Option<usize>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct ScheduleFeed {
     /// Exact ID from monitor_list.
     pub feed: String,
@@ -166,6 +183,48 @@ impl Tools {
     pub(crate) fn refresh_gdp_history(&self) -> Result<Value> {
         let path = self.monitoring_workspace(true)?;
         Ok(crate::bea_data::summary(&crate::bea_data::refresh(path)?))
+    }
+
+    pub(crate) fn inspect_bank_failures(&self, args: InspectBankFailures) -> Result<Value> {
+        let path = self.monitoring_workspace(false)?;
+        let cutoff = args
+            .known_by
+            .as_deref()
+            .map(parse_cutoff)
+            .transpose()?
+            .unwrap_or_else(Utc::now);
+        let from = args
+            .from
+            .as_deref()
+            .map(str::parse)
+            .transpose()
+            .context("Enter the first closure date as YYYY-MM-DD.")?;
+        let through = args
+            .through
+            .as_deref()
+            .map(str::parse)
+            .transpose()
+            .context("Enter the last closure date as YYYY-MM-DD.")?;
+        let state = args.state.map(|code| code.trim().to_ascii_uppercase());
+        let offset = args.offset.unwrap_or(0);
+        let limit = args.limit.unwrap_or(20);
+        ensure!((1..=50).contains(&limit), "Choose a limit from 1 to 50.");
+        let mut view = crate::failure_data::status(path, cutoff)?;
+        view.select(state.as_deref(), from, through)?;
+        let count = view.events.len();
+        let matches = view.events.get(offset..).unwrap_or_default();
+        Ok(
+            json!({"receipt": view.receipt, "known_by": cutoff, "total": count,
+                "next_offset": (matches.len() > limit).then(|| offset + limit),
+                "events": &matches[..matches.len().min(limit)],
+            }),
+        )
+    }
+
+    pub(crate) fn refresh_bank_failures(&self) -> Result<Value> {
+        let path = self.monitoring_workspace(true)?;
+        let (view, changed) = crate::failure_data::refresh(path)?;
+        Ok(json!({"changed": changed, "receipt": view.receipt}))
     }
 
     pub(crate) fn inspect_monitoring(&self, args: InspectFeed) -> Result<Value> {
