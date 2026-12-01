@@ -245,3 +245,6 @@ canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(-
 .portfolio-holder-result { font-weight: 650; }
 #scenario-summary section h3 { margin-top: 1.15rem; }
 #scenario-summary details > p { overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .portfolio-table th, .portfolio-table td { white-space: normal; padding: .4rem .38rem; }
+}

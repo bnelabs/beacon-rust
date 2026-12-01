@@ -1051,6 +1051,8 @@ test("the EBA source opens a portfolio calculation and exports and replays on a 
     await page.getByText(/7 missing positions/).waitFor();
     await page.getByText("Compare institutions", { exact: true }).click();
     await page.getByText("Highest similarity scores", { exact: true }).waitFor();
+    assert.equal(await page.locator(".portfolio-table").evaluateAll((tables) =>
+      tables.length === 2 && tables.every((table) => table.scrollWidth <= table.clientWidth)), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: "dist/browser-review/portfolio-iphone.png", fullPage: true });
 

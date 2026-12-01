@@ -78,17 +78,28 @@ export function portfolioResult(view, report, update) {
       + amount + " in " + name + " at or above the " + share(unwind.minimum_share) + " cutoff.");
     line.className = "portfolio-holder-result";
     holderCheck.append(line, text("p", share(unwind.share_of_instrument) + " of the included holdings in " + name + "."));
-    if (count) holderCheck.append(table("Institutions meeting the cutoff", ["Institution", "Position (" + money + ")", "Share of own positions"],
-      unwind.holders.map((holder) => [names.get(holder.institution), format(holder.position), share(holder.share_of_portfolio)])));
+    if (count) {
+      const holders = table("Institutions meeting the cutoff", ["Institution", "Position (" + money + ")", "Share of own positions"],
+        unwind.holders.map((holder) => [names.get(holder.institution), format(holder.position), share(holder.share_of_portfolio)]));
+      holders.classList.add("portfolio-table");
+      holderCheck.append(holders);
+    }
   }
 
   const pairs = [...report.pairs].sort((a, b) => b.signed_cosine - a.signed_cosine || a.left - b.left || a.right - b.right);
   const pairDetails = text("details", "");
-  pairDetails.append(text("summary", "Compare institutions"), text("p",
-    "A score near 100% means two institutions allocate their positions in similar proportions and directions. The same-side share shows how many position groups they hold in the same direction out of all groups either holds."),
-    table("Highest similarity scores", ["Institution pair", "Similarity", "Same side"],
+  pairDetails.append(text("summary", "Compare institutions"));
+  if (pairs.length) {
+    const comparisons = table("Highest similarity scores", ["Institution pair", "Similarity", "Same side"],
       pairs.slice(0, 12).map((row) => [input.institutions[row.left].name + " / " + input.institutions[row.right].name,
-        share(row.signed_cosine), share(row.same_side_overlap)])));
+        share(row.signed_cosine), share(row.same_side_overlap)]));
+    comparisons.classList.add("portfolio-table");
+    pairDetails.append(text("p",
+      "A score near 100% means two institutions allocate their positions in similar proportions and directions. The same-side share shows how many position groups they hold in the same direction out of all groups either holds."),
+      comparisons);
+  } else {
+    pairDetails.append(text("p", "A pair needs at least two institutions with usable positions."));
+  }
   const positions = text("details", "");
   positions.append(text("summary", "Compare position groups"), text("p",
     "The equivalent number of equal holders decreases when a few holders account for most of a group."),
