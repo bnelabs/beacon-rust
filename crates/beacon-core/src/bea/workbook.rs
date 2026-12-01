@@ -112,7 +112,10 @@ pub(super) fn read(bytes: &[u8]) -> Result<(NaiveDate, Vec<Release>)> {
         ));
     }
 
-    let strings = if zip.file_names().any(|name| name == "xl/sharedStrings.xml") {
+    let strings = if zip
+        .file_names()
+        .any(|name| name.is_ok_and(|name| name == "xl/sharedStrings.xml"))
+    {
         let xml = read_entry(&mut zip, "xl/sharedStrings.xml", 2 * 1024 * 1024)?;
         quick_xml::de::from_str::<Strings>(&xml)
             .map_err(format_error)?
