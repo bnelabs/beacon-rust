@@ -304,9 +304,9 @@
               <h2>Source settings</h2>
               <label>Name <input id="owned-title" maxlength="240" required></label>
               <label>HTTPS data address <input id="owned-endpoint" type="url" maxlength="2048" required></label>
-              <label>Format <select id="owned-format"><option value="json">JSON</option><option value="csv">CSV</option></select></label>
+              <label>Format <select id="owned-format" aria-label="Format"><option value="json">JSON</option><option value="csv">CSV</option></select></label>
               <label>Frequency
-                <select id="owned-cadence"><option value="daily">Daily</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annual</option><option value="irregular">Irregular</option></select>
+                <select id="owned-cadence" aria-label="Frequency"><option value="daily">Daily</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annual</option><option value="irregular">Irregular</option></select>
               </label>
               <details id="owned-fields">
                 <summary>Series identity, fields and units</summary>
@@ -315,7 +315,7 @@
                 <label>Series key <input id="owned-series_key" maxlength="160"></label>
                 <label>Source information page (optional) <input id="owned-source_page" type="url" maxlength="2048"></label>
                 <label>Unit
-                  <select id="owned-unit">
+                  <select id="owned-unit" aria-label="Unit">
                     <option value="percent">Percent</option><option value="percent_of_gdp">Percent of GDP</option>
                     <option value="percentage_points">Percentage points</option><option value="basis_points">Basis points</option>
                     <option value="USD">US dollars</option><option value="usd_billions">Billions of US dollars</option>
@@ -350,7 +350,7 @@
             </form>
             <details id="owned-access" hidden>
               <summary>Access key for the next request (optional)</summary>
-              <label>Key type <select id="owned-auth-kind"><option value="bearer">Bearer token</option><option value="api-key">X-API-Key</option></select></label>
+              <label>Key type <select id="owned-auth-kind" aria-label="Key type"><option value="bearer">Bearer token</option><option value="api-key">X-API-Key</option></select></label>
               <label>Access key <input id="owned-secret" type="password" maxlength="4096" autocomplete="off"></label>
             </details>
             <p><a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/custom-sources.md">Help connecting a data source</a></p>
