@@ -1560,7 +1560,7 @@ for (const [screen, engine, device] of [
       await context.setOffline(true);
       await page.reload();
       await page.getByText(summary, { exact: true }).waitFor();
-      await page.getByLabel("Known by (UTC)", { exact: true }).fill("2000-10-01");
+      await page.locator("#bank-failures-query").getByLabel("Known by (UTC)", { exact: true }).fill("2000-10-01");
       await page.getByRole("button", { name: "Open saved edition", exact: true }).click();
       await page.getByText("This workspace had no FDIC edition by that cutoff.", { exact: true }).waitFor();
       assert.deepEqual(errors, []);
