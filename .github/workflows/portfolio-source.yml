@@ -2,6 +2,11 @@ name: Portfolio study on official data
 
 on:
   workflow_dispatch:
+    inputs:
+      inspect_source:
+        description: Inspect the selected row dimensions in the original release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,7 +23,15 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Retrieve the official disclosure
+        run: |
+          curl --fail --silent --show-error --max-time 60 --max-filesize 100663296 \
+            'https://www.eba.europa.eu/assets/TE2025/Full_database/883401/tr_sov.csv' -o "$RUNNER_TEMP/tr_sov.csv"
+      - name: Inspect the declared official dimensions
+        if: inputs.inspect_source
+        run: python3 tests/verify_portfolio.py --describe "$RUNNER_TEMP/tr_sov.csv"
       - name: Verify and build the Rust workflow
+        if: ${{ !inputs.inspect_source }}
         run: |
           rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt
           rustup override set 1.99.1
@@ -27,9 +40,11 @@ jobs:
           cargo test --locked --release -p beacon-core portfolio
           cargo build --locked --release -p beacon
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: ${{ !inputs.inspect_source }}
         with:
           python-version: '3.13'
       - name: Compare every selected position and the original portfolio engine
+        if: ${{ !inputs.inspect_source }}
         run: |
           set -euo pipefail
           root=https://raw.githubusercontent.com/bnelabs/beacon/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend
@@ -39,8 +54,6 @@ jobs:
             "$root/exceptions.py" -o "$RUNNER_TEMP/exceptions.py"
           printf '%s  %s\n' 3b3e01c315aaa43ded5b59eac22880257fe7a664d0f8c0289b6aa05bb60741e9 "$RUNNER_TEMP/portfolio_overlap.py" | sha256sum -c
           printf '%s  %s\n' 8be6437eaae1026dd41f4dbb98779d6b9fef7eb70c0c80fc79d17067d9ec8c90 "$RUNNER_TEMP/exceptions.py" | sha256sum -c
-          curl --fail --silent --show-error --max-time 60 --max-filesize 100663296 \
-            'https://www.eba.europa.eu/assets/TE2025/Full_database/883401/tr_sov.csv' -o "$RUNNER_TEMP/tr_sov.csv"
           python -m pip install --only-binary=:all: numpy==2.4.6
           mkdir -p dist/eba-portfolio
           target/release/beacon scenario prepare-eba-portfolios "$RUNNER_TEMP/tr_sov.csv" --output dist/eba-portfolio/case.json
@@ -50,6 +63,7 @@ jobs:
           python tests/verify_portfolio.py "$RUNNER_TEMP/tr_sov.csv" dist/eba-portfolio/report.json "$RUNNER_TEMP/portfolio_overlap.py" "$RUNNER_TEMP/exceptions.py" \
             | tee dist/eba-portfolio/evidence.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !inputs.inspect_source }}
         with:
           name: eba-portfolio-study
           path: dist/eba-portfolio

@@ -5,7 +5,35 @@ import importlib.util
 import json
 import math
 import sys
+from collections import Counter
 from pathlib import Path
+
+def describe_source(path):
+    banks = {
+        "BFXS5XCH7N0Y05NIXW11", "K8MS7FD7N5Z2WQ51AZ71", "R0MUWSFPU8MPRO8K5P83",
+        "851WYGNLUQLFZBSYGB56", "MAES062Z21O4RZ2U7M96", "7LTWFZYICNSX8D621K86",
+        "549300NYKK9MWM7GGW15", "2W8N8UU78PMDQKZENC08", "529900ODI3047E2LIV03",
+        "5493006QMFDDMYWIAM13", "O2RNE8IBXP4R0TD8PU41", "549300TRUWO2CD2G5692",
+    }
+    issuers = {"1", "2", "6", "8", "9", "10", "15", "21", "28", "29", "30", "43"}
+    key_counts = Counter()
+    dimensions = Counter()
+    banks_by_country = set()
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        for row in csv.DictReader(handle):
+            if row["LEI_Code"] not in banks or row["Country"] not in issuers:
+                continue
+            if (row["Period"], row["Item"], row["Accounting_portfolio"], row["Maturity"]) != ("202506", "2520810", "0", "8"):
+                continue
+            key_counts[(row["LEI_Code"], row["Country"])] += 1
+            banks_by_country.add((row["LEI_Code"], row["NSA"]))
+            dimensions[(row["Label"], row["Column"], row["Sheet"])] += 1
+    print(json.dumps({
+        "unique": len(key_counts), "source_rows": sum(key_counts.values()),
+        "duplicates": [(*key, count) for key, count in key_counts.items() if count > 1],
+        "dimensions": [(*key, count) for key, count in dimensions.items()],
+        "banks_by_country": sorted(banks_by_country),
+    }))
 
 
 def import_at(name, path):
@@ -91,6 +119,9 @@ def verify_reference(report, kernel):
 
 
 def main():
+    if sys.argv[1] == "--describe":
+        describe_source(Path(sys.argv[2]))
+        return
     original_csv, report_path, kernel_path, exceptions_path = map(Path, sys.argv[1:])
     import_at("backend.exceptions", exceptions_path)
     kernel = import_at("beacon_original_portfolio_overlap", kernel_path)
