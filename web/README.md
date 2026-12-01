@@ -55,15 +55,15 @@ Open **Data sources → Fed borrowing archive**, then **Add March 2023 releases*
 
 On a scored market card in **Liquidity stress**, choose **Show closest earlier sessions**. The WebAssembly engine rebuilds the match from the report's original inputs and lists the eight historical dates behind the score.
 
+Switch the map to **Isolation forest** to compare three-session combinations against a forest fitted to earlier data. **Signals behind this score** shows how the score changes when a funding signal stays at its usual value. The historical checks compare all three detectors on the same dates. [Isolation forest evidence](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/funding-isolation-forest.md)
+
 ## Weekly US funding comparison
 
 Collect a US daily funding report and add the 2018–2026 releases under **Fed borrowing archive**. Open **Compare weekly US funding** and run all four methods on the same weeks. You can also choose either input from a JSON file. Select a scored Wednesday to see the US map, each method's alert and when the borrowing balance became public. Export the result for replay in the browser, Mac app or command line. [Methods and evaluation dates](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/weekly-funding-protocol.md)
 
-## Forecast checks
+## Archived monthly results
 
-Choose **Open research benchmarks** from **US consumer price history** and select the original Philadelphia Fed PCPI workbook. Choose the earlier months used to set ranges and the later months used to score the forecasts. Each method uses the same 60 monthly values in the archive available at that cutoff. The following month's archive supplies the observed value. **Technical benchmarks, dates and checksums** includes all methods and their matched comparisons. [Forecast evidence review](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/forecast-evidence.md) · [Philadelphia Fed PCPI data](https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi)
-
-For another monthly series, prepare a JSON object matching the `input` field of a saved forecast result. Set `series` to the exact provider, series key, monthly cadence, units, source, and terms. `source_sha256` covers the original source file. `collected_at` records when it was collected. `vintages` is a list of archives. Each archive has a `month` and an `observations` list of `{ "month": "YYYY-MM-01", "value": 10.4 }` entries. A missing value is `null`. Use the first day as a month label. Include the month after the evaluation period so BEACON can score the last forecast. Save the result as JSON to repeat the check offline from **Workspaces**.
+Open **Workspaces → Verify a saved result** to replay a monthly research report. The data catalogue links to the original Philadelphia Fed workbook. [Research methods and evidence](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/forecast-evidence.md)
 
 ## Remote tool servers
 

@@ -207,8 +207,8 @@
                 <div class="source-controls"><a href="https://data.bis.org/topics/CBS">Source details</a><button id="sources-use-bis" class="primary" type="button">Use BIS dataset</button></div>
               </li>
               <li>
-                <div><h3>US consumer price history</h3><p>Monthly snapshots show what inflation data was available then. Use the workbook to test forecasts on later releases.</p><small>Federal Reserve Bank of Philadelphia · Seasonally adjusted index</small></div>
-                <div class="source-controls"><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi">Get the workbook</a><a href="#forecast">Open research benchmarks</a></div>
+                <div><h3>US consumer price history</h3><p>Monthly snapshots show the consumer price index as published at the time.</p><small>Federal Reserve Bank of Philadelphia · Seasonally adjusted index</small></div>
+                <div class="source-controls"><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi">Get the workbook</a></div>
               </li>
               <li>
                 <div><h3>US monetary policy releases</h3><p>Read Federal Reserve announcements with their publication date and when BEACON received them.</p><small>Federal Reserve Board · Headlines</small></div>
@@ -456,8 +456,8 @@
             </details>
             <details>
               <summary>Method and model card</summary>
-              <p>The model compares six signals in the United States and five in the euro area with eight similar earlier observations (nearest neighbors). Check individual trading sessions or three-session patterns.</p>
-              <p>Fitting and alert setting use different earlier dates. The pattern view compares both methods on the same dates.</p>
+              <p>Matching compares six signals in the United States and five in the euro area with similar earlier observations. The isolation forest learns how those signals usually move together over three sessions.</p>
+              <p>Earlier dates set the alert levels. Compare the three methods on the same historical dates. <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/funding-isolation-forest.md">Read the forest study</a></p>
               <p>The New York Fed and European Central Bank provide the source data. The calculation runs on your device. Historical data may include later corrections.</p>
               <p>Alert levels vary by market. The map covers wholesale funding conditions and uses one point per market.</p>
             </details>
@@ -473,7 +473,8 @@
                 <label id="liquidity-view-picker" hidden>Map view
                   <select id="liquidity-view">
                     <option value="daily">Single session</option>
-                    <option value="pattern">Three-session pattern</option>
+                    <option value="pattern">Three-session matching</option>
+                    <option value="isolation" hidden>Isolation forest</option>
                   </select>
                 </label>
                 <label>Market date <input id="liquidity-day" type="date" aria-describedby="liquidity-calendar"></label>
@@ -481,6 +482,7 @@
                 <button id="liquidity-next" type="button" aria-label="Next observed date">Next</button>
               </div>
               <p id="liquidity-calendar" class="quiet">Dates show trading sessions. See the market cards for data coverage.</p>
+              <p id="liquidity-model-note" class="quiet" hidden>Research comparison · The forest looks for unusual combinations across three sessions.</p>
               <canvas id="liquidity-map" width="640" height="260" aria-label="Wholesale funding map. Values and coverage are listed below."></canvas>
               <div class="liquidity-legend"><span><i class="stress"></i> Unusual</span><span><i></i> Within range</span><span><i class="missing"></i> No score</span></div>
               <div id="liquidity-day-results" class="liquidity-market-cards"></div>
@@ -578,44 +580,6 @@
             </section>
             <details class="result"><summary>Event comparisons, unavailable weeks and sources</summary><div id="weekly-details"></div></details>
           </section>
-        </div>
-      </section>
-
-      <section id="forecast" hidden>
-        <header class="section-head">
-          <h1>Monthly forecast benchmarks</h1>
-          <p>Compare simple predictions on the same dates using the records available at each cutoff.</p>
-        </header>
-        <div class="columns">
-          <section aria-labelledby="forecast-title">
-            <h2 id="forecast-title">Run a historical comparison</h2>
-            <form id="forecast-form">
-              <label>Monthly archive or prepared data
-                <input id="forecast-file" type="file" accept=".xlsx,.json" required>
-              </label>
-              <details id="forecast-windows">
-                <summary>Dates used to set ranges and check errors</summary>
-                <label>Set ranges from <input id="forecast-calibration-from" type="month" value="2019-01" required></label>
-                <label>Set ranges through <input id="forecast-calibration-through" type="month" value="2021-12" required></label>
-                <label>Check from <input id="forecast-evaluation-from" type="month" value="2022-01" required></label>
-                <label>Check through <input id="forecast-evaluation-through" type="month" value="2024-12" required></label>
-              </details>
-              <button class="primary">Compare forecasts</button>
-            </form>
-            <p id="forecast-status" class="status" role="status"></p>
-            <section id="forecast-result" class="result" hidden>
-              <header class="section-toolbar"><h2>Errors on later releases</h2><button id="forecast-save">Save replayable JSON</button></header>
-              <div id="forecast-summary"></div>
-              <details><summary>Technical benchmarks, dates and checksums</summary><div id="forecast-proof"></div></details>
-            </section>
-          </section>
-          <aside aria-labelledby="forecast-source">
-            <h2 id="forecast-source">Choose a source</h2>
-            <p>Open the original Philadelphia Fed monthly consumer price index workbook for the dated study. For another series, use a prepared monthly input file.</p>
-            <a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi">Get the Philadelphia Fed workbook</a>
-            <p>Each forecast uses 60 consecutive observations. The next month's archive supplies the observed value. The earlier evaluation dates set the width of a 90% range.</p>
-            <a href="https://github.com/bnelabs/beacon-rust/blob/codex/browser-wasm/web/README.md#forecast-checks">Read the method and file format</a>
-          </aside>
         </div>
       </section>
 

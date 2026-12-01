@@ -10,7 +10,6 @@ import { releaseHistory } from "./releases.js";
 import { filingHistory } from "./filings.js";
 import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
-import { forecastChecks } from "./forecast.js";
 import { liquidityWorkbench } from "./liquidity.js";
 import { fedBorrowing } from "./fed-borrowing.js";
 import { weeklyFunding } from "./weekly-funding.js";
@@ -36,7 +35,6 @@ const archives = legacyArchives({ run, currentWorkspace: () => workspaceId, perf
 const dataMap = networkPanel(get("data-map"), run);
 const studyMap = networkPanel(get("study-map"), run, true);
 const estimatedMap = networkPanel(get("scenario-map"), run);
-forecastChecks({ run, perform, download });
 const liquidity = liquidityWorkbench({ run, perform, download, currentWorkspace: () => workspaceId });
 const borrowing = fedBorrowing({ run, download, currentWorkspace: () => workspaceId });
 const weekly = weeklyFunding({ run, download, currentWorkspace: () => workspaceId });
@@ -45,7 +43,7 @@ companionPanel({ perform, download });
 const assistant = assistantConnections({ run, currentWorkspace: () => workspaceId, perform, showStudy });
 function navigate() {
   const hash = location.hash.slice(1);
-  const id = hash === "training" ? "liquidity" : hash;
+  const id = ["training", "forecast"].includes(hash) ? "liquidity" : hash;
   const page = pages.find((item) => item.id === id) ?? get("data");
   for (const item of pages) item.hidden = item !== page;
   for (const link of document.querySelectorAll("nav a")) {

@@ -154,6 +154,45 @@ function patternCard({ market, pattern, result }) {
   return card;
 }
 
+function isolationCard({ market, isolation, pattern, result }) {
+  const card = item("article", undefined, "liquidity-market");
+  const header = item("header");
+  const label = isolation?.alert ? "Unusual" : isolation ? "Within range" : "No score";
+  header.append(item("h3", names[market]), item("strong", label, isolation?.alert ? "is-stress" : ""));
+  card.append(header);
+  if (!isolation) {
+    card.append(item("p", "The forest needs three complete sessions and enough earlier patterns.", "quiet"));
+    return card;
+  }
+  const fit = result.patterns.fits[isolation.fit];
+  const level = result.isolation.alert_levels[isolation.fit];
+  card.append(item("p", "Sessions used · " + pattern.days.join(", ")));
+  const readout = item("dl", undefined, "liquidity-signals");
+  readout.append(item("dt", "Unusualness score"), item("dd", isolation.score.toFixed(4)),
+    item("dt", "Alert above"), item("dd", level.toFixed(4)));
+  card.append(readout);
+  const signals = item("details");
+  const effects = result.features.map(({ label }, index) => [label, -isolation.signal_effects[index]]);
+  effects.sort((left, right) => Math.abs(right[1]) - Math.abs(left[1]));
+  signals.append(item("summary", "Signals behind this score"),
+    item("p", "For each row, the forest scores the pattern again with that signal held at its earlier typical level for all three sessions.", "quiet"),
+    table("Score changes by funding signal", ["Funding signal", "Change in score"],
+      effects.map(([label, effect]) => [label, (effect > 0 ? "+" : "") + effect.toFixed(4)])));
+  card.append(signals);
+  const method = item("details");
+  method.append(item("summary", "How this score was checked"),
+    item("p", result.isolation.trees + " trees, each trained on " + result.isolation.patterns_per_tree
+      + " earlier patterns. Fitted on data from " + fit.training_from + " to " + fit.training_through
+      + ". The alert level comes from " + fit.calibration_patterns + " separate patterns through "
+      + fit.calibration_through + ".", "quiet"),
+    table("Matching results on the same date", ["Method", "Result"], [
+      ["Three-session matching", pattern.alert ? "Unusual" : "Within range"],
+      ["Single-session matching", pattern.single_day_alert ? "Unusual" : "Within range"],
+    ]));
+  card.append(method);
+  return card;
+}
+
 export function liquidityWorkbench({ run, download, currentWorkspace }) {
   const form = get("form");
   const submit = form.querySelector("button.primary");
@@ -185,8 +224,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   }
 
   function draw() {
-    if (outlines) showMap(canvas, outlines, rows.map(({ market, session, pattern }) =>
-      ({ market, session: view.value === "pattern" ? pattern : session })));
+    if (outlines) showMap(canvas, outlines, rows.map(({ market, session, pattern, isolation }) =>
+      ({ market, session: { daily: session, pattern, isolation }[view.value] })));
   }
 
   function setDay(value) {
@@ -200,11 +239,14 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       market: result.market, result, session: result.sessions.find(({ day }) => day === value),
       exclusion: result.excluded.find(({ day }) => day === value),
       pattern: result.patterns?.scores.find(({ days }) => days.at(-1) === value),
+      isolation: result.isolation?.scores.find(({ day }) => day === value),
     }));
     const input = report.input;
     const explain = (market, day) => run({ action: "explain_liquidity", input, market, day });
+    get("model-note").hidden = view.value !== "isolation";
     get("day-results").replaceChildren(...rows.map((row) =>
-      view.value === "pattern" ? patternCard(row) : marketCard(row, value, explain)));
+      view.value === "isolation" ? isolationCard(row)
+        : view.value === "pattern" ? patternCard(row) : marketCard(row, value, explain)));
     draw();
   }
 
@@ -213,7 +255,10 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     output.hidden = false;
     const canShowPatterns = next.markets.some(({ patterns }) => patterns);
     get("view-picker").hidden = !canShowPatterns;
-    if (!canShowPatterns) view.value = "daily";
+    const canShowIsolation = next.markets.some(({ isolation }) => isolation);
+    view.querySelector('[value="isolation"]').disabled = !canShowIsolation;
+    view.querySelector('[value="isolation"]').hidden = !canShowIsolation;
+    if (!canShowPatterns || (view.value === "isolation" && !canShowIsolation)) view.value = "daily";
     const { from, through, markets } = next.input.selection;
     get("from").value = from;
     get("through").value = through;
@@ -249,8 +294,10 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       [names[market.market], day, reasons[reason], missing.map((signal) => signal.replaceAll("_", " ")).join(", ") || "—"]));
     const checks = next.episodes.map((episode) =>
       [episode.name, names[episode.market], episode.sessions, episode.alerts, episode.spread_only_alerts]);
-    const patternCoverage = next.markets.filter(({ patterns }) => patterns).map(({ market, sessions, patterns }) => [
-      names[market], sessions.length, patterns.scores.length, patterns.scores.filter(({ alert }) => alert).length,
+    const patternCoverage = next.markets.filter(({ patterns }) => patterns).map(({ market, sessions, patterns, isolation }) => [
+      names[market], sessions.length, patterns.scores.length,
+      isolation?.scores.filter(({ alert }) => alert).length ?? "—",
+      patterns.scores.filter(({ alert }) => alert).length,
       patterns.scores.filter(({ single_day_alert }) => single_day_alert).length,
     ]);
     const receipts = next.input.batches.map(({ part, raw_sha256, observations, retrieved_at }) =>
@@ -259,7 +306,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     proof.replaceChildren(checksums,
       table("Data coverage", ["Market", "Source fields", "Unavailable fields", "Complete sessions before scoring", "Excluded dates"], quality),
       ...(patternCoverage.length ? [table("Three-session comparison", ["Market", "Daily report scored",
-        "Scored by both comparison methods", "Three-session alerts", "Single-session alerts"], patternCoverage)] : []),
+        "Matched dates", "Isolation forest flags", "Three-session matching flags", "Single-session matching flags"], patternCoverage)] : []),
       table("Historical checks against a one-spread rule", ["Window", "Market", "Sessions", "Model alerts", "Rule alerts"], checks),
       table("Earlier fitting periods", ["Market", "Training", "Setting alert level", "Later sessions", "Alert above"], fitRows),
       table("Unscored dates with partial or special data", ["Market", "Date", "Reason", "Missing fields"], missing),
@@ -274,19 +321,26 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       header.append(item("h3", episode.name), item("p", names[episode.market] + " · " + episode.from + " to " + episode.through, "quiet"));
       const result = report.markets.find(({ market }) => market === episode.market);
       const inEpisode = (day) => day >= episode.from && day <= episode.through;
-      const patterns = view.value === "pattern"
-        ? (result.patterns?.scores ?? []).filter(({ days }) => inEpisode(days.at(-1))) : undefined;
-      const scored = patterns?.length ?? episode.sessions;
-      const alerts = patterns?.filter(({ alert }) => alert).length ?? episode.alerts;
-      if (patterns?.length) header.append(item("p", "Single session on the same dates · "
-        + patterns.filter(({ single_day_alert }) => single_day_alert).length + " flagged", "quiet"));
+      const patterns = view.value === "daily" ? []
+        : (result.patterns?.scores ?? []).filter(({ days }) => inEpisode(days.at(-1)));
+      const rows = view.value === "isolation"
+        ? (result.isolation?.scores ?? []).filter(({ day }) => inEpisode(day))
+        : view.value === "pattern"
+          ? patterns.map((score) => ({ ...score, day: score.days.at(-1) }))
+          : result.sessions.filter(({ day }) => inEpisode(day));
+      const scored = rows.length;
+      const alerts = rows.filter(({ alert }) => alert).length;
+      if (patterns.length) {
+        const single = patterns.filter(({ single_day_alert }) => single_day_alert).length;
+        const three = view.value === "isolation"
+          ? patterns.filter(({ alert }) => alert).length + " three-session matching flags · " : "";
+        header.append(item("p", "Same dates · " + three + single + " single-session matching flags", "quiet"));
+      }
       const button = item("button", scored ? alerts + " of " + scored + " sessions flagged" : "No sessions scored");
       button.type = "button";
       button.disabled = !scored;
       button.addEventListener("click", () => {
-        const date = patterns
-          ? (patterns.find(({ alert }) => alert) ?? patterns[0]).days.at(-1)
-          : episode.first_alert ?? result.sessions.find(({ day }) => inEpisode(day)).day;
+        const date = (rows.find(({ alert }) => alert) ?? rows[0]).day;
         setDay(date);
         calendar.focus();
       });
@@ -452,7 +506,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
         indicator.hidden = true;
         get("stop").hidden = true;
       }
-      if (["#training", "#liquidity"].includes(location.hash)) void open();
+      if (["#training", "#forecast", "#liquidity"].includes(location.hash)) void open();
     },
   };
 }

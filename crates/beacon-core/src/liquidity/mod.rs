@@ -1,4 +1,5 @@
 //! Retrospective detection of unusual daily wholesale funding conditions.
+pub mod isolation;
 mod patterns;
 mod sources;
 pub mod weekly;
@@ -12,7 +13,8 @@ use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
 
-pub const RECIPE: &str = "funding-neighbors-2.0.0";
+pub const RECIPE: &str = "funding-models-3.0.0";
+pub const PATTERN_RECIPE: &str = "funding-neighbors-2.0.0";
 const DAILY_RECIPE: &str = "funding-neighbors-1.0.0";
 const TRAIN: usize = 252;
 const CALIBRATE: usize = 60;
@@ -114,7 +116,7 @@ impl Report {
             .selection
             .markets
             .iter()
-            .map(|&market| fit_market(market, &input.batches, recipe == RECIPE))
+            .map(|&market| fit_market(market, &input.batches, recipe))
             .collect();
         let episodes = episodes(&markets);
         Ok(Self {
@@ -127,7 +129,7 @@ impl Report {
     }
 
     pub fn replay(&self) -> Result<Self> {
-        if !matches!(self.recipe.as_str(), RECIPE | DAILY_RECIPE)
+        if !matches!(self.recipe.as_str(), RECIPE | PATTERN_RECIPE | DAILY_RECIPE)
             || digest(&self.input)? != self.input_sha256
         {
             return Err(invalid(
@@ -294,6 +296,21 @@ pub struct MarketResult {
     pub sessions: Vec<Session>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub patterns: Option<PatternReview>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isolation: Option<isolation::Review>,
+}
+
+impl MarketResult {
+    pub fn isolation_counts(
+        &self,
+        dates: std::ops::RangeInclusive<NaiveDate>,
+    ) -> Option<isolation::Counts> {
+        Some(
+            self.isolation
+                .as_ref()?
+                .count(self.patterns.as_ref()?, dates),
+        )
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -443,7 +460,7 @@ fn prepare_market(market: Market, batches: &[Batch]) -> MarketHistory {
     }
 }
 
-fn fit_market(market: Market, batches: &[Batch], include_patterns: bool) -> MarketResult {
+fn fit_market(market: Market, batches: &[Batch], recipe: &str) -> MarketResult {
     let MarketHistory {
         source_fields,
         withheld_fields,
@@ -453,7 +470,13 @@ fn fit_market(market: Market, batches: &[Batch], include_patterns: bool) -> Mark
     } = prepare_market(market, batches);
     let features = features(market);
     let (fits, sessions) = walk_forward(&features, &ready);
-    let patterns = include_patterns.then(|| patterns::review(&features, &ready, &excluded, &fits));
+    let (patterns, isolation) = if recipe == DAILY_RECIPE {
+        (None, None)
+    } else {
+        let (patterns, isolation) =
+            patterns::review(&features, &ready, &excluded, &fits, recipe == RECIPE);
+        (Some(patterns), isolation)
+    };
     MarketResult {
         market,
         features,
@@ -464,6 +487,7 @@ fn fit_market(market: Market, batches: &[Batch], include_patterns: bool) -> Mark
         fits,
         sessions,
         patterns,
+        isolation,
     }
 }
 

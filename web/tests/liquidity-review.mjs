@@ -62,12 +62,29 @@ assert.notEqual(counterfactual.score, explanation.score, "Changing trading volum
 const alternative = run({ action: "fit_liquidity", input: alternativeInput });
 const pattern = us.patterns.scores.find(({ days }) => days.at(-1) === stressDay);
 const alteredPattern = alternative.markets[0].patterns.scores.find(({ days }) => days.at(-1) === stressDay);
+const forest = us.isolation.scores.find(({ day }) => day === stressDay);
+const alteredForest = alternative.markets[0].isolation.scores.find(({ day }) => day === stressDay);
+assert.ok(forest && alteredForest);
+assert.equal(us.isolation.alert_levels[forest.fit], alternative.markets[0].isolation.alert_levels[alteredForest.fit]);
 assert.equal(pattern.alert, true);
 assert.notEqual(alteredPattern.score, pattern.score);
 assert.deepEqual(alternative.markets[0].patterns.fits[alteredPattern.fit], us.patterns.fits[pattern.fit]);
 for (const market of report.markets) {
   const scores = market.patterns.scores;
   assert.ok(scores.length > 1_000, "Expected years of matched sessions in either market");
+  assert.equal(market.isolation.trees, 128);
+  assert.equal(market.isolation.patterns_per_tree, 128);
+  assert.equal(market.isolation.alert_levels.length, market.patterns.fits.length);
+  assert.equal(market.isolation.scores.length, scores.length);
+  assert.ok(market.isolation.scores.some((row) => row.signal_effects.slice(1).some((effect) => effect !== 0)));
+  for (const [index, row] of market.isolation.scores.entries()) {
+    assert.equal(row.day, scores[index].days.at(-1));
+    assert.equal(row.fit, scores[index].fit);
+    assert.ok(row.score >= 0 && row.score <= 1);
+    assert.equal(row.alert, row.score > market.isolation.alert_levels[row.fit]);
+    assert.equal(row.signal_effects.length, market.features.length);
+    assert.ok(row.signal_effects.every((effect) => Number.isFinite(effect) && Math.abs(effect) <= 1));
+  }
   for (const { days, fit, score, alert, single_day_score, single_day_alert } of scores) {
     const window = market.patterns.fits[fit];
     assert.ok(window.training_through < window.calibration_from && window.calibration_through < days[0]);
@@ -82,10 +99,13 @@ function compareWindow(market, { id, from, through }) {
   const rows = market.patterns.scores.filter(({ days }) => contains(days.at(-1)));
   const flagged = rows.filter(({ alert }) => alert);
   const single = rows.filter(({ single_day_alert }) => single_day_alert);
+  const forest = market.isolation.scores.filter(({ day, alert }) => contains(day) && alert);
   return {
     id, market: market.market, from, through,
     daily_available: market.sessions.filter(({ day }) => contains(day)).length,
     paired_scored: rows.length, pattern_alerts: flagged.length, single_day_alerts: single.length,
+    forest_alerts: forest.length,
+    first_forest_alert: forest[0]?.day ?? null,
     first_pattern_alert: flagged[0]?.days.at(-1) ?? null,
     first_single_day_alert: single[0]?.days.at(-1) ?? null,
   };
@@ -118,10 +138,12 @@ const evidence = {
   repo_2019_09_17: { session: repo, fit: us.fits[repo.fit], explanation },
   three_session_comparison: matched,
   repo_pattern: { pattern, fit: us.patterns.fits[pattern.fit], changed_volume_score: alteredPattern.score },
+  repo_isolation: { ...forest, threshold: us.isolation.alert_levels[forest.fit], changed_volume_score: alteredForest.score },
+  isolation_recipe: us.isolation.recipe,
 };
 mkdirSync("dist/liquidity-review", { recursive: true });
 writeFileSync("dist/liquidity-review/evidence.json", JSON.stringify(evidence, null, 2) + "\n");
 console.log(JSON.stringify({
   markets: evidence.markets, three_session_comparison: matched, repo_pattern: evidence.repo_pattern,
-  timing_ms: evidence.timing_ms, volume_check: evidence.volume_check,
+  repo_isolation: evidence.repo_isolation, timing_ms: evidence.timing_ms, volume_check: evidence.volume_check,
 }, null, 2));

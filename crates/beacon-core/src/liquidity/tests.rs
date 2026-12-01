@@ -68,6 +68,17 @@ fn ecb_policy_units_are_checked_and_missing_fields_are_visible() {
             .unwrap(),
         old
     );
+    let prior_patterns = Report::fit_for_recipe(report.input.clone(), PATTERN_RECIPE).unwrap();
+    let saved = serde_json::to_string(&prior_patterns).unwrap();
+    assert!(saved.contains("\"patterns\""));
+    assert!(!saved.contains("\"isolation\""));
+    assert_eq!(
+        serde_json::from_str::<Report>(&saved)
+            .unwrap()
+            .replay()
+            .unwrap(),
+        prior_patterns
+    );
     let mut tampered = report;
     tampered.markets[0].withheld_fields = 0;
     assert!(tampered.replay().is_err());
@@ -83,17 +94,28 @@ fn pattern_keeps_prior_stress_in_view_without_using_later_data_or_crossing_a_gap
         })
         .collect();
     let features = features(Market::EuroArea);
-    let before = patterns::review(
+    let (before, forest_before) = patterns::review(
         &features,
         &days[..340],
         &[],
         &walk_forward(&features, &days[..340]).0,
+        true,
     );
     days[340].values[2] = -50.0;
     days[341].values[3] = 3.0;
     let fits = walk_forward(&features, &days).0;
-    let after = patterns::review(&features, &days, &[], &fits);
+    let (after, forest_after) = patterns::review(&features, &days, &[], &fits, true);
     assert_eq!(before.scores, after.scores[..before.scores.len()]);
+    let forest_before = forest_before.unwrap();
+    let forest_after = forest_after.unwrap();
+    assert_eq!(
+        forest_before.scores,
+        forest_after.scores[..forest_before.scores.len()]
+    );
+    assert_eq!(
+        forest_before.alert_levels,
+        forest_after.alert_levels[..forest_before.alert_levels.len()]
+    );
     let shock = after.on(days[342].day).unwrap();
     let fit = &after.fits[shock.fit];
     assert_eq!(shock.days, [days[340].day, days[341].day, days[342].day]);
@@ -107,9 +129,18 @@ fn pattern_keeps_prior_stress_in_view_without_using_later_data_or_crossing_a_gap
         missing: vec![Signal::Estr],
     };
     days.remove(341);
-    let with_gap = patterns::review(&features, &days, &[gap], &walk_forward(&features, &days).0);
+    let (with_gap, forest_with_gap) = patterns::review(
+        &features,
+        &days,
+        &[gap],
+        &walk_forward(&features, &days).0,
+        true,
+    );
+    let forest_with_gap = forest_with_gap.unwrap();
     assert!(with_gap.on(shock.day()).is_none());
     assert!(with_gap.on(days[343].day).is_some());
+    assert!(forest_with_gap.on(shock.day()).is_none());
+    assert!(forest_with_gap.on(days[343].day).is_some());
 }
 
 #[test]
