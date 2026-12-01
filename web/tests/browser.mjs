@@ -324,7 +324,7 @@ for (const [phone, engine] of [["iPhone 15", webkit], ["Pixel 7", chromium]]) {
       await mockFunding(context, []);
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
-      await page.goto(url + (engine === webkit ? "#forecast" : "#training"));
+      await page.goto(url + (engine === webkit ? "#liquidity" : "#training"));
       await page.getByRole("heading", { name: "Liquidity stress", exact: true }).waitFor();
       await collectFunding(page);
       await page.getByLabel("Market date").fill(stressDay);
@@ -1134,13 +1134,10 @@ test("UK funding opens from Data sources and fits again offline on a phone", { t
   }
 });
 
-test("the three-indicator study opens actual workbooks and replays offline on a phone", {
-  timeout: 75_000, skip: !process.env.BEACON_OUTLOOK_BOOKS,
-}, async () => {
-  await mkdir("dist/browser-review", { recursive: true });
-  const browser = await webkit.launch();
+async function checkOutlookOnPhone(phone, engine) {
+  const browser = await engine.launch();
   try {
-    const context = await browser.newContext(devices["iPhone 15"]);
+    const context = await browser.newContext(devices[phone]);
     await context.addInitScript(() => {
       window.outlookTools = {};
       Object.defineProperty(document, "modelContext", {
@@ -1163,7 +1160,10 @@ test("the three-indicator study opens actual workbooks and replays offline on a 
     await page.getByText("Inspect a forecast month", { exact: true }).click();
     await page.getByText(/Most recent training outcome available by/).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await page.screenshot({ path: "dist/browser-review/forecast-iphone.png", fullPage: true });
+    if (phone === "iPhone 15") {
+      await mkdir("dist/browser-review", { recursive: true });
+      await page.screenshot({ path: "dist/browser-review/forecast-iphone.png", fullPage: true });
+    }
 
     const [file] = await Promise.all([
       page.waitForEvent("download"), page.getByRole("button", { name: "Save report JSON" }).click(),
@@ -1190,4 +1190,10 @@ test("the three-indicator study opens actual workbooks and replays offline on a 
   } finally {
     await browser.close();
   }
-});
+}
+
+for (const [phone, engine] of [["iPhone 15", webkit], ["Pixel 7", chromium]]) {
+  test(phone + " opens the actual forecast workbooks and replays the study offline", {
+    timeout: 75_000, skip: !process.env.BEACON_OUTLOOK_BOOKS,
+  }, () => checkOutlookOnPhone(phone, engine));
+}
