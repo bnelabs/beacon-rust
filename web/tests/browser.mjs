@@ -976,6 +976,7 @@ test("BEA GDP revisions stay distinct on an iPhone and reopen offline", {
       await page.getByLabel("Quarter").fill("2024Q1");
       await page.getByLabel("Known by (UTC)").fill(cutoff);
       await page.getByRole("button", { name: "Show estimates" }).click();
+      await page.locator("#gdp-summary").getByText("Known by " + cutoff, { exact: false }).waitFor();
       await estimates.getByText(text, { exact: true }).waitFor();
     }
     await page.getByRole("button", { name: "Refresh official history" }).click();
