@@ -21,6 +21,7 @@ pub struct Summary {
     pub legacy_exposures: usize,
     pub legacy_jobs: usize,
     pub clearing_jobs: usize,
+    pub custom_sources: usize,
 }
 
 pub fn create(db: &Path, destination: &Path) -> Result<Summary> {
@@ -78,6 +79,7 @@ fn summary(archive: &Archive) -> Summary {
         legacy_exposures: archive.state.legacy_exposures.len(),
         legacy_jobs: archive.state.legacy_jobs.len(),
         clearing_jobs: archive.state.clearing_jobs.len(),
+        custom_sources: archive.state.custom_sources.len(),
     }
 }
 
@@ -118,6 +120,7 @@ mod tests {
                 news: Default::default(),
                 filings: Default::default(),
                 bea: Default::default(),
+                custom_sources: Vec::new(),
             })
             .unwrap();
         drop(source);

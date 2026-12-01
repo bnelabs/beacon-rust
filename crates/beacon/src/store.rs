@@ -14,7 +14,7 @@ use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::monitoring::{Feed, MonitorHistory};
 use beacon_core::news::{self, History as NewsHistory};
 use beacon_core::{Batch, Dataset, ImportSummary, Manifest};
-use beacon_core::{bea, filings};
+use beacon_core::{bea, custom_source, filings};
 use chrono::{DateTime, Utc};
 pub use legacy_jobs::Summary as ArchivedJobSummary;
 pub(crate) use queue::Finish as JobFinish;
@@ -28,6 +28,7 @@ const METADATA: TableDefinition<&str, u32> = TableDefinition::new("metadata");
 const DATASETS: TableDefinition<&str, &str> = TableDefinition::new("catalogue_v1");
 const VINTAGES: TableDefinition<&str, &[u8]> = TableDefinition::new("dataset_vintages_v1");
 const MONITOR: TableDefinition<&str, &[u8]> = TableDefinition::new("monitoring_v1");
+const CUSTOM_SOURCES: TableDefinition<&str, &[u8]> = TableDefinition::new("custom_sources_v1");
 const NEWS: TableDefinition<&str, &[u8]> = TableDefinition::new("release_history_v1");
 const FILINGS: TableDefinition<&str, &[u8]> = TableDefinition::new("sec_filings_v1");
 const BEA: TableDefinition<&str, &[u8]> = TableDefinition::new("bea_vintages_v1");
@@ -83,6 +84,7 @@ impl Store {
             }
         }
         txn.open_table(MONITOR)?;
+        txn.open_table(CUSTOM_SOURCES)?;
         txn.open_table(NEWS)?;
         txn.open_table(FILINGS)?;
         txn.open_table(LEGACY)?;
@@ -175,6 +177,7 @@ impl Store {
                 news: read_news(&txn)?,
                 filings: read_filings(&txn)?,
                 bea: read_bea(&txn)?,
+                custom_sources: read_custom_sources(&txn)?,
             },
             Utc::now(),
         )?)
@@ -186,6 +189,7 @@ impl Store {
             let mut catalogue = txn.open_table(DATASETS)?;
             let mut datasets = txn.open_table(VINTAGES)?;
             let mut monitoring = txn.open_table(MONITOR)?;
+            let mut custom = txn.open_table(CUSTOM_SOURCES)?;
             let mut news_table = txn.open_table(NEWS)?;
             let mut filings_table = txn.open_table(FILINGS)?;
             let mut bea_table = txn.open_table(BEA)?;
@@ -194,6 +198,7 @@ impl Store {
             if catalogue.iter()?.next().is_some()
                 || datasets.iter()?.next().is_some()
                 || monitoring.iter()?.next().is_some()
+                || custom.iter()?.next().is_some()
                 || news_table.iter()?.next().is_some()
                 || filings_table.iter()?.next().is_some()
                 || bea_table.iter()?.next().is_some()
@@ -211,6 +216,10 @@ impl Store {
             for history in &state.monitoring {
                 let encoded = serde_json::to_vec(history)?;
                 monitoring.insert(history.feed().contract().id, encoded.as_slice())?;
+            }
+            for history in &state.custom_sources {
+                let encoded = serde_json::to_vec(history)?;
+                custom.insert(history.source().id.as_str(), encoded.as_slice())?;
             }
             if !state.news.is_empty() {
                 let encoded = serde_json::to_vec(&state.news)?;
@@ -346,6 +355,48 @@ impl Store {
 
     pub fn history(&self, feed: Feed) -> Result<MonitorHistory> {
         read_monitor_history(&self.0.begin_read()?, feed)
+    }
+
+    pub(crate) fn custom_sources(&self) -> Result<Vec<custom_source::History>> {
+        read_custom_sources(&self.0.begin_read()?)
+    }
+
+    pub(crate) fn custom_source(&self, id: &str) -> Result<custom_source::History> {
+        read_custom_source(&self.0.begin_read()?, id)
+    }
+
+    pub(crate) fn readonly_custom_source(path: &Path, id: &str) -> Result<custom_source::History> {
+        let database = Self::read_workspace(path)?;
+        read_custom_source(&database.begin_read()?, id)
+    }
+
+    pub(crate) fn update_custom_source<T>(
+        &self,
+        id: &str,
+        update: impl FnOnce(
+            Option<custom_source::History>,
+        ) -> Result<(Option<custom_source::History>, T)>,
+    ) -> Result<T> {
+        let txn = self.0.begin_write()?;
+        let result = {
+            let mut table = txn.open_table(CUSTOM_SOURCES)?;
+            let saved = table
+                .get(id)?
+                .map(|entry| decode_custom_source(id, entry.value()))
+                .transpose()?;
+            let (next, result) = update(saved)?;
+            if let Some(next) = next {
+                anyhow::ensure!(
+                    next.source().id == id,
+                    "Source ID differs from the saved ID."
+                );
+                let encoded = serde_json::to_vec(&next)?;
+                table.insert(id, encoded.as_slice())?;
+            }
+            result
+        };
+        txn.commit()?;
+        Ok(result)
     }
 
     pub(crate) fn readonly_monitor_history(path: &Path, feed: Feed) -> Result<MonitorHistory> {
@@ -516,6 +567,36 @@ fn read_catalogue(txn: &ReadTransaction) -> Result<Vec<(String, String)>> {
             Ok((id.value().to_owned(), title.value().to_owned()))
         })
         .collect()
+}
+
+fn read_custom_sources(txn: &ReadTransaction) -> Result<Vec<custom_source::History>> {
+    let table = match txn.open_table(CUSTOM_SOURCES) {
+        Ok(table) => table,
+        Err(TableError::TableDoesNotExist(_)) => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
+    table
+        .iter()?
+        .map(|entry| {
+            let (id, bytes) = entry?;
+            decode_custom_source(id.value(), bytes.value())
+        })
+        .collect()
+}
+
+fn read_custom_source(txn: &ReadTransaction, id: &str) -> Result<custom_source::History> {
+    let table = txn.open_table(CUSTOM_SOURCES)?;
+    let entry = table.get(id)?.context("No saved source has that ID.")?;
+    decode_custom_source(id, entry.value())
+}
+
+fn decode_custom_source(id: &str, bytes: &[u8]) -> Result<custom_source::History> {
+    let history: custom_source::History = serde_json::from_slice(bytes)?;
+    anyhow::ensure!(
+        history.source().id == id,
+        "Saved source ID disagrees with its record."
+    );
+    Ok(history)
 }
 
 fn read_news(txn: &ReadTransaction) -> Result<NewsHistory> {

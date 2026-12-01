@@ -1,5 +1,6 @@
 mod assistant;
 mod backup;
+mod custom_sources;
 mod export;
 mod filings;
 mod harness;
@@ -115,6 +116,11 @@ enum Command {
     Monitor {
         #[command(subcommand)]
         command: MonitorCommand,
+    },
+    /// Check and save your own CSV and JSON data sources.
+    Source {
+        #[command(subcommand)]
+        command: custom_sources::Command,
     },
     /// Refresh official releases or read the locally saved headlines.
     News {
@@ -788,6 +794,7 @@ fn main() -> Result<()> {
                     output.as_deref(),
                 ),
                 Some(Command::Monitor { command }) => monitor(&db, command),
+                Some(Command::Source { command }) => custom_sources::command(&db, command),
                 Some(Command::News { command }) => match command {
                     NewsCommand::Status { cutoff } => {
                         let cutoff = cutoff.as_deref().map(parse_cutoff).transpose()?;
