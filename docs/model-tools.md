@@ -25,6 +25,8 @@ Use **Scenarios → Portfolio overlap** to compare positions published by the Eu
 
 Open **Models → Forecasts across three indicators** or **Forecast study** in the browser. Save the result as JSON and use its `input` object with the local `fit_forecast_study` tool. The browser offers **Save input JSON** for its `beacon_fit_forecast_study` tool. Both fit the provided archives offline and return the input checksum, method errors, range coverage, and source receipts. [Study and source files](reviews/multisource-forecast.md)
 
+The **Monthly forecast workbench** offers **Save inputs JSON** for `fit_monthly_forecast` on Mac and `beacon_fit_monthly_forecast` in the browser. Both use the supplied workbench inputs and return the source coverage, comparison scores and input checksum. A local assistant with monitoring read access can run `monitor_fit_monthly_forecast` on selected saved source IDs and month ranges. [Workbench inputs and research results](reviews/monthly-workbench.md)
+
 ## Connect a command-line assistant
 
 Open **Connections**, expand **Connect a command-line assistant (MCP)**, and copy the setup for the client you already use. Sign in inside that client with your usual account. BEACON starts as a local tool and needs no API key for this path. A new connection can use the sample data. Select a workspace or individual files when you want that assistant to use them.

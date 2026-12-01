@@ -41,6 +41,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![An iPhone view compares five payroll forecasts over 81 later dates and shows that the selected range covered 50 outcomes](assets/screenshots/browser-forecast-iphone.jpg)
 
+**Monthly forecast workbench**
+
+![The iPhone workbench compares five payroll forecasts on 82 later months and shows that the trees missed the April 2020 collapse](assets/screenshots/browser-monthly-forecast-iphone.jpg)
+
 **Your data sources**
 
 ![An iPhone view shows 34 saved Treasury Bills dates, no blank values and the latest monthly rate of 4.014 percent](assets/screenshots/browser-custom-source-iphone.jpg)
@@ -116,7 +120,7 @@ Open **Monitoring → Company filings** on the Mac or **Data sources → SEC com
 
 ## Understand a model result
 
-Open **Models → Monthly forecast workbench** on Mac or **Forecast study → Monthly forecast workbench** in the browser. Choose a target and additional saved feeds, or run the public study with three archived US indicators. The workbench compares boosted trees with four simpler rules and shows whether there were enough complete months to score them. [Method and verification](docs/reviews/monthly-workbench.md) · [Open the browser workbench](https://bnelabs.github.io/beacon-rust/#monthly-forecast)
+Open **Models → Monthly forecast workbench** on Mac or **Forecast study → Monthly forecast workbench** in the browser. Choose a target and additional saved feeds, or run the public study with three archived US indicators. The workbench fits small decision trees in sequence, with each tree learning from errors left by the earlier ones (boosted trees). It compares the result with four simple rules on the same later months. [Method and verification](docs/reviews/monthly-workbench.md) · [Open the browser workbench](https://bnelabs.github.io/beacon-rust/#monthly-forecast)
 
 Open **Models → Forecasts across three indicators** on Mac or **Forecast study** in the browser. Run the point-in-time research comparison on original monthly workbooks for industrial production, housing and payrolls. The results show the error, range coverage and training dates behind each check. [Official workbook links and review](docs/reviews/multisource-forecast.md) · [Open the browser study](https://bnelabs.github.io/beacon-rust/#forecast)
 

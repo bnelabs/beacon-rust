@@ -40,6 +40,8 @@ The United Kingdom extension compares the same three methods on 1,794 matched da
 
 The three-indicator study fitted one- and three-month growth forecasts using monthly archives for production, housing and payrolls. Its matching method reduced payroll point errors against the required comparisons at both horizons. Its ranges missed the preset coverage requirement. The published result remains a research comparison. [Three-indicator study and release decision](multisource-forecast.md)
 
+The monthly workbench used boosted trees on the same three archives for one-month payroll changes. It averaged 0.355 log percent error on 82 later dates. Its ranges covered 57 of those dates and its April 2020 forecast missed the collapse. The workbench also tests user-selected feeds with enough dated local receipts. [Monthly method and decision](monthly-workbench.md)
+
 ## First real-data benchmark
 
 The first Rust forecast review uses the Philadelphia Fed's monthly vintage of the seasonally adjusted US Consumer Price Index (PCPI). Each column records the price history available just after that month's release. The end of that month is the cutoff. The next observation is scored against its value in the following month's archive. Missing releases stay visible and every method uses the same months. The review uses the source's historical availability and records when BEACON acquired the workbook separately. [PCPI data and documentation](https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi)
