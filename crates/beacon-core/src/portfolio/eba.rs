@@ -83,7 +83,7 @@ pub fn prepare(bytes: &[u8]) -> Result<Case> {
         if recorded[bank][issuer]
             || &row[1] != BANKS[bank].1
             || &row[4] != MEASURE
-            || &row[10] != "3"
+            || &row[10] != "16"
             || &row[11] != "Sovereign"
         {
             return Err(invalid(
