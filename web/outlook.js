@@ -43,20 +43,21 @@ export function graph(canvas, rows, method = candidate) {
   const times = rows.map((row) => Date.parse(row.origin));
   const first = times[0];
   const elapsed = times.at(-1) - first || 1;
-  const x = (index) => 30 + (width - 39) * (times[index] - first) / elapsed;
-  const y = (value) => height - 17 - (height - 30) * (value - lo) / Math.max(0.1, hi - lo);
   ctx.fillStyle = "#526260";
   ctx.font = "11px system-ui";
   ctx.textAlign = "right";
   const ticks = [...new Set([hi, 0, lo].map((value) => Number(value.toFixed(1))))];
+  const left = Math.ceil(Math.max(...ticks.map((tick) => ctx.measureText(String(tick)).width))) + 9;
+  const x = (index) => left + (width - left - 9) * (times[index] - first) / elapsed;
+  const y = (value) => height - 17 - (height - 30) * (value - lo) / Math.max(0.1, hi - lo);
   for (const tick of ticks) {
     ctx.strokeStyle = "#d8dedb";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(29, y(tick));
+    ctx.moveTo(left, y(tick));
     ctx.lineTo(width - 9, y(tick));
     ctx.stroke();
-    ctx.fillText(String(tick), 25, y(tick) + 4);
+    ctx.fillText(String(tick), left - 4, y(tick) + 4);
   }
   for (const [color, value] of [
     ["#182733", (row) => row.observed],
