@@ -275,6 +275,13 @@ test("the browser trains both US forests on official data and reopens the compar
   }
   try {
     const context = await browser.newContext({ viewport: { width: 1366, height: 930 } });
+    await context.addInitScript(() => {
+      Object.defineProperty(document, "modelContext", {
+        value: { registerTool: async (tool) => {
+          if (tool.name === "beacon_test_funding_shock") window.testShockTool = tool;
+        } },
+      });
+    });
     const page = await context.newPage();
     const errors = [];
     const series = [];
@@ -312,6 +319,13 @@ test("the browser trains both US forests on official data and reopens the compar
     await checkDate(page);
     await page.screenshot({ path: "dist/browser-review/repo-model-desktop.png", fullPage: true });
     await checkShock(page, "desktop");
+    const assisted = await page.evaluate(async () => {
+      const result = await window.testShockTool.execute({
+        market: "us", day: "2019-09-13", widening_bps: 25, volume_drop_percent: 30, all_three: true,
+      });
+      return JSON.parse(result.content[0].text);
+    });
+    assert.deepEqual(assisted, desktopShock);
     assert.deepEqual(errors, []);
     await writeFile("dist/browser-review/repo-model-report.json", buffer);
   } finally {
@@ -618,7 +632,7 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
       const reply = await tools.beacon_run_march_2023_study.execute({ scenario: "france_funding_freeze" });
       return [Object.keys(tools).sort(), JSON.parse(reply.content[0].text)];
     });
-    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_forecast_study", "beacon_fit_funding", "beacon_fit_monthly_forecast", "beacon_preview_source", "beacon_read_model_cards", "beacon_run_march_2023_study", "beacon_verify_scenario"]);
+    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_forecast_study", "beacon_fit_funding", "beacon_fit_monthly_forecast", "beacon_preview_source", "beacon_read_model_cards", "beacon_run_march_2023_study", "beacon_test_funding_shock", "beacon_verify_scenario"]);
     assert.equal(assisted.result.institutions.filter((row) => row.defaulted).length, 8);
     const history = await readFile("fixtures/fire-sale/calibration.json", "utf8");
     const fitted = await page.evaluate(async (input_json) => {
