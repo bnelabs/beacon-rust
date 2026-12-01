@@ -629,7 +629,7 @@ test("ECB supervision preserves revisions and refuses a wrong group on Android",
     await refresh.click();
     await status.filter({ hasText: /different supervisory series or reporting group/ }).waitFor();
     await june.getByRole("cell", { name: "146.5", exact: true }).waitFor();
-    await page.getByLabel("UTC cutoff").fill(firstSeen);
+    await page.locator("#feed-cutoff").fill(firstSeen);
     await page.getByRole("button", { name: "View saved data" }).click();
     await june.getByRole("cell", { name: "Unavailable", exact: true }).waitFor();
     await june.getByRole("cell", { name: "1", exact: true }).waitFor();
@@ -655,9 +655,11 @@ test("ECB supervision collects all three official histories and reopens offline 
     const cards = page.locator("#sources-official li");
     for (const [, title] of feeds) await cards.getByRole("heading", { name: title, exact: true }).waitFor();
     await cards.filter({ hasText: feeds[0][1] }).getByRole("button", { name: "Open series" }).click();
-    const selection = page.getByLabel("Series", { exact: true });
+    await page.waitForURL("**/#monitoring");
+    const monitor = page.locator("#monitoring");
+    const selection = monitor.locator("#feed-select");
     const june = page.locator("#feed-observations tr").filter({ hasText: "2026-06-30" });
-    await page.getByRole("heading", { name: feeds[0][1], exact: true }).waitFor();
+    await monitor.getByRole("heading", { name: feeds[0][1], exact: true }).waitFor();
     assert.equal(await selection.inputValue(), feeds[0][0]);
     for (const [id, title, metric, value] of feeds) {
       if (await selection.inputValue() !== id) await selection.selectOption(id);
@@ -682,7 +684,7 @@ test("ECB supervision collects all three official histories and reopens offline 
     await page.getByRole("heading", { name: feeds[0][1], exact: true }).scrollIntoViewIfNeeded();
     await mkdir("dist/browser-review", { recursive: true });
     await page.screenshot({ path: "dist/browser-review/ecb-supervision-iphone.png" });
-    await page.getByLabel("UTC cutoff").fill("2026-06-30");
+    await monitor.locator("#feed-cutoff").fill("2026-06-30");
     await page.getByRole("button", { name: "View saved data" }).click();
     await page.getByText("No certified value is available by this cutoff.", { exact: true }).waitFor();
     assert.equal(await page.locator("#feed-observations tbody tr").count(), 0);
