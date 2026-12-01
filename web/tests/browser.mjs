@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import test, { after } from "node:test";
 import { chromium, devices, webkit } from "playwright";
-import { mockFunding, selection as fundingSelection, stressDay } from "./liquidity-fixture.mjs";
+import { mockFunding, providerFixture, selection as fundingSelection, stressDay } from "./liquidity-fixture.mjs";
 
 const root = resolve("dist/site");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/manifest+json" };
@@ -377,6 +377,48 @@ test("the browser trains both US forests on official data and reopens the compar
   }
 });
 
+test("missing funding signals keep the forest view selected and show its coverage gap", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext(devices["Pixel 7"]);
+    await mockFunding(context, [], (endpoint) => {
+      const fixture = providerFixture(endpoint);
+      if (endpoint.pathname.includes("/unsecured/")) {
+        const { refRates } = JSON.parse(fixture.body);
+        fixture.body = JSON.stringify({
+          refRates: refRates.filter(({ effectiveDate }) => new Date(effectiveDate).getUTCDay() !== 1),
+        });
+      }
+      return fixture;
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(url + "#liquidity");
+    await page.getByRole("checkbox", { name: "Euro area", exact: true }).uncheck();
+    await page.getByLabel("Collect from").fill(fundingSelection.from);
+    await page.getByLabel("Collect through").fill(fundingSelection.through);
+    await page.getByRole("button", { name: "Train liquidity models" }).click();
+    await page.getByText("No forest scores. Start earlier or review missing funding signals. Saved in this browser workspace.", { exact: true }).waitFor();
+    await page.getByRole("list", { name: "Training coverage" }).getByText("No forest scores.", { exact: false }).waitFor();
+    const view = page.getByLabel("Map view");
+    assert.equal(await view.inputValue(), "isolation");
+    assert.equal(await view.locator('[value="daily"]').isEnabled(), true);
+    assert.equal(await page.locator("#liquidity-shock").isVisible(), false);
+    await page.waitForFunction(() => navigator.serviceWorker?.controller);
+    await context.setOffline(true);
+    await page.reload();
+    await page.getByText("No forest scores. Start earlier or check for missing funding signals in the data coverage below.", { exact: true }).waitFor();
+    assert.equal(await view.inputValue(), "isolation");
+    await mkdir("dist/browser-review", { recursive: true });
+    await page.getByRole("list", { name: "Training coverage" }).screenshot({ path: "dist/browser-review/funding-insufficient-android.png" });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("liquidity collects both markets, trains in WebAssembly and reopens the map offline", { timeout: 45_000 }, async () => {
   const browser = await chromium.launch();
   await mkdir("dist/browser-review", { recursive: true });
@@ -418,8 +460,8 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
     for (const market of fit.markets) {
       const label = market.market === "us" ? "United States" : "Euro area";
       assert.equal(await summary.locator("li").filter({ hasText: label }).textContent(),
-        label + " · " + market.features.length + " signals · " + market.isolation.alert_levels.length
-        + " fits with " + market.isolation.trees + " trees each · " + market.isolation.scores.length.toLocaleString("en-US") + " later sessions compared");
+        label + " · " + market.features.length + " signals over three sessions · " + market.isolation.alert_levels.length
+        + " fits with " + market.isolation.trees + " trees each · " + market.isolation.scores.length.toLocaleString("en-US") + " later sessions scored");
       assert.ok(market.sessions.length > 100);
       assert.ok(market.fits.every((entry) =>
         entry.training_through < entry.calibration_from && entry.calibration_through < entry.first_score));
@@ -428,6 +470,19 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
       assert.equal(market.isolation.recipe, "funding-isolation-forest-1.0.0");
       assert.ok(market.patterns.scores.every(({ days, fit }) => days[0] > market.patterns.fits[fit].calibration_through));
     }
+    await page.getByText("Data coverage, fitting dates and checksums", { exact: true }).click();
+    const fits = page.getByRole("region", { name: "Isolation forest fitting periods" }).locator("tbody tr");
+    assert.equal(await fits.count(), fit.markets.reduce((total, market) => total + market.isolation.alert_levels.length, 0));
+    const firstFit = fit.markets[0].patterns.fits[0];
+    const firstChecks = fit.markets[0].isolation.scores.filter(({ fit }) => fit === 0);
+    assert.deepEqual(await fits.first().locator("td").allTextContents(), [
+      "United States",
+      firstFit.training_patterns + " · " + firstFit.training_from + " to " + firstFit.training_through,
+      firstFit.calibration_patterns + " · " + firstFit.calibration_from + " to " + firstFit.calibration_through,
+      firstChecks.length + " · " + firstChecks[0].day + " to " + firstChecks.at(-1).day,
+      fit.markets[0].isolation.alert_levels[0].toFixed(4),
+    ]);
+    await page.getByText("Data coverage, fitting dates and checksums", { exact: true }).click();
     await cards.nth(0).getByText("Show closest earlier sessions", { exact: true }).click();
     const neighbors = cards.nth(0).getByRole("table", { name: "Closest earlier trading sessions" });
     await neighbors.waitFor();
@@ -825,8 +880,9 @@ test("provider checks and certified alerts survive a later outage and restart", 
     await timeline.getByText(/^Verified ·/).first().click();
     await timeline.getByText("0 new or revised observations.").waitFor();
 
-    await page.getByLabel("UTC cutoff").fill(first);
-    await page.getByRole("button", { name: "View saved data" }).click();
+    const form = page.locator("#feed-form");
+    await form.getByLabel("UTC cutoff").fill(first);
+    await form.getByRole("button", { name: "View saved data" }).click();
     await timeline.getByText(/^Unavailable ·/).waitFor({ state: "detached" });
     assert.equal(await timeline.locator("summary").count(), 1);
     assert.deepEqual(await receipt(first), before);

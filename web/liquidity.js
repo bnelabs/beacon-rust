@@ -223,7 +223,8 @@ function isolationCard({ market, isolation, pattern, result }) {
   );
   method.append(item("summary", "How this score was checked"),
     item("p", result.isolation.trees + " trees, each trained on " + result.isolation.patterns_per_tree
-      + " earlier patterns. Fitted on data from " + fit.training_from + " to " + fit.training_through
+      + " earlier patterns. The fitting period included " + fit.training_patterns
+      + " complete patterns from " + fit.training_from + " to " + fit.training_through
       + ". The alert level comes from " + fit.calibration_patterns + " separate patterns through "
       + fit.calibration_through + ".", "quiet"),
     matching);
@@ -424,15 +425,19 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     repoComparison = next.markets.find(({ repo_comparison }) => repo_comparison)?.repo_comparison;
     repoDates = repoComparison?.scores.map(({ days }) => days.at(-1)) ?? [];
     output.hidden = false;
-    const canShowPatterns = next.markets.some(({ patterns }) => patterns?.scores.length);
-    get("view-picker").hidden = !canShowPatterns && !repoComparison;
-    const canShowIsolation = next.markets.some(({ isolation }) => isolation?.scores.length);
-    view.querySelector('[value="isolation"]').disabled = !canShowIsolation;
-    view.querySelector('[value="isolation"]').hidden = !canShowIsolation;
-    const repoOption = view.querySelector('[value="repo"]');
-    repoOption.hidden = !repoComparison;
-    repoOption.disabled = !repoComparison;
-    view.value = repoComparison ? "repo" : canShowIsolation ? "isolation" : "daily";
+    const hasForestReview = next.markets.some(({ isolation }) => isolation);
+    const availableViews = {
+      daily: !hasForestReview || next.markets.some(({ sessions }) => sessions.length),
+      pattern: next.markets.some(({ patterns }) => patterns?.scores.length),
+      isolation: hasForestReview,
+      repo: Boolean(repoComparison),
+    };
+    for (const option of view.options) {
+      option.hidden = !availableViews[option.value];
+      option.disabled = option.hidden;
+    }
+    get("view-picker").hidden = Object.values(availableViews).filter(Boolean).length < 2;
+    view.value = repoComparison ? "repo" : hasForestReview ? "isolation" : "daily";
     const { from, through, markets } = next.input.selection;
     get("from").value = from;
     get("through").value = through;
@@ -446,11 +451,15 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     get("digest").textContent = number.format(fields) + " checked source fields in "
       + (next.input.batches.length + (repoComparison?.sources.length ?? 0)) + " batches · " + from + " to " + through;
     get("training-summary").replaceChildren(...next.markets.map(({ market, features, isolation, sessions }) => {
-      const detail = isolation?.scores.length
-        ? number.format(isolation.alert_levels.length) + " fits with " + isolation.trees + " trees each · " + number.format(isolation.scores.length) + " later sessions compared"
-        : number.format(sessions.length) + " later sessions scored by single-session matching";
+      const detail = isolation
+        ? " over three sessions · " + number.format(isolation.alert_levels.length) + " fits with "
+          + isolation.trees + " trees each · " + number.format(isolation.scores.length) + " later sessions scored"
+        : " · " + number.format(sessions.length) + " later sessions scored by single-session matching";
       const row = item("li");
-      row.append(item("strong", names[market]), " · " + features.length + " signals · " + detail);
+      row.append(item("strong", names[market]), " · " + features.length + " signals" + detail);
+      if (isolation && !isolation.scores.length) {
+        row.append(item("div", "No forest scores. Start earlier or check for missing funding signals in the data coverage below.", "quiet"));
+      }
       return row;
     }));
     if (repoComparison) {
@@ -487,6 +496,22 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       fit.calibration_from + " to " + fit.calibration_through,
       fit.first_score + " to " + fit.last_score, number.format(fit.threshold),
     ]));
+    const forestFits = next.markets.flatMap(({ market, patterns, isolation }) => {
+      if (!isolation) return [];
+      const scoredByFit = new Map();
+      for (const { day, fit } of isolation.scores) {
+        const dates = scoredByFit.get(fit);
+        if (dates) dates.push(day);
+        else scoredByFit.set(fit, [day]);
+      }
+      return isolation.alert_levels.map((level, index) => {
+        const fit = patterns.fits[index];
+        const days = scoredByFit.get(index);
+        return [names[market], fit.training_patterns + " · " + fit.training_from + " to " + fit.training_through,
+          fit.calibration_patterns + " · " + fit.calibration_from + " to " + fit.calibration_through,
+          days ? days.length + " · " + days[0] + " to " + days.at(-1) : "None", level.toFixed(4)];
+      });
+    });
     const missing = next.markets.flatMap((market) => market.excluded.map(({ day, reason, missing }) =>
       [names[market.market], day, exclusionLabel(market.market, reason), missing.map((signal) => signal.replaceAll("_", " ")).join(", ") || "—"]));
     const checks = next.episodes.map((episode) =>
@@ -512,7 +537,9 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       ...(patternCoverage.length ? [table("Three-session comparison", ["Market", "Daily report scored",
         "Matched dates", "Isolation forest flags", "Three-session matching flags", "Single-session matching flags"], patternCoverage)] : []),
       table("Historical checks against a one-spread rule", ["Window", "Market", "Sessions", "Model alerts", "Rule alerts"], checks),
-      table("Earlier fitting periods", ["Market", "Training", "Setting alert level", "Later sessions", "Alert above"], fitRows),
+      ...(forestFits.length ? [table("Isolation forest fitting periods",
+        ["Market", "Training patterns", "Patterns for setting alert level", "Later sessions scored", "Alert above"], forestFits)] : []),
+      table("Single-session fitting periods", ["Market", "Training", "Setting alert level", "Later sessions", "Alert above"], fitRows),
       table("Unscored dates with partial or special data", ["Market", "Date", "Reason", "Missing fields"], missing),
       table("Provider receipts", ["Source", "Period", "Fields", "Source checked (UTC)", "Received here (UTC)", "Response SHA-256"], receipts));
   }
@@ -641,8 +668,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       if (currentWorkspace() !== workspace) return;
       render(result);
       resume = undefined;
-      const noScores = result.markets.every(({ sessions }) => !sessions.length);
-      const message = noScores ? "Collect a longer range to score later dates." : "Funding stress map is ready.";
+      const scored = result.markets.some(({ isolation }) => isolation?.scores.length);
+      const message = scored ? "Funding stress map is ready." : "No forest scores. Start earlier or review missing funding signals.";
       try {
         await updateWorkspace(workspace, (_state, record) => { record.liquidity_report = result; });
         if (currentWorkspace() === workspace) status(message + " Saved in this browser workspace.");

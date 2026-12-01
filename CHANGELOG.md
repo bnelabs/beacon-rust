@@ -10,6 +10,10 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [0.28.0] - 2026-12-01
 
+### Changed
+
+- Keep the funding forest selected when it has no scores. Show its actual fitting, alert-setting and later scoring dates in the results.
+
 ### Added
 
 - Review provider checks at the selected cutoff. See which dates were requested, what the verified response contained and whether a later attempt failed. The receipts travel with the workspace and are available to connected assistants.

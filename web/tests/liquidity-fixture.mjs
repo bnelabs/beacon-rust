@@ -55,12 +55,12 @@ export function providerFixture(url) {
   return { contentType: "text/csv", body: [funding ? ecbColumns : ["KEY", "TIME_PERIOD", "OBS_VALUE", "OBS_STATUS", "OBS_CONF", "UNIT", "UNIT_MULT"], ...csv].map((row) => row.join(",")).join("\n") };
 }
 
-export async function mockFunding(context, requests) {
+export async function mockFunding(context, requests, fixture = providerFixture) {
   const serve = async (route) => {
     const endpoint = new URL(route.request().url());
     assertPublicRequest(route.request());
     requests.push(endpoint);
-    await route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, ...providerFixture(endpoint) });
+    await route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, ...fixture(endpoint) });
   };
   await context.route("https://markets.newyorkfed.org/api/rates/**", serve);
   await context.route("https://data-api.ecb.europa.eu/service/data/**", serve);
