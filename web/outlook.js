@@ -167,10 +167,11 @@ export function outlookStudy({ run, perform, download }) {
 
   get("form").addEventListener("submit", (event) => {
     event.preventDefault();
+    const selected = Object.entries(indicators).map(([indicator, name]) =>
+      ({ indicator, name, file: get(indicator).files[0] }));
     void work("Checking the archived workbooks…", async () => {
       const archives = [];
-      for (const [indicator, name] of Object.entries(indicators)) {
-        const file = get(indicator).files[0];
+      for (const { indicator, name, file } of selected) {
         if (!file || file.size > 5 * 1024 * 1024) throw Error("Choose the " + name.toLowerCase() + " workbook under 5 MiB.");
         get("status").textContent = "Reading " + name.toLowerCase() + "…";
         const payload = new Uint8Array(await file.arrayBuffer());

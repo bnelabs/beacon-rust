@@ -139,14 +139,12 @@ jobs:
           get_book production iptMvMd.xlsx 71A0CD9AD2C8828F0B041196CBFB7E5E
           get_book housing hstartsMvMd.xlsx 6C1FAF79B72762F58407ECA0F1AC9244
           get_book payrolls employMvMd.xlsx A6D136FEA6973CAB4E1B80A58725AFC1
-          (
-            cd "$RUNNER_TEMP/outlook"
-            sha256sum -c <<'DIGESTS'
-            8bb59c9c1632fe78f2c6910abe38295adba288ae6f7e0f074189c3da8996eaa4  production.xlsx
-            310607fa94db44d6ce7b59fe10f75cdd741f45401cdf2c3e9b222f0601d30267  housing.xlsx
-            2c12e798f5665982d7eccdb180aee3d73b77f95e1d4c642abc542ea35898b519  payrolls.xlsx
-            DIGESTS
-          )
+          cd "$RUNNER_TEMP/outlook"
+          sha256sum -c <<'DIGESTS'
+          8bb59c9c1632fe78f2c6910abe38295adba288ae6f7e0f074189c3da8996eaa4  production.xlsx
+          310607fa94db44d6ce7b59fe10f75cdd741f45401cdf2c3e9b222f0601d30267  housing.xlsx
+          2c12e798f5665982d7eccdb180aee3d73b77f95e1d4c642abc542ea35898b519  payrolls.xlsx
+          DIGESTS
           echo "BEACON_OUTLOOK_BOOKS=$RUNNER_TEMP/outlook" >> "$GITHUB_ENV"
       - name: Test browser workflows online and offline
         run: |
