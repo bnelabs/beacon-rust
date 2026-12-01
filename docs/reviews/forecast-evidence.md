@@ -42,6 +42,8 @@ The three-indicator study fitted one- and three-month growth forecasts using mon
 
 The monthly workbench used boosted trees on the same three archives for one-month payroll changes. It averaged 0.355 log percent error on 82 later dates. Its ranges covered 57 of those dates and its April 2020 forecast missed the collapse. The workbench also tests user-selected feeds with enough dated local receipts. [Monthly method and decision](monthly-workbench.md)
 
+The weekly Fed borrowing study tested boosted trees on 148 later weeks with four separate surges. The trees using dated bank balance sheets flagged none at the preset threshold and averaged more error than the previous balance. They remain a research model. The first forward forecast was recorded before its target Wednesday. [Weekly borrowing review and forward receipt](discount-window-outlook.md)
+
 ## First real-data benchmark
 
 The first Rust forecast review uses the Philadelphia Fed's monthly vintage of the seasonally adjusted US Consumer Price Index (PCPI). Each column records the price history available just after that month's release. The end of that month is the cutoff. The next observation is scored against its value in the following month's archive. Missing releases stay visible and every method uses the same months. The review uses the source's historical availability and records when BEACON acquired the workbook separately. [PCPI data and documentation](https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi)

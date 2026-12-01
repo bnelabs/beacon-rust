@@ -1,0 +1,3628 @@
+{
+  "schema_version": 1,
+  "series": "WLCFLPCL",
+  "input_sha256": "876f8bf06b2f977d1d71045d5f60b6005e7ff4c7b17816b6faa5933dba171912",
+  "releases": [
+    {
+      "observed_on": "2018-04-04",
+      "released_on": "2018-04-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:25:54.420398404Z",
+      "usd_millions": 2,
+      "source_sha256": "517137959c03c57a718d23a022d9a24834f59e72e2b6bffd921399cf8a03e72d"
+    },
+    {
+      "observed_on": "2018-04-11",
+      "released_on": "2018-04-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:25:55.417838038Z",
+      "usd_millions": 0,
+      "source_sha256": "53bf31d0f987d5b978dfe9db945b07f2c6c34fe40154d2ebbf9296b268fd3517"
+    },
+    {
+      "observed_on": "2018-04-18",
+      "released_on": "2018-04-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:25:56.417849994Z",
+      "usd_millions": 10,
+      "source_sha256": "32c8571043a0ad059dd861d54776ef83db77a5e5a1249d0f0b9202088ada66b4"
+    },
+    {
+      "observed_on": "2018-04-25",
+      "released_on": "2018-04-26",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:25:57.420458269Z",
+      "usd_millions": 34,
+      "source_sha256": "7114702d2e7ff70ab4e0837a6f25db0cad15a73150da7c571411a9b8ccb8bbce"
+    },
+    {
+      "observed_on": "2018-05-02",
+      "released_on": "2018-05-03",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:25:58.421286464Z",
+      "usd_millions": 160,
+      "source_sha256": "93da366524a84357bb9155fde15427ad018d5125ec89490360a2a0d7a85ca243"
+    },
+    {
+      "observed_on": "2018-05-09",
+      "released_on": "2018-05-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:25:59.415084827Z",
+      "usd_millions": 0,
+      "source_sha256": "da0d9bd0cc6f21334fad25d777a77a325fba8704498b7c376255c16c6e4cb0ce"
+    },
+    {
+      "observed_on": "2018-05-16",
+      "released_on": "2018-05-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:00.424353329Z",
+      "usd_millions": 9,
+      "source_sha256": "0d72e39e2ff91eb63001b9dafb9e706781ca48d5f3bacaba3f9bc51d5ced1924"
+    },
+    {
+      "observed_on": "2018-05-23",
+      "released_on": "2018-05-24",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:01.419744979Z",
+      "usd_millions": 28,
+      "source_sha256": "afc98f71c743e92bd9a1f667c909c07003855cc00eef5e8897e33e6270f24e37"
+    },
+    {
+      "observed_on": "2018-05-30",
+      "released_on": "2018-05-31",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:02.422035769Z",
+      "usd_millions": 38,
+      "source_sha256": "445c8587704f1c72c94e66e86a48c776cf8b0cd52489355758a0ebb02dc9ff48"
+    },
+    {
+      "observed_on": "2018-06-06",
+      "released_on": "2018-06-07",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:03.419715525Z",
+      "usd_millions": 16,
+      "source_sha256": "a1c9d5577f52a62c48e0a156a2cbed34af1e37860daa62e4b2da22e6d0108c3e"
+    },
+    {
+      "observed_on": "2018-06-13",
+      "released_on": "2018-06-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:04.442627518Z",
+      "usd_millions": 54,
+      "source_sha256": "48a7432c8bf0862d660f060b28b5ece981d985aac0bff02d43cab7324ce18daa"
+    },
+    {
+      "observed_on": "2018-06-20",
+      "released_on": "2018-06-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:05.420698774Z",
+      "usd_millions": 21,
+      "source_sha256": "d6d06342412ee510e19cd177a23682607a7080e09cf30d434f649bf2cb695975"
+    },
+    {
+      "observed_on": "2018-06-27",
+      "released_on": "2018-06-28",
+      "published_at": "2018-06-28T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:26:06.426465719Z",
+      "usd_millions": 7,
+      "source_sha256": "79eb0116907507557b6ed7022a4def3a211e2bcb34bc3f657105eaf2d6264b1a"
+    },
+    {
+      "observed_on": "2018-07-04",
+      "released_on": "2018-07-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:07.432718429Z",
+      "usd_millions": 5,
+      "source_sha256": "4aa953f064d6cd419552a5f73bdbb0beed86a51483d84ec83befe1116fc0f7e8"
+    },
+    {
+      "observed_on": "2018-07-11",
+      "released_on": "2018-07-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:08.426307544Z",
+      "usd_millions": 6,
+      "source_sha256": "2267a3f337fb1be86c79aa2ece20da88fb5321926044755293d25fb6c9e277a3"
+    },
+    {
+      "observed_on": "2018-07-18",
+      "released_on": "2018-07-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:09.423901763Z",
+      "usd_millions": 13,
+      "source_sha256": "1f1ab3792aa96d7bae957ebf6c4c1a279d4afbb22b813983b32a10a67d86640f"
+    },
+    {
+      "observed_on": "2018-07-25",
+      "released_on": "2018-07-26",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:10.421891039Z",
+      "usd_millions": 2,
+      "source_sha256": "bc2a079dc2bc7e512dd7202ca9f2cda327cd9767fed1ccf397e6484870a3493a"
+    },
+    {
+      "observed_on": "2018-08-01",
+      "released_on": "2018-08-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:11.420936454Z",
+      "usd_millions": 3,
+      "source_sha256": "95cf7ccb8bd5b735b4f5fc2a1ed4892a771d1c57bf9f85c5189192389d49e7ae"
+    },
+    {
+      "observed_on": "2018-08-08",
+      "released_on": "2018-08-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:12.420657752Z",
+      "usd_millions": 3,
+      "source_sha256": "0ad8daef131bc79ad95e9cfe712b08226756b65507d18c554aa53f7e0310845a"
+    },
+    {
+      "observed_on": "2018-08-15",
+      "released_on": "2018-08-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:13.422905794Z",
+      "usd_millions": 7,
+      "source_sha256": "30729e8344e3256db4fa77005a0f52654b3ad65c2bc6bbc97670825444b47068"
+    },
+    {
+      "observed_on": "2018-08-22",
+      "released_on": "2018-08-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:14.449104582Z",
+      "usd_millions": 10,
+      "source_sha256": "7dea94272c266de2d0cb2a9554c00694c55bdd79a780bfe10af6815f5cf0c93a"
+    },
+    {
+      "observed_on": "2018-08-29",
+      "released_on": "2018-08-30",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:15.423374854Z",
+      "usd_millions": 39,
+      "source_sha256": "87aeccd47b050968b5f8decbf89aaa7218a4f73943fc35c4e1b3a78ac8b636c6"
+    },
+    {
+      "observed_on": "2018-09-05",
+      "released_on": "2018-09-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:16.425648295Z",
+      "usd_millions": 1,
+      "source_sha256": "10be5ebef5be31199dfb81b6ae317e61cd8a996b340eb9828c29e0d134626da9"
+    },
+    {
+      "observed_on": "2018-09-12",
+      "released_on": "2018-09-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:17.423149615Z",
+      "usd_millions": 65,
+      "source_sha256": "99fbed13820884ff45e4717feaacf412f68661c2c6a3df249cc047eee26afd3a"
+    },
+    {
+      "observed_on": "2018-09-19",
+      "released_on": "2018-09-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:18.421170882Z",
+      "usd_millions": 152,
+      "source_sha256": "2e8b0723af6b2027be0853cfeec13e09fec1cc74c3528a47dfad6fac5ea5ebe3"
+    },
+    {
+      "observed_on": "2018-09-26",
+      "released_on": "2018-09-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:19.420847445Z",
+      "usd_millions": 64,
+      "source_sha256": "27a7314ab1ff7d37d5ba924869571495637465327f8ca95b085320a423964b39"
+    },
+    {
+      "observed_on": "2018-10-03",
+      "released_on": "2018-10-04",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:20.427420323Z",
+      "usd_millions": 151,
+      "source_sha256": "cfa11f8172803ccd4652bdf9e858f1c3d68ff408bcc594a16d76ca8a89cc6ea9"
+    },
+    {
+      "observed_on": "2018-10-10",
+      "released_on": "2018-10-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:21.425278690Z",
+      "usd_millions": 13,
+      "source_sha256": "ead044067e4ab69481bfaa52b2c4e71a6c0e8e852b4c10210089432bf8d3a3db"
+    },
+    {
+      "observed_on": "2018-10-17",
+      "released_on": "2018-10-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:22.425348800Z",
+      "usd_millions": 10,
+      "source_sha256": "c5cf444f8c2190006fbdde4d65f6cfc943c191385754c84a0a3c626985869d13"
+    },
+    {
+      "observed_on": "2018-10-24",
+      "released_on": "2018-10-25",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:23.425026435Z",
+      "usd_millions": 48,
+      "source_sha256": "7662b86bebd9bd8c8a56b44face87ed3ec3edbac1e4a8c9163fe14a5cccbeaa8"
+    },
+    {
+      "observed_on": "2018-10-31",
+      "released_on": "2018-11-01",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:24.422492737Z",
+      "usd_millions": 61,
+      "source_sha256": "74b7f73d4ea47fb8aa6a3c60895ca069a91136841a2f6e2816eaa329b535f7ac"
+    },
+    {
+      "observed_on": "2018-11-07",
+      "released_on": "2018-11-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:25.424839117Z",
+      "usd_millions": 16,
+      "source_sha256": "6b75ee92b7ef5bd48194d4e87d6391be6c291a6623980df3175ac5c24272b9ea"
+    },
+    {
+      "observed_on": "2018-11-14",
+      "released_on": "2018-11-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:26.421780709Z",
+      "usd_millions": 110,
+      "source_sha256": "cfd05652f3d9b195669bd3e345b76a0ce64f23ddfab0ad7a471f661ed0aabed3"
+    },
+    {
+      "observed_on": "2018-11-21",
+      "released_on": "2018-11-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:27.420208076Z",
+      "usd_millions": 15,
+      "source_sha256": "a9df311d95eb3ea75aa045787dfe64377b2f8b0f33b34d1e15c72b6f3b896e2f"
+    },
+    {
+      "observed_on": "2018-11-28",
+      "released_on": "2018-11-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:28.422012556Z",
+      "usd_millions": 4,
+      "source_sha256": "eb32782486363f535d708619ba6a27d8391f48476250ea1ba9eb3975f8c9cdcb"
+    },
+    {
+      "observed_on": "2018-12-05",
+      "released_on": "2018-12-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:29.424217234Z",
+      "usd_millions": 10,
+      "source_sha256": "db6e84b5ac047bf9f584e9255aa53342d4c3c673a2f4c95dbb795feb31c275c2"
+    },
+    {
+      "observed_on": "2018-12-12",
+      "released_on": "2018-12-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:30.425240589Z",
+      "usd_millions": 9,
+      "source_sha256": "5165584ec425749aa46ca9630be5a286de864e4660fabab1cadb11d3772bbc58"
+    },
+    {
+      "observed_on": "2018-12-19",
+      "released_on": "2018-12-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:31.423380494Z",
+      "usd_millions": 18,
+      "source_sha256": "0c51426bbae8da5d85942182fd2ee55da960f06b58e7727b85b1cb11f83ec16f"
+    },
+    {
+      "observed_on": "2018-12-26",
+      "released_on": "2018-12-27",
+      "published_at": "2018-12-27T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:26:32.423877336Z",
+      "usd_millions": 12,
+      "source_sha256": "97784e633f530cdb9ac27af899894cfa28655fe1b92eda10bf7ab959e10eac25"
+    },
+    {
+      "observed_on": "2019-01-02",
+      "released_on": "2019-01-03",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:33.424414066Z",
+      "usd_millions": 5,
+      "source_sha256": "647e9d87b2945e9ce64ec773efbf9e008b499cc68f33d4b11c1aab2f8bee3955"
+    },
+    {
+      "observed_on": "2019-01-09",
+      "released_on": "2019-01-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:34.421845203Z",
+      "usd_millions": 7,
+      "source_sha256": "a3d0bada9fbefc1e7a0d24920d69b751bbedb4f2166fc8dc01247ae0e258b1bc"
+    },
+    {
+      "observed_on": "2019-01-16",
+      "released_on": "2019-01-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:35.427023380Z",
+      "usd_millions": 12,
+      "source_sha256": "c5b1b2fe0c9cf9d1bcf5c8a78b6bb628bcca626ffd808e81eed97e849fb8059d"
+    },
+    {
+      "observed_on": "2019-01-23",
+      "released_on": "2019-01-24",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:36.426871741Z",
+      "usd_millions": 13,
+      "source_sha256": "7b7835deeff828c5d70d62dff0be34d16c63d5bead91e65dd6a21cf0a99ab5eb"
+    },
+    {
+      "observed_on": "2019-01-30",
+      "released_on": "2019-01-31",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:37.426427141Z",
+      "usd_millions": 27,
+      "source_sha256": "21fe9e2d26c14c49a6974eb7c6f642f5b27b2981a86b0c4b153470255c247205"
+    },
+    {
+      "observed_on": "2019-02-06",
+      "released_on": "2019-02-07",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:38.425317076Z",
+      "usd_millions": 2,
+      "source_sha256": "7a4fe14bcea11c1993ad62063cf72a8dfe1382c03ae511141e6e7cf2af5343d5"
+    },
+    {
+      "observed_on": "2019-02-13",
+      "released_on": "2019-02-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:39.422983376Z",
+      "usd_millions": 3,
+      "source_sha256": "400ca6042336278ac6211479efa1f4387f819db31167d6063e7648f50571285c"
+    },
+    {
+      "observed_on": "2019-02-20",
+      "released_on": "2019-02-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:40.424945546Z",
+      "usd_millions": 9,
+      "source_sha256": "4bd27579a40ac6d9dfe87b95e5fc7489e3ad9cae292f736ab123aad082d95819"
+    },
+    {
+      "observed_on": "2019-02-27",
+      "released_on": "2019-02-28",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:41.427308655Z",
+      "usd_millions": 3,
+      "source_sha256": "3f83e38e468adb6ccba331526850264098845c9789c4b60fd8dfccf88ca7bf61"
+    },
+    {
+      "observed_on": "2019-03-06",
+      "released_on": "2019-03-07",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:42.423433635Z",
+      "usd_millions": 0,
+      "source_sha256": "45742aea040907728d84975c228dfd0326a395719904c0adb4b77657e31765ad"
+    },
+    {
+      "observed_on": "2019-03-13",
+      "released_on": "2019-03-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:43.427350414Z",
+      "usd_millions": 0,
+      "source_sha256": "c5f2c8090f88d78eee4cd0ef988c9c44b5b34eeed5bea125d5a8a2f10c5c6b7d"
+    },
+    {
+      "observed_on": "2019-03-20",
+      "released_on": "2019-03-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:44.428031530Z",
+      "usd_millions": 5,
+      "source_sha256": "da34ff8d95e260bff6e6d0bb11080558827f1cc58ec3cb2102f117603cea7dab"
+    },
+    {
+      "observed_on": "2019-03-27",
+      "released_on": "2019-03-28",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:45.432660887Z",
+      "usd_millions": 21,
+      "source_sha256": "a42d68757231e45d973b32f8112a030d7494e3dbe38cfea824c0e6ba46a0ec68"
+    },
+    {
+      "observed_on": "2019-04-03",
+      "released_on": "2019-04-04",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:46.428278144Z",
+      "usd_millions": 3,
+      "source_sha256": "2de581a6de5e2516db61f4aac456a67a244276c1178381d27988739115d511d4"
+    },
+    {
+      "observed_on": "2019-04-10",
+      "released_on": "2019-04-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:47.428011570Z",
+      "usd_millions": 10,
+      "source_sha256": "08221278892b9367a55b82b80b4b4cbf73568aca1573faa2b707ee46504a8252"
+    },
+    {
+      "observed_on": "2019-04-17",
+      "released_on": "2019-04-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:48.432037993Z",
+      "usd_millions": 5,
+      "source_sha256": "9ace76ee8222e6816f7c7a5ed2c0909820bb221972a2f8f00d645047fad4a3de"
+    },
+    {
+      "observed_on": "2019-04-24",
+      "released_on": "2019-04-25",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:49.424491528Z",
+      "usd_millions": 14,
+      "source_sha256": "c698f8a7c09ec9d3d67053e53c59837420efff618c147dc20fd18ae623dfee05"
+    },
+    {
+      "observed_on": "2019-05-01",
+      "released_on": "2019-05-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:50.423335058Z",
+      "usd_millions": 0,
+      "source_sha256": "8f26326d75f21386ab74bd73e33a43649f3ec9ac6fe1ce738cf7e243048f1d5c"
+    },
+    {
+      "observed_on": "2019-05-08",
+      "released_on": "2019-05-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:51.429209352Z",
+      "usd_millions": 30,
+      "source_sha256": "5fb7d8e188851204e7674923dc6e9a6f8737fe781a98b02752bd38f9b37efde9"
+    },
+    {
+      "observed_on": "2019-05-15",
+      "released_on": "2019-05-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:52.424170196Z",
+      "usd_millions": 22,
+      "source_sha256": "778530841fab56f8fe3e0936a4cfb4575b8079359b69ea276947f3e2160b87d2"
+    },
+    {
+      "observed_on": "2019-05-22",
+      "released_on": "2019-05-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:53.425575191Z",
+      "usd_millions": 1,
+      "source_sha256": "da36d12b14be44a69697724a81ee4a3f627fb7bc3170e2aed1dd4d194e842cde"
+    },
+    {
+      "observed_on": "2019-05-29",
+      "released_on": "2019-05-30",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:54.424995726Z",
+      "usd_millions": 11,
+      "source_sha256": "b8bfe481cf18fbbd8ed96ccab91c438d7b80db176c831ac5e313202e542b18c4"
+    },
+    {
+      "observed_on": "2019-06-05",
+      "released_on": "2019-06-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:55.426305822Z",
+      "usd_millions": 1,
+      "source_sha256": "8718dd88719f1b4c412b812a67a65b7318c903a57e707ae1fb7d463d3de64998"
+    },
+    {
+      "observed_on": "2019-06-12",
+      "released_on": "2019-06-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:56.425357826Z",
+      "usd_millions": 5,
+      "source_sha256": "37077ab71901ed09762c3898147d9fddc1f20162b0e29d8e196537f7b0a1f179"
+    },
+    {
+      "observed_on": "2019-06-19",
+      "released_on": "2019-06-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:57.426376665Z",
+      "usd_millions": 95,
+      "source_sha256": "c740837fc52f5cd76259f43b0a4eb13d1db20993570c6ad079eae3eee0e0615b"
+    },
+    {
+      "observed_on": "2019-06-26",
+      "released_on": "2019-06-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:58.426722647Z",
+      "usd_millions": 102,
+      "source_sha256": "e68a0e020ff2d163157b1125435440c3285091297c1a70d6df5c1bee9691591c"
+    },
+    {
+      "observed_on": "2019-07-03",
+      "released_on": "2019-07-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:26:59.429313326Z",
+      "usd_millions": 8,
+      "source_sha256": "8bed072ef5a4522c7bcdeeee68a9eb586ccd7c7579315c37891da2499cbdeaa9"
+    },
+    {
+      "observed_on": "2019-07-10",
+      "released_on": "2019-07-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:00.434791359Z",
+      "usd_millions": 10,
+      "source_sha256": "d49875950f0e5b852e9ee60c5a97e6aac4212f49d8a83db8a512d74811225146"
+    },
+    {
+      "observed_on": "2019-07-17",
+      "released_on": "2019-07-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:01.429581807Z",
+      "usd_millions": 6,
+      "source_sha256": "4ec47d8a75b406edf049bdb3cf912cb26013baeb6b79e81fe1661ea605aebd7f"
+    },
+    {
+      "observed_on": "2019-07-24",
+      "released_on": "2019-07-25",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:02.431809440Z",
+      "usd_millions": 2,
+      "source_sha256": "7e178c885a97e6f952230598e9cf0fa4ce1978d9ea881e1c19eeba5672c35eb1"
+    },
+    {
+      "observed_on": "2019-07-31",
+      "released_on": "2019-08-01",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:03.431110183Z",
+      "usd_millions": 6,
+      "source_sha256": "051475935a26bb12f46b662d59d717492602ff5d2c6f98d97eea10ef8ed36e88"
+    },
+    {
+      "observed_on": "2019-08-07",
+      "released_on": "2019-08-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:04.428229976Z",
+      "usd_millions": 3,
+      "source_sha256": "3a898a2cf24a3f2a3d7029153de51e359886e09709c4a86585762ff34bc58c97"
+    },
+    {
+      "observed_on": "2019-08-14",
+      "released_on": "2019-08-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:05.427491561Z",
+      "usd_millions": 0,
+      "source_sha256": "455bd09c2f8a03d0c055346560f383bffb0cfc5f34ed28d11cc16ee3650206bd"
+    },
+    {
+      "observed_on": "2019-08-21",
+      "released_on": "2019-08-22",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:06.431593685Z",
+      "usd_millions": 75,
+      "source_sha256": "5e0a496fd73ca62604558a775f5420905da2c8f75e7c93d58fb60d76be76db5c"
+    },
+    {
+      "observed_on": "2019-08-28",
+      "released_on": "2019-08-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:07.430380179Z",
+      "usd_millions": 5,
+      "source_sha256": "5868fc3b6f12121c28e88359e261a9c88321d96712b25847bda2bfd4a06f67a2"
+    },
+    {
+      "observed_on": "2019-09-04",
+      "released_on": "2019-09-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:08.424659688Z",
+      "usd_millions": 1,
+      "source_sha256": "52382e14774a6ce346320b6449c7db8fa967554372f8424c3bf5655bd076ed28"
+    },
+    {
+      "observed_on": "2019-09-11",
+      "released_on": "2019-09-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:09.434449512Z",
+      "usd_millions": 2,
+      "source_sha256": "aaed7c968776a0702f0d958da040950b331c76cef87319a22c4cba760186c2b4"
+    },
+    {
+      "observed_on": "2019-09-18",
+      "released_on": "2019-09-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:10.433998596Z",
+      "usd_millions": 4,
+      "source_sha256": "ecc164ec9670452804ea1b8efd5958a04f692b5b22dd98000735b8ae579c51ed"
+    },
+    {
+      "observed_on": "2019-09-25",
+      "released_on": "2019-09-26",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:11.429537769Z",
+      "usd_millions": 4,
+      "source_sha256": "dd94e24401d588ca75db5daa4d3abecfb2083581cdabe30f5006c77a472bbe77"
+    },
+    {
+      "observed_on": "2019-10-02",
+      "released_on": "2019-10-03",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:12.452883154Z",
+      "usd_millions": 31,
+      "source_sha256": "ab3131a916a1c677f4513e86c1ef1d2418acaaa09594fd492ed84f886ab6964f"
+    },
+    {
+      "observed_on": "2019-10-09",
+      "released_on": "2019-10-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:13.443632011Z",
+      "usd_millions": 1,
+      "source_sha256": "2c683cf8a8d67126d37948225da1bdff2020cb2baf71e9efaac0c024aa0329e2"
+    },
+    {
+      "observed_on": "2019-10-16",
+      "released_on": "2019-10-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:14.428418062Z",
+      "usd_millions": 0,
+      "source_sha256": "a4b03e847af33ec5866a2f20beb8f6276a00d574b90f1368c87db80a23a8585d"
+    },
+    {
+      "observed_on": "2019-10-23",
+      "released_on": "2019-10-24",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:15.427324701Z",
+      "usd_millions": 5,
+      "source_sha256": "9c815e64100620e8d4e40231308bd320448c57f62560467d211c34fe615a5361"
+    },
+    {
+      "observed_on": "2019-10-30",
+      "released_on": "2019-10-31",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:16.432573724Z",
+      "usd_millions": 28,
+      "source_sha256": "e5f7b8b6e4a8fd898eb59b7ab9741b78325e28af060c33c58f3471997287aaa2"
+    },
+    {
+      "observed_on": "2019-11-06",
+      "released_on": "2019-11-07",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:17.430835036Z",
+      "usd_millions": 2,
+      "source_sha256": "665ce00ec2e37e8bbbe8b5f53baa41a69df6391b10576362c93a57ee75925ea8"
+    },
+    {
+      "observed_on": "2019-11-13",
+      "released_on": "2019-11-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:18.432409768Z",
+      "usd_millions": 16,
+      "source_sha256": "df7d3f1d94ba2b9311cbdbaeec11a379b3be1a43834e10a570da7e6c7c4c63e6"
+    },
+    {
+      "observed_on": "2019-11-20",
+      "released_on": "2019-11-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:19.429206763Z",
+      "usd_millions": 7,
+      "source_sha256": "e25fb45527bc8fd7715151a264275998dd559851189e138a29d7a0ddd8327225"
+    },
+    {
+      "observed_on": "2019-11-27",
+      "released_on": "2019-11-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:39:13.337542861Z",
+      "usd_millions": 20,
+      "source_sha256": "77d7ce0912e864bb70565115325ccebc2a987d22488f73c1609289f1784b2308",
+      "calendar_date": "2019-11-28"
+    },
+    {
+      "observed_on": "2019-12-04",
+      "released_on": "2019-12-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:21.429117078Z",
+      "usd_millions": 1,
+      "source_sha256": "0856dbe093d50862611c2423b2563ddd25cf9e24c1db206519777362cc207288"
+    },
+    {
+      "observed_on": "2019-12-11",
+      "released_on": "2019-12-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:22.431917127Z",
+      "usd_millions": 10,
+      "source_sha256": "711c8dc37596c861a0b67ff8dba3342bd1f06e97503b872ae646d690b176b0a6"
+    },
+    {
+      "observed_on": "2019-12-18",
+      "released_on": "2019-12-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:23.429614435Z",
+      "usd_millions": 39,
+      "source_sha256": "48fe2a2bbfd5b4e4a33c588b242baafab9802e71ec6695f7c57832afcb09ce5e"
+    },
+    {
+      "observed_on": "2019-12-25",
+      "released_on": "2019-12-26",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:24.428640600Z",
+      "usd_millions": 1,
+      "source_sha256": "701c63ace5de9ef64e8c4a4daedd0cd9e7298d2eeef298c7e57939ce51bc1c2c"
+    },
+    {
+      "observed_on": "2020-01-01",
+      "released_on": "2020-01-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:25.425232916Z",
+      "usd_millions": 32,
+      "source_sha256": "51c3eaecabc7a2c8f82aa5812d551c929833a3c9959bd7509ee3d0d0ebdeb4fe"
+    },
+    {
+      "observed_on": "2020-01-08",
+      "released_on": "2020-01-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:26.426528528Z",
+      "usd_millions": 0,
+      "source_sha256": "daae5fb91c8bb0079179b3478810d0b3caa3286f7e4d2a19352346430786d061"
+    },
+    {
+      "observed_on": "2020-01-15",
+      "released_on": "2020-01-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:27.431627139Z",
+      "usd_millions": 9,
+      "source_sha256": "7e0b3160d461d3965fb2e489e05bad806aff820ec3d9af33e896a53ad5db969e"
+    },
+    {
+      "observed_on": "2020-01-22",
+      "released_on": "2020-01-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:28.429534467Z",
+      "usd_millions": 0,
+      "source_sha256": "06d22fbd0de90f49c564791b97520bea9f7d043e9a89dc874662c1e0c1ab940d"
+    },
+    {
+      "observed_on": "2020-01-29",
+      "released_on": "2020-01-30",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:29.432103749Z",
+      "usd_millions": 34,
+      "source_sha256": "211576bd8f7cbf5414a3e4da29f291d6ccea1877aab33777e3a56ae2d5afa979"
+    },
+    {
+      "observed_on": "2020-02-05",
+      "released_on": "2020-02-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:30.437178926Z",
+      "usd_millions": 0,
+      "source_sha256": "73c9eaea7f87c31e88bd942734bafab198aafff577c71e8abcdd16b8f1fbce82"
+    },
+    {
+      "observed_on": "2020-02-12",
+      "released_on": "2020-02-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:31.427673715Z",
+      "usd_millions": 0,
+      "source_sha256": "4ad82fd17c121fcc475c8b44ac4a00d566b03b9a0c6c1a03decabba818c6108e"
+    },
+    {
+      "observed_on": "2020-02-19",
+      "released_on": "2020-02-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:32.429926014Z",
+      "usd_millions": 5,
+      "source_sha256": "70fca7e571a5941b53bde0082600383ac668277dc430605fde837b1e385c7ebb"
+    },
+    {
+      "observed_on": "2020-02-26",
+      "released_on": "2020-02-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:33.429369063Z",
+      "usd_millions": 13,
+      "source_sha256": "bff57a0141b9be6346244c2aefca99ee48aab2f8048f2fe8fbf08125162281e0"
+    },
+    {
+      "observed_on": "2020-03-04",
+      "released_on": "2020-03-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:34.427485625Z",
+      "usd_millions": 1,
+      "source_sha256": "dcfac2b2c8060b32f9fa8123fb3ec75a1bf86ccba5b1408261ed44d6e865719b"
+    },
+    {
+      "observed_on": "2020-03-11",
+      "released_on": "2020-03-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:35.430535644Z",
+      "usd_millions": 11,
+      "source_sha256": "fe05c2a20fa37e8e759dae02b68b389638cb438c28254b19b83f7450438564e4"
+    },
+    {
+      "observed_on": "2020-03-18",
+      "released_on": "2020-03-19",
+      "published_at": "2020-03-19T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:27:36.450014813Z",
+      "usd_millions": 28224,
+      "source_sha256": "89034a08c944cd19b7d6c12024fd65b23b85baf1cdb893e8cf38ff66952455b8"
+    },
+    {
+      "observed_on": "2020-03-25",
+      "released_on": "2020-03-26",
+      "published_at": "2020-03-26T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:27:37.431420914Z",
+      "usd_millions": 50768,
+      "source_sha256": "df2938190bd4793c510c2a3f753b96cda09a4d049e7bf42bca7dfd77d98fdc71"
+    },
+    {
+      "observed_on": "2020-04-01",
+      "released_on": "2020-04-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:38.442406753Z",
+      "usd_millions": 43744,
+      "source_sha256": "6b8d2e247b215926f3c83f495a8e3d1e7763ab3aa9cfe085b6a99eb0ad3a1493"
+    },
+    {
+      "observed_on": "2020-04-08",
+      "released_on": "2020-04-09",
+      "published_at": "2020-04-09T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:27:39.426332563Z",
+      "usd_millions": 43449,
+      "source_sha256": "2b2a0a733698c530ddbb112b551f0b194f2672bf2b59dcf8830339c5fc8b515f"
+    },
+    {
+      "observed_on": "2020-04-15",
+      "released_on": "2020-04-16",
+      "published_at": "2020-04-16T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:14.327609743Z",
+      "usd_millions": 36284,
+      "source_sha256": "b3da9d23fe96c842e9b7b07b9b23c0d2ecc5a365f22f771f55c8a7bc5f8f8c20"
+    },
+    {
+      "observed_on": "2020-04-22",
+      "released_on": "2020-04-23",
+      "published_at": "2020-04-23T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:27:41.427389491Z",
+      "usd_millions": 33742,
+      "source_sha256": "61e6b348c2a913c1b436cbcc98dce51d858f69911d2f3bc5821fd6faed9a15a9"
+    },
+    {
+      "observed_on": "2020-04-29",
+      "released_on": "2020-04-30",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:42.430473868Z",
+      "usd_millions": 31759,
+      "source_sha256": "e1197a59e581bd2468e3b9207523382f5743786fecd4950965427b226a2212fb"
+    },
+    {
+      "observed_on": "2020-05-06",
+      "released_on": "2020-05-07",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:43.433447092Z",
+      "usd_millions": 26494,
+      "source_sha256": "b8c2311ba9e1ffd2ada4b8fb85c340acc6ae2b42fae65ea144cfa0838b54e5cf"
+    },
+    {
+      "observed_on": "2020-05-13",
+      "released_on": "2020-05-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:39:15.325749427Z",
+      "usd_millions": 24239,
+      "source_sha256": "e0d015724eb6d524fce419af660e856696c1e057401e548b5ec3be29de3b5033",
+      "calendar_date": "2020-05-14",
+      "clock_note": "revised_cover_date"
+    },
+    {
+      "observed_on": "2020-05-20",
+      "released_on": "2020-05-21",
+      "published_at": "2020-05-21T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:27:45.428100116Z",
+      "usd_millions": 19535,
+      "source_sha256": "c88653f16f8e15a736166f8058f91f78ff7a834ac0af2b680177f1004bbd7a73"
+    },
+    {
+      "observed_on": "2020-05-27",
+      "released_on": "2020-05-28",
+      "published_at": "2020-05-28T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:27:46.427994384Z",
+      "usd_millions": 18198,
+      "source_sha256": "7f020cc474c5df69637e266d2aee565b062830021bd3da8bef046bf747f3925d"
+    },
+    {
+      "observed_on": "2020-06-03",
+      "released_on": "2020-06-04",
+      "published_at": "2020-06-04T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:27:47.445090215Z",
+      "usd_millions": 11011,
+      "source_sha256": "a5f1384f72ba804c11336f47185e74e34ae3f6544a0783954b99bdb8929ef821"
+    },
+    {
+      "observed_on": "2020-06-10",
+      "released_on": "2020-06-11",
+      "published_at": "2020-06-11T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:27:48.437328780Z",
+      "usd_millions": 8427,
+      "source_sha256": "f5bce23c69a08218be51ca1e0cac8de6d5e8e097c437444c3299c1a3b964e74a"
+    },
+    {
+      "observed_on": "2020-06-17",
+      "released_on": "2020-06-18",
+      "published_at": "2020-06-18T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:27:49.431939833Z",
+      "usd_millions": 7479,
+      "source_sha256": "b7bc2b9e3db21a7df48803a7069a86d96119de2b1d283cf59f4abfba6fe53a86"
+    },
+    {
+      "observed_on": "2020-06-24",
+      "released_on": "2020-06-25",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:50.433691480Z",
+      "usd_millions": 6237,
+      "source_sha256": "dc078c134a50065c5dd2bb02a323a347c6d7ab5b70e7c2212625fc7956a21b7a"
+    },
+    {
+      "observed_on": "2020-07-01",
+      "released_on": "2020-07-02",
+      "published_at": "2020-07-02T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:27:51.434970244Z",
+      "usd_millions": 5860,
+      "source_sha256": "767690d2ff0de37eb06e2e3e7ec936e4e5b6a25ddd862d6908e32bfe6ac4a02c"
+    },
+    {
+      "observed_on": "2020-07-08",
+      "released_on": "2020-07-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:52.429057921Z",
+      "usd_millions": 4846,
+      "source_sha256": "1b8a162281b3164ae78b9c46d636a3edc61508aa61fa68f9e9b1544fea33589c"
+    },
+    {
+      "observed_on": "2020-07-15",
+      "released_on": "2020-07-16",
+      "published_at": "2020-07-16T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:27:53.432117424Z",
+      "usd_millions": 5058,
+      "source_sha256": "5c7db539b9f812f55f0b0ea9888c047fb00fa94d63b8cf09a84e48bc3d70eb2d"
+    },
+    {
+      "observed_on": "2020-07-22",
+      "released_on": "2020-07-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:54.431595577Z",
+      "usd_millions": 4578,
+      "source_sha256": "094624e088c8f016c2e0cb5359907de6885fedd948dfe022f94d0e72744c5b51"
+    },
+    {
+      "observed_on": "2020-07-29",
+      "released_on": "2020-07-30",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:55.430757514Z",
+      "usd_millions": 3611,
+      "source_sha256": "d844876d65f4b9f97dbc0e8476fcf82f3d8c88ba435eea23ea71b9cbab6fd5e0"
+    },
+    {
+      "observed_on": "2020-08-05",
+      "released_on": "2020-08-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:56.433747901Z",
+      "usd_millions": 2809,
+      "source_sha256": "45625d679254d1607210e6a6222a9903c313ac816f1bddce4f858633a035aea8"
+    },
+    {
+      "observed_on": "2020-08-12",
+      "released_on": "2020-08-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:57.431360691Z",
+      "usd_millions": 2690,
+      "source_sha256": "a90e26b4fb1f8c62a5882ebd6aae4a956751c000b75aac5a234721629e714a27"
+    },
+    {
+      "observed_on": "2020-08-19",
+      "released_on": "2020-08-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:58.433076610Z",
+      "usd_millions": 2818,
+      "source_sha256": "212e9466092b580e885bf84bc15b602120ef38ba5c59a05385648c40e3d4eedd"
+    },
+    {
+      "observed_on": "2020-08-26",
+      "released_on": "2020-08-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:27:59.437042688Z",
+      "usd_millions": 2704,
+      "source_sha256": "7ad51dd179fd3d61ce570555c895977abf0f8c58ca82b4be84d2ef167b4ca2f4"
+    },
+    {
+      "observed_on": "2020-09-02",
+      "released_on": "2020-09-03",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:00.433444783Z",
+      "usd_millions": 2956,
+      "source_sha256": "98506db3290fe90dfd9148e3f602f3d5afd9db15922ad2a780d545df3491cfd7"
+    },
+    {
+      "observed_on": "2020-09-09",
+      "released_on": "2020-09-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:01.430075613Z",
+      "usd_millions": 2710,
+      "source_sha256": "da3ca5942ab7fc069b6cab54bd7de6f6f93dee4b2d56bed8a15e3f11c4cf2130"
+    },
+    {
+      "observed_on": "2020-09-16",
+      "released_on": "2020-09-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:02.435674061Z",
+      "usd_millions": 3036,
+      "source_sha256": "704b930a11bca9437fc5e8fb1f3c41775939861735c7c69ff16ad845325223a2"
+    },
+    {
+      "observed_on": "2020-09-23",
+      "released_on": "2020-09-24",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:03.430385091Z",
+      "usd_millions": 3359,
+      "source_sha256": "6ed3397caf56e9a1661ca91b61311ba85b695b8a51844558fcf63950992ddb46"
+    },
+    {
+      "observed_on": "2020-09-30",
+      "released_on": "2020-10-01",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:04.428862779Z",
+      "usd_millions": 3437,
+      "source_sha256": "8276c47f23e02bad70136c12fa20d2983c4a3fb1f8668acc15987c3dcaab45f0"
+    },
+    {
+      "observed_on": "2020-10-07",
+      "released_on": "2020-10-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:05.434987868Z",
+      "usd_millions": 2939,
+      "source_sha256": "b13748330eacfb8497e3415489ca9c540911b8368292cab82096a7b3251d3b39"
+    },
+    {
+      "observed_on": "2020-10-14",
+      "released_on": "2020-10-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:06.429094144Z",
+      "usd_millions": 2769,
+      "source_sha256": "68cb9a94d67ac282c16397a61c1f73a16806079a44164c6e9823eb3ef1b0b680"
+    },
+    {
+      "observed_on": "2020-10-21",
+      "released_on": "2020-10-22",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:07.433490996Z",
+      "usd_millions": 3146,
+      "source_sha256": "a846d7a3b8d530a9107302c1735a0fc4af743f4a3cfdb68a0a6e0575a9fd076b"
+    },
+    {
+      "observed_on": "2020-10-28",
+      "released_on": "2020-10-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:08.431577612Z",
+      "usd_millions": 2790,
+      "source_sha256": "d35a76d088dac1e56e5a78477e1c939b3174bd74265c6a8b1569f3ecdd1dfc58"
+    },
+    {
+      "observed_on": "2020-11-04",
+      "released_on": "2020-11-05",
+      "published_at": "2020-11-05T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:28:09.435699621Z",
+      "usd_millions": 2372,
+      "source_sha256": "16486f5a25603f4fd5671af8c2b1bc2472bd7588416256b92404b8b3b7572332"
+    },
+    {
+      "observed_on": "2020-11-11",
+      "released_on": "2020-11-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:10.431568793Z",
+      "usd_millions": 2317,
+      "source_sha256": "928feaa813c417ce5060daf108fb61c451d29a39da6ee5f646b70914d564fb45"
+    },
+    {
+      "observed_on": "2020-11-18",
+      "released_on": "2020-11-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:11.436139527Z",
+      "usd_millions": 2167,
+      "source_sha256": "5dab20d241a6392b730f1e94fa44be39ba66138e500ebf4c78f64fc91322a11b"
+    },
+    {
+      "observed_on": "2020-11-25",
+      "released_on": "2020-11-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:12.435209844Z",
+      "usd_millions": 2428,
+      "source_sha256": "086c052fb9bf3eb6752e30ce98cd59ae391b99c60e3b35c28f885851c5bd6583"
+    },
+    {
+      "observed_on": "2020-12-02",
+      "released_on": "2020-12-03",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:13.431805693Z",
+      "usd_millions": 1992,
+      "source_sha256": "5f1f8c30a48dee3da7945ff4f28280d1092229e54282e9e5c472899c783914b9"
+    },
+    {
+      "observed_on": "2020-12-09",
+      "released_on": "2020-12-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:14.439520187Z",
+      "usd_millions": 1952,
+      "source_sha256": "a7c972c3d40432d27a1bac74227aed3a80d64f328f1c228c4405acdb22997b9e"
+    },
+    {
+      "observed_on": "2020-12-16",
+      "released_on": "2020-12-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:15.437559913Z",
+      "usd_millions": 1871,
+      "source_sha256": "4a0d11506e633605d2b81b82b59eb247d9cd335d2e084a4f758f4c223ddd88f8"
+    },
+    {
+      "observed_on": "2020-12-23",
+      "released_on": "2020-12-28",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:16.438921061Z",
+      "usd_millions": 2134,
+      "source_sha256": "7f3a363710abdd5be7a154e6237a716281fdaeba2c2f2cbf263ef856db190aad"
+    },
+    {
+      "observed_on": "2020-12-30",
+      "released_on": "2020-12-31",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:17.433444559Z",
+      "usd_millions": 1735,
+      "source_sha256": "15c40a7e18b56d5d830410d70545cc01b6264b6133e8e22bc74720c0d8687e69"
+    },
+    {
+      "observed_on": "2021-01-06",
+      "released_on": "2021-01-07",
+      "published_at": "2021-01-07T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:28:18.432054992Z",
+      "usd_millions": 1485,
+      "source_sha256": "a095f96e25ee1e196d74c228787cd3808766f9ec850367836227cf337e6c5132"
+    },
+    {
+      "observed_on": "2021-01-13",
+      "released_on": "2021-01-14",
+      "published_at": "2021-01-14T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:28:19.437825009Z",
+      "usd_millions": 1514,
+      "source_sha256": "692ba731fd45e388c89f221d47ecc4a89c92b598933ba79c2c2e6e8826f9ae7c"
+    },
+    {
+      "observed_on": "2021-01-20",
+      "released_on": "2021-01-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:20.433992744Z",
+      "usd_millions": 2049,
+      "source_sha256": "3bce9359708b542b4cdf057a3a710151bfa7784402ad80a5df2f95acc3ad94e7"
+    },
+    {
+      "observed_on": "2021-01-27",
+      "released_on": "2021-01-28",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:21.435952003Z",
+      "usd_millions": 1989,
+      "source_sha256": "2884c3af1fbd14720b5f35d3cc5262eeb79fc4468573542b66b98f1eecc1cb84"
+    },
+    {
+      "observed_on": "2021-02-03",
+      "released_on": "2021-02-04",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:22.435596327Z",
+      "usd_millions": 1675,
+      "source_sha256": "8e268b9999290b8eb3a01cf294bdd77e304c81008e4e14db86f4290a7a9b9eda"
+    },
+    {
+      "observed_on": "2021-02-10",
+      "released_on": "2021-02-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:23.437421841Z",
+      "usd_millions": 1630,
+      "source_sha256": "78aa9e4e6b6223ead97ffcaec1f97e15493b35b5e75ddb9a7e844675df2e6107"
+    },
+    {
+      "observed_on": "2021-02-17",
+      "released_on": "2021-02-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:39:16.336271297Z",
+      "usd_millions": 1755,
+      "source_sha256": "8917c774e792691e04f3238a902a38d45856ce84607450d42e597e4b0bf0091c",
+      "clock_note": "inconsistent_time_zone"
+    },
+    {
+      "observed_on": "2021-02-24",
+      "released_on": "2021-02-25",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:39:17.330304207Z",
+      "usd_millions": 2092,
+      "source_sha256": "051c382422abc9da61bbaeaecbdadf3af086bd5737fcaa9aab4f14fbf1510d60",
+      "clock_note": "inconsistent_time_zone"
+    },
+    {
+      "observed_on": "2021-03-03",
+      "released_on": "2021-03-04",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:26.439513094Z",
+      "usd_millions": 1738,
+      "source_sha256": "87a21ea584b19c34ddd570958ef1922d7cd52f830913f57b471022cfd184728f"
+    },
+    {
+      "observed_on": "2021-03-10",
+      "released_on": "2021-03-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:27.434383420Z",
+      "usd_millions": 1355,
+      "source_sha256": "9ce9f2ec67ff67426d7c2334ead7f731fb21aa0b8a84b526ddebb73198ebb079"
+    },
+    {
+      "observed_on": "2021-03-17",
+      "released_on": "2021-03-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:28.442926512Z",
+      "usd_millions": 851,
+      "source_sha256": "4721c4082f3530183e1041a451f0d3b151e24dfb42587fb0c6cb9fdea6dc833a"
+    },
+    {
+      "observed_on": "2021-03-24",
+      "released_on": "2021-03-25",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:29.435613760Z",
+      "usd_millions": 1054,
+      "source_sha256": "de2fe811fea946831d6322734d5ac8530857ffbc0a4afc16be3272017e2247e1"
+    },
+    {
+      "observed_on": "2021-03-31",
+      "released_on": "2021-04-01",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:30.433512570Z",
+      "usd_millions": 828,
+      "source_sha256": "260d0f1bb4ed12d6c89cf5404a881b775657cabe7c0825b04d643fe6c1606438"
+    },
+    {
+      "observed_on": "2021-04-07",
+      "released_on": "2021-04-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:31.434504057Z",
+      "usd_millions": 709,
+      "source_sha256": "712729df0971ce8f407a19c366d8f92ae2934ce41affb997500b71a76490272c"
+    },
+    {
+      "observed_on": "2021-04-14",
+      "released_on": "2021-04-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:32.437034079Z",
+      "usd_millions": 743,
+      "source_sha256": "3c29dab7da7c4b45f4371323f103734328080ba5c1c6234cc3e25a8b4cafaff2"
+    },
+    {
+      "observed_on": "2021-04-21",
+      "released_on": "2021-04-22",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:33.438043543Z",
+      "usd_millions": 1084,
+      "source_sha256": "411dfc87888af5a88b96b93d3c4205b7be3fab378fbedbe470d6f36389d2221b"
+    },
+    {
+      "observed_on": "2021-04-28",
+      "released_on": "2021-04-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:34.438338679Z",
+      "usd_millions": 731,
+      "source_sha256": "a1644854a6bdf549e0d63f454345f266aff14c5cb43458812152f5c519052ef3"
+    },
+    {
+      "observed_on": "2021-05-05",
+      "released_on": "2021-05-06",
+      "published_at": "2021-05-06T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:28:35.442676037Z",
+      "usd_millions": 545,
+      "source_sha256": "1319dfa4fca2929ea3dc87c2968ee0f3f06a021a04e51626bd95fe37b483504b"
+    },
+    {
+      "observed_on": "2021-05-12",
+      "released_on": "2021-05-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:36.437739051Z",
+      "usd_millions": 581,
+      "source_sha256": "76f8ab5f69996f4ab932c45dbe88254aae88e86af86a6b5168f1bed16f9bd851"
+    },
+    {
+      "observed_on": "2021-05-19",
+      "released_on": "2021-05-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:37.437555167Z",
+      "usd_millions": 661,
+      "source_sha256": "f1fbeb92057b940eba636ba04476c516e0cbc5d4849f19676abc76cc8ab21711"
+    },
+    {
+      "observed_on": "2021-05-26",
+      "released_on": "2021-05-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:38.434914641Z",
+      "usd_millions": 633,
+      "source_sha256": "fcbbf34862f47bdc942e605552224ea23652a295df02d13257cedb22388ccec0"
+    },
+    {
+      "observed_on": "2021-06-02",
+      "released_on": "2021-06-03",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:39.456794057Z",
+      "usd_millions": 578,
+      "source_sha256": "d65f05f46d70b65d84c913453074f091801c3278b1eb78d284f567fa89c96d5e"
+    },
+    {
+      "observed_on": "2021-06-09",
+      "released_on": "2021-06-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:40.439630157Z",
+      "usd_millions": 502,
+      "source_sha256": "9bec27a21de138f2492e265fbf4d1b775274d020c5da86a12048deaa2913b38d"
+    },
+    {
+      "observed_on": "2021-06-16",
+      "released_on": "2021-06-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:41.438766446Z",
+      "usd_millions": 584,
+      "source_sha256": "1225ed039f65e2b0322f8857b1bd6c39b33c431cefd5d1e7657877051916b6d9"
+    },
+    {
+      "observed_on": "2021-06-23",
+      "released_on": "2021-06-24",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:42.439380745Z",
+      "usd_millions": 461,
+      "source_sha256": "34b990c8f51cbbd2be1495a96fcce7e047a1cc6e6094c4fcfa055abdb014ec80"
+    },
+    {
+      "observed_on": "2021-06-30",
+      "released_on": "2021-07-01",
+      "published_at": "2021-07-01T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:18.325185887Z",
+      "usd_millions": 477,
+      "source_sha256": "c60188dc36c5e25dd66208ffeacffd0feb91525440cb169d64b596ccc9210804"
+    },
+    {
+      "observed_on": "2021-07-07",
+      "released_on": "2021-07-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:44.435313833Z",
+      "usd_millions": 406,
+      "source_sha256": "87cf0670c85030943b65d836ac3d8faeea7638cdf3ec860e2803cf5baa103635"
+    },
+    {
+      "observed_on": "2021-07-14",
+      "released_on": "2021-07-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:45.435186529Z",
+      "usd_millions": 386,
+      "source_sha256": "9f77475b8ccd7f92de7ee324591d71638ecc34557f552c4049ab72a0f3ed7b18"
+    },
+    {
+      "observed_on": "2021-07-21",
+      "released_on": "2021-07-22",
+      "published_at": "2021-07-22T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:19.324266097Z",
+      "usd_millions": 554,
+      "source_sha256": "3810efb5c1b702756d752b18678f62c9e53514ddc953258f23d80292e1be2221"
+    },
+    {
+      "observed_on": "2021-07-28",
+      "released_on": "2021-07-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:47.438004927Z",
+      "usd_millions": 472,
+      "source_sha256": "eed3b398f88d7496a30c861ca60c4fbe464e839051741b0fed19ffc455eaabe3"
+    },
+    {
+      "observed_on": "2021-08-04",
+      "released_on": "2021-08-05",
+      "published_at": "2021-08-05T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:20.331561882Z",
+      "usd_millions": 268,
+      "source_sha256": "d498405edc1d81d211663af691108d85341b1a2eba9fb1a4d65620fd8f95616c"
+    },
+    {
+      "observed_on": "2021-08-11",
+      "released_on": "2021-08-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:49.439953019Z",
+      "usd_millions": 289,
+      "source_sha256": "478ebdf47c969f61de63bdc75eb8e63e2782e5d38b807e6dde1ca946102336c3"
+    },
+    {
+      "observed_on": "2021-08-18",
+      "released_on": "2021-08-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:50.456465435Z",
+      "usd_millions": 291,
+      "source_sha256": "dfd9f505e598070ac17f076956c770c67562fd77cf7b9b5a38f0178fd242b409"
+    },
+    {
+      "observed_on": "2021-08-25",
+      "released_on": "2021-08-26",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:51.456989859Z",
+      "usd_millions": 278,
+      "source_sha256": "6977f8163e25cd0228dbd8833d687f0c5262933ba8b6a49ff272943f72469939"
+    },
+    {
+      "observed_on": "2021-09-01",
+      "released_on": "2021-09-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:52.452060569Z",
+      "usd_millions": 338,
+      "source_sha256": "8d93e830af471b7a459078b8e9ed38a65adbbe96af79ef1037aaa1b8865294ad"
+    },
+    {
+      "observed_on": "2021-09-08",
+      "released_on": "2021-09-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:53.449671897Z",
+      "usd_millions": 245,
+      "source_sha256": "3e19dbec3b16aa6000dbefe89159281fde605b560a02e3b967ccf4656c3bb7e7"
+    },
+    {
+      "observed_on": "2021-09-15",
+      "released_on": "2021-09-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:54.449442030Z",
+      "usd_millions": 243,
+      "source_sha256": "52b72141625633eef920b45ed558b15d4d24c58cdeec157a2485cd97119bd83f"
+    },
+    {
+      "observed_on": "2021-09-22",
+      "released_on": "2021-09-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:55.457303741Z",
+      "usd_millions": 382,
+      "source_sha256": "381cf9ffe6795166fd7710c9a4e7efdc39c9b5dda24909441e6a5dc538282274"
+    },
+    {
+      "observed_on": "2021-09-29",
+      "released_on": "2021-09-30",
+      "published_at": "2021-09-30T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:28:56.449533683Z",
+      "usd_millions": 606,
+      "source_sha256": "6bc98e060af112f192fbf25ef7a1a8a58d446b8314533ea36c75d4a0833e1439"
+    },
+    {
+      "observed_on": "2021-10-06",
+      "released_on": "2021-10-07",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:57.460005003Z",
+      "usd_millions": 389,
+      "source_sha256": "9ee5516011f1d19995a8e440ff019f8690fd98fd3845a1ff756d8375a4920844"
+    },
+    {
+      "observed_on": "2021-10-13",
+      "released_on": "2021-10-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:58.450417252Z",
+      "usd_millions": 418,
+      "source_sha256": "da14454b314476644b6d5749a8a68f7e083633f85442b14c08a8b3372a639d26"
+    },
+    {
+      "observed_on": "2021-10-20",
+      "released_on": "2021-10-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:28:59.454315743Z",
+      "usd_millions": 606,
+      "source_sha256": "b002ced27555c5e95f454722382d05f56904b6efeb5a00e392b725592e6f699b"
+    },
+    {
+      "observed_on": "2021-10-27",
+      "released_on": "2021-10-28",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:00.452755655Z",
+      "usd_millions": 605,
+      "source_sha256": "bd1639fb517cc0f768f270473e063ea9da0c28ae1b4628764240cfbb6505957b"
+    },
+    {
+      "observed_on": "2021-11-03",
+      "released_on": "2021-11-04",
+      "published_at": "2021-11-04T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:29:01.452073930Z",
+      "usd_millions": 259,
+      "source_sha256": "5e78c06f6a535959d87fe97141277ce3bc352a1505f10e3139522fcd9dba52d7"
+    },
+    {
+      "observed_on": "2021-11-10",
+      "released_on": "2021-11-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:02.455411117Z",
+      "usd_millions": 449,
+      "source_sha256": "16558d0b89a93d0b2fd39f1f71fa377e67c288d377fcc3e29dd65ff4167b13db"
+    },
+    {
+      "observed_on": "2021-11-17",
+      "released_on": "2021-11-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:03.457207737Z",
+      "usd_millions": 355,
+      "source_sha256": "896838c3ad992a883e198de42d78ef3209fecbd6065273dc61148673f363db4c"
+    },
+    {
+      "observed_on": "2021-11-24",
+      "released_on": "2021-11-26",
+      "published_at": "2021-11-26T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:29:04.452330829Z",
+      "usd_millions": 315,
+      "source_sha256": "d9a05e7a2987bd01c6f83385dad65df68727d9ad9027f8d27237ce151fa2ca5c"
+    },
+    {
+      "observed_on": "2021-12-01",
+      "released_on": "2021-12-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:05.453437609Z",
+      "usd_millions": 429,
+      "source_sha256": "435df303cbdc93d3ad85d48a6bbd35d7148e40f7182818f6ede055c199081ef3"
+    },
+    {
+      "observed_on": "2021-12-08",
+      "released_on": "2021-12-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:06.458862296Z",
+      "usd_millions": 378,
+      "source_sha256": "e9cf91875e8e6644092f9c0e9e18de781a3a0a21c7682a8ea55a87890c430878"
+    },
+    {
+      "observed_on": "2021-12-15",
+      "released_on": "2021-12-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:07.449656629Z",
+      "usd_millions": 469,
+      "source_sha256": "04c7819017c0b783457842fffaed7be22f23ebe5b655297d23ecefd2d639d076"
+    },
+    {
+      "observed_on": "2021-12-22",
+      "released_on": "2021-12-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:08.450757630Z",
+      "usd_millions": 733,
+      "source_sha256": "ef30a894dc36e2c043219e13861f4efe9a0fc2c800ef47cdd9e6ee7b37d0c325"
+    },
+    {
+      "observed_on": "2021-12-29",
+      "released_on": "2021-12-30",
+      "published_at": "2021-12-30T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:29:09.447845678Z",
+      "usd_millions": 640,
+      "source_sha256": "335802844b062b079baa0b6232a0f90e30633eeb95618f01283d938ef7c80e79"
+    },
+    {
+      "observed_on": "2022-01-05",
+      "released_on": "2022-01-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:10.462461983Z",
+      "usd_millions": 370,
+      "source_sha256": "15ffdc8946ea8d91b8ed917819fe32f3716af231d0ca14522f7916c9a7877ca1"
+    },
+    {
+      "observed_on": "2022-01-12",
+      "released_on": "2022-01-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:11.454187072Z",
+      "usd_millions": 411,
+      "source_sha256": "43cba6e0fe0885dafaa47854ef6a102ac7383cb4cf2a4cd20187256899e4be5b"
+    },
+    {
+      "observed_on": "2022-01-19",
+      "released_on": "2022-01-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:12.452924409Z",
+      "usd_millions": 469,
+      "source_sha256": "1e61754f71b069b3beaa2fa7d5c8c48966be39cdc681fbd96b451f126587aec8"
+    },
+    {
+      "observed_on": "2022-01-26",
+      "released_on": "2022-01-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:13.457755831Z",
+      "usd_millions": 345,
+      "source_sha256": "f4fa6c012f904259621d04641ac1f79240f26207506aa2e77a5717a051016bd5"
+    },
+    {
+      "observed_on": "2022-02-02",
+      "released_on": "2022-02-03",
+      "published_at": "2022-02-03T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:29:14.457046407Z",
+      "usd_millions": 268,
+      "source_sha256": "bd96cf655c96311bbe301d92c45b3781016a1f5f2dc892453fbaa577c74c1663"
+    },
+    {
+      "observed_on": "2022-02-09",
+      "released_on": "2022-02-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:15.452102202Z",
+      "usd_millions": 394,
+      "source_sha256": "7b07640f29baae4c017f4ca5566f0003940d098ad01ceda8c8727dc1a5508817"
+    },
+    {
+      "observed_on": "2022-02-16",
+      "released_on": "2022-02-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:16.454300182Z",
+      "usd_millions": 1112,
+      "source_sha256": "da6d69044e242ef9ef4ecd4dfcc358cb3c282dd09abed4cb47e9f2feaf419c66"
+    },
+    {
+      "observed_on": "2022-02-23",
+      "released_on": "2022-02-24",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:17.456223249Z",
+      "usd_millions": 1584,
+      "source_sha256": "877ef7e5f080018543749c9b1782857eb84f77e5ce462d4b14f21b369c6225ae"
+    },
+    {
+      "observed_on": "2022-03-02",
+      "released_on": "2022-03-03",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:18.459017345Z",
+      "usd_millions": 1827,
+      "source_sha256": "f42764e3a7a5a8b63e26715815474ea2b3e466e9e3766eab13d236037c6cfadf"
+    },
+    {
+      "observed_on": "2022-03-09",
+      "released_on": "2022-03-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:19.458324195Z",
+      "usd_millions": 2306,
+      "source_sha256": "98232f7d36ade298ed40aa8219af24ca27e78bcb7cf3c428c13942a8c8e9a019"
+    },
+    {
+      "observed_on": "2022-03-16",
+      "released_on": "2022-03-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:20.450327972Z",
+      "usd_millions": 2215,
+      "source_sha256": "b1a2f3809932f8180c396a1f0f690fc29dc3dd90373d0a1f816f9914c8e52d1b"
+    },
+    {
+      "observed_on": "2022-03-23",
+      "released_on": "2022-03-24",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:21.459491416Z",
+      "usd_millions": 599,
+      "source_sha256": "8ffdb71b4fc2f9337932cabd2a6e6ae0fbbe3f721944abb3eaeb122c5573a357"
+    },
+    {
+      "observed_on": "2022-03-30",
+      "released_on": "2022-03-31",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:22.457456127Z",
+      "usd_millions": 354,
+      "source_sha256": "0260c5eea3552707575e295494936ed6e1194ee33bdf6fffb4a05d973a8d110a"
+    },
+    {
+      "observed_on": "2022-04-06",
+      "released_on": "2022-04-07",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:23.458879799Z",
+      "usd_millions": 379,
+      "source_sha256": "e96981b6e922ada8ed06d41295cf6d1ecc4b99d94d281fa179e8941e6606ed42"
+    },
+    {
+      "observed_on": "2022-04-13",
+      "released_on": "2022-04-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:24.448221842Z",
+      "usd_millions": 579,
+      "source_sha256": "5fd2ba9e73d5331e6fb2b2b79be628bd413f25cb1f1633ad386db21bcafee703"
+    },
+    {
+      "observed_on": "2022-04-20",
+      "released_on": "2022-04-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:25.456861433Z",
+      "usd_millions": 2181,
+      "source_sha256": "87d7eefba91c7f71a80e7e72a248e78e0d6af605058f22249b8e7f02837e24d9"
+    },
+    {
+      "observed_on": "2022-04-27",
+      "released_on": "2022-04-28",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:26.452949432Z",
+      "usd_millions": 2917,
+      "source_sha256": "debda4516d46e8c450d286d8016ddf3fecefb330ba04094467eaee7e1b276de3"
+    },
+    {
+      "observed_on": "2022-05-04",
+      "released_on": "2022-05-05",
+      "published_at": "2022-05-05T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:29:27.478653947Z",
+      "usd_millions": 2606,
+      "source_sha256": "eda81158fb8eb28c9a48c9b9e77f30876fe00233ccb1278eae549a8441ab11bb"
+    },
+    {
+      "observed_on": "2022-05-11",
+      "released_on": "2022-05-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:28.456837765Z",
+      "usd_millions": 834,
+      "source_sha256": "bebe492f58cca241a172faa6052ea8b0e71c831a8494b7574d795c750032fc25"
+    },
+    {
+      "observed_on": "2022-05-18",
+      "released_on": "2022-05-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:29.452105410Z",
+      "usd_millions": 856,
+      "source_sha256": "63847077bec34cd19b660fa5bf2218379a8adc6dbb014178a732170e19f76312"
+    },
+    {
+      "observed_on": "2022-05-25",
+      "released_on": "2022-05-26",
+      "published_at": "2022-05-26T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:29:30.453366788Z",
+      "usd_millions": 913,
+      "source_sha256": "e78d0a478c289d5eb9a5c0ae9d4c4cde01235b43d1cf72cf8f58f7e658ff86d7"
+    },
+    {
+      "observed_on": "2022-06-01",
+      "released_on": "2022-06-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:31.453502097Z",
+      "usd_millions": 870,
+      "source_sha256": "ed42a4bb96e802a08274a688ae4e64b833163f4b2f8c8b04b34f816943a03d37"
+    },
+    {
+      "observed_on": "2022-06-08",
+      "released_on": "2022-06-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:32.454862416Z",
+      "usd_millions": 1191,
+      "source_sha256": "f496ddef261f872a52fbb131b2106de3c41d90ab6a405c53a1fce318bd880ee9"
+    },
+    {
+      "observed_on": "2022-06-15",
+      "released_on": "2022-06-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:33.456766401Z",
+      "usd_millions": 3706,
+      "source_sha256": "a490bfb0207c65720c29b4132e4131bc93464ce876bdcd72ec3b3162c401396c"
+    },
+    {
+      "observed_on": "2022-06-22",
+      "released_on": "2022-06-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:34.456176177Z",
+      "usd_millions": 3147,
+      "source_sha256": "c36cae94639408b053cb682e60e8094b11f93318e1614989d3993aeebcdcffac"
+    },
+    {
+      "observed_on": "2022-06-29",
+      "released_on": "2022-06-30",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:35.454126263Z",
+      "usd_millions": 3604,
+      "source_sha256": "07e0569b56aaffcbceba8ccfc249203c760f97f63400e3c6291947c197f32873"
+    },
+    {
+      "observed_on": "2022-07-06",
+      "released_on": "2022-07-07",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:36.454531786Z",
+      "usd_millions": 1765,
+      "source_sha256": "8ba92d0f6e07a5b176658bd997dee944e999480cab58521a6022dcd5f8aa8d7a"
+    },
+    {
+      "observed_on": "2022-07-13",
+      "released_on": "2022-07-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:37.453929825Z",
+      "usd_millions": 2570,
+      "source_sha256": "90d4f66082847aa3d93ce4c7656eb06cb6b118da469b4995449e0a727b277672"
+    },
+    {
+      "observed_on": "2022-07-20",
+      "released_on": "2022-07-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:38.455634799Z",
+      "usd_millions": 3064,
+      "source_sha256": "b30d195907c0e98d06b448c59105c00c3f5f30d0d80abbf9d5ae645c0f76eb84"
+    },
+    {
+      "observed_on": "2022-07-27",
+      "released_on": "2022-07-28",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:39.455282231Z",
+      "usd_millions": 3710,
+      "source_sha256": "9211b0b733b7ddf20e1290bcccfc9a9a8094bf50ad3129e637a5c0c7c9f30e17"
+    },
+    {
+      "observed_on": "2022-08-03",
+      "released_on": "2022-08-04",
+      "published_at": "2022-08-04T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:29:40.455689317Z",
+      "usd_millions": 2731,
+      "source_sha256": "00f16790903baf45c9988a8b4ed5b7a2f0595ccbb07395c1c37f689586b041e0"
+    },
+    {
+      "observed_on": "2022-08-10",
+      "released_on": "2022-08-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:41.458030622Z",
+      "usd_millions": 2934,
+      "source_sha256": "7157f137a50c122e044686c20b524d95a7d8d18c600d0a9ab8064b008bb8ce65"
+    },
+    {
+      "observed_on": "2022-08-17",
+      "released_on": "2022-08-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:42.454893310Z",
+      "usd_millions": 2657,
+      "source_sha256": "a22f0e71c4223151a196664b9bfe8489d5778469caf3b7cb9179d089270cc673"
+    },
+    {
+      "observed_on": "2022-08-24",
+      "released_on": "2022-08-25",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:43.463851723Z",
+      "usd_millions": 3570,
+      "source_sha256": "fb790669c576faf4f217219c8538f52e894df0df5ac04061c372f8ef9cd2eaa8"
+    },
+    {
+      "observed_on": "2022-08-31",
+      "released_on": "2022-09-01",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:44.459507039Z",
+      "usd_millions": 5251,
+      "source_sha256": "d2a6161891a6d34b6559172e407c7bd22eee08657966a4183acc0b6fae2a82ac"
+    },
+    {
+      "observed_on": "2022-09-07",
+      "released_on": "2022-09-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:45.458553932Z",
+      "usd_millions": 3677,
+      "source_sha256": "43dd2b8b19b90539d5fa273af8485944adc08e5646c94b7767ed39046f9a6653"
+    },
+    {
+      "observed_on": "2022-09-14",
+      "released_on": "2022-09-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:46.457873765Z",
+      "usd_millions": 6158,
+      "source_sha256": "1ce0f5257d573a01e2db2766faefc72806d9a960929f48a5f4a176307151cf88"
+    },
+    {
+      "observed_on": "2022-09-21",
+      "released_on": "2022-09-22",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:47.465576026Z",
+      "usd_millions": 6913,
+      "source_sha256": "4af95331ed08cbf2b19c8244001f8119e39c78eb23519cadfd03e1e7ce638623"
+    },
+    {
+      "observed_on": "2022-09-28",
+      "released_on": "2022-09-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:48.457430172Z",
+      "usd_millions": 6470,
+      "source_sha256": "6ad73fb183d1680d372b6f9c17126469caee817a7f2a9ea14c449f0173c8ad03"
+    },
+    {
+      "observed_on": "2022-10-05",
+      "released_on": "2022-10-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:49.464168983Z",
+      "usd_millions": 7511,
+      "source_sha256": "d0b82660d7d58bfec4df30883157b2d41e24c72491f3a9bf56ec0e1324ebfb05"
+    },
+    {
+      "observed_on": "2022-10-12",
+      "released_on": "2022-10-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:50.466989345Z",
+      "usd_millions": 7669,
+      "source_sha256": "e18b9f09d5646bcdeac54253bc1444963e7316d6175ac8f1d805dd6b0ff6aad6"
+    },
+    {
+      "observed_on": "2022-10-19",
+      "released_on": "2022-10-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:51.462238211Z",
+      "usd_millions": 5139,
+      "source_sha256": "6afd9789a1b164c4fd328020e319ce19ef952e32175a33bd4dcda4146b46c158"
+    },
+    {
+      "observed_on": "2022-10-26",
+      "released_on": "2022-10-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:52.456169043Z",
+      "usd_millions": 5585,
+      "source_sha256": "91c7fd9e1b4519d691fb050735beb4090d8c61edca78f03e9720335ea2aee597"
+    },
+    {
+      "observed_on": "2022-11-02",
+      "released_on": "2022-11-03",
+      "published_at": "2022-11-03T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:29:53.458984929Z",
+      "usd_millions": 4407,
+      "source_sha256": "1b360d474c89ba6545d2a47f3915e7b3e9d8d71be9000715d04d2da6689a6737"
+    },
+    {
+      "observed_on": "2022-11-09",
+      "released_on": "2022-11-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:54.459811717Z",
+      "usd_millions": 3734,
+      "source_sha256": "5ee55559213a3473328697bb58dd53533af49310719eb58e02aaedecfcf469c7"
+    },
+    {
+      "observed_on": "2022-11-16",
+      "released_on": "2022-11-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:55.479424986Z",
+      "usd_millions": 7851,
+      "source_sha256": "f1ca16898eabb0568038ab9441cb88cb7d33d88fb87df72c1b49a2bd21bd1981"
+    },
+    {
+      "observed_on": "2022-11-23",
+      "released_on": "2022-11-25",
+      "published_at": "2022-11-25T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:29:56.457705938Z",
+      "usd_millions": 9140,
+      "source_sha256": "c1f1dd6a2e3c28267b81809e44900c8b2777978665521d73fb4ec00447820e27"
+    },
+    {
+      "observed_on": "2022-11-30",
+      "released_on": "2022-12-01",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:57.457460824Z",
+      "usd_millions": 10085,
+      "source_sha256": "a72c8672823a0fa74c4f55fa92936282557b04b240c2d499ccaebf1d1573df91"
+    },
+    {
+      "observed_on": "2022-12-07",
+      "released_on": "2022-12-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:58.458648663Z",
+      "usd_millions": 7158,
+      "source_sha256": "5111c09fedb967f787b47c67833c57a65c3fa5540cfd7dda24be0a926176299b"
+    },
+    {
+      "observed_on": "2022-12-14",
+      "released_on": "2022-12-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:29:59.460168691Z",
+      "usd_millions": 5897,
+      "source_sha256": "3e01b5408b6caefc8c14fa57dcac5855dffe2083b91be1abc4a73ff3b637220c"
+    },
+    {
+      "observed_on": "2022-12-21",
+      "released_on": "2022-12-22",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:00.460556085Z",
+      "usd_millions": 4571,
+      "source_sha256": "3a6055d27a4f48d044869335b735f6ed4a6046d33a498836c48657882c0a3fcd"
+    },
+    {
+      "observed_on": "2022-12-28",
+      "released_on": "2022-12-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:01.462272940Z",
+      "usd_millions": 4638,
+      "source_sha256": "59385212675adc468d6478747b49af375773a9d6b11e4fbdb663088c4005d29c"
+    },
+    {
+      "observed_on": "2023-01-04",
+      "released_on": "2023-01-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:02.469555770Z",
+      "usd_millions": 3932,
+      "source_sha256": "48968b9cf70fc3262a4b9b95f3a38a414c9a35cf6e615997160f1cbd3e54dc08"
+    },
+    {
+      "observed_on": "2023-01-11",
+      "released_on": "2023-01-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:03.458362075Z",
+      "usd_millions": 3860,
+      "source_sha256": "9905b90ded287be77f5608b650c373892c75015bd08fe7cda4bddd4f1500dbe2"
+    },
+    {
+      "observed_on": "2023-01-18",
+      "released_on": "2023-01-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:04.461022742Z",
+      "usd_millions": 4603,
+      "source_sha256": "6cab0d53090ab65cdeedf153f3c210535c974582565151879b1a5e43406defac"
+    },
+    {
+      "observed_on": "2023-01-25",
+      "released_on": "2023-01-26",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:05.463764549Z",
+      "usd_millions": 5106,
+      "source_sha256": "d3cb3d08ccb9b3145dbea1e6c87fc349fdb61c14bde025a26d66eac2d8ff6be4"
+    },
+    {
+      "observed_on": "2023-02-01",
+      "released_on": "2023-02-02",
+      "published_at": "2023-02-02T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:30:06.460461769Z",
+      "usd_millions": 4700,
+      "source_sha256": "c4be1bccc461575b21a0fefe1541278e4febacfdfef38703e1a974871388b44f"
+    },
+    {
+      "observed_on": "2023-02-08",
+      "released_on": "2023-02-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:07.459194413Z",
+      "usd_millions": 4486,
+      "source_sha256": "eee5b9207072e7ca23cacd7b6861d6de45a70de8bfae609f0031fc779ceed3d1"
+    },
+    {
+      "observed_on": "2023-02-15",
+      "released_on": "2023-02-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:08.488337033Z",
+      "usd_millions": 4778,
+      "source_sha256": "7eece79d80c99a287f0bcd4b69fd9a283ee778630912e1e6aeabfee19d48c18c"
+    },
+    {
+      "observed_on": "2023-02-22",
+      "released_on": "2023-02-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:09.459031092Z",
+      "usd_millions": 4558,
+      "source_sha256": "267cf6e4cf2c84395661ff68a3e6fa66a5be6e9b9be73cedb1701496b108e876"
+    },
+    {
+      "observed_on": "2023-03-01",
+      "released_on": "2023-03-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:10.459616574Z",
+      "usd_millions": 4362,
+      "source_sha256": "838efc405b6ab6b2c09e298219c222319ea4df0c9d7def040c7196092773e339"
+    },
+    {
+      "observed_on": "2023-03-08",
+      "released_on": "2023-03-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:11.462931935Z",
+      "usd_millions": 4581,
+      "source_sha256": "f0b1d23096d2b6284b89102ba5191aaac08c2abce4d6fae164093482b1f1bc9f"
+    },
+    {
+      "observed_on": "2023-03-15",
+      "released_on": "2023-03-16",
+      "published_at": "2023-03-16T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:30:12.465116692Z",
+      "usd_millions": 152853,
+      "source_sha256": "16143cae89cf7bcf9a69b9ca02eb28f8ca70bfc3c8d48052bb8dfb3b6766255f"
+    },
+    {
+      "observed_on": "2023-03-22",
+      "released_on": "2023-03-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:13.461996076Z",
+      "usd_millions": 110248,
+      "source_sha256": "a44f6d09e4769f3242cfe467267ecc960c6e9618c3492a1c31da3591a7cfb760"
+    },
+    {
+      "observed_on": "2023-03-29",
+      "released_on": "2023-03-30",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:14.459832156Z",
+      "usd_millions": 88157,
+      "source_sha256": "23fe770403735dd3ad3fb5f19d67719d143c1a17bc856ee89f4f3827e94d4a2c"
+    },
+    {
+      "observed_on": "2023-04-05",
+      "released_on": "2023-04-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:15.472557424Z",
+      "usd_millions": 69705,
+      "source_sha256": "be84e15e6d45782dc9002ae3bce655df5cd90e816fe68b61065c3007fa45354e"
+    },
+    {
+      "observed_on": "2023-04-12",
+      "released_on": "2023-04-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:16.469332236Z",
+      "usd_millions": 67633,
+      "source_sha256": "05ad5f3e1ffe2d90c4b116130452356752c9f7c07e2a2fd7072277090c511dc1"
+    },
+    {
+      "observed_on": "2023-04-19",
+      "released_on": "2023-04-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:17.490272731Z",
+      "usd_millions": 69925,
+      "source_sha256": "fcfffd4a4256d6798f4a90d0b04174736c79ed377d72a0fcc8d589d2b53a88c5"
+    },
+    {
+      "observed_on": "2023-04-26",
+      "released_on": "2023-04-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:18.464476529Z",
+      "usd_millions": 73855,
+      "source_sha256": "c8077cd53a38ef140718fe4b77bf51dee3a169f8724873e2711663beda703ea8"
+    },
+    {
+      "observed_on": "2023-05-03",
+      "released_on": "2023-05-04",
+      "published_at": "2023-05-04T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:30:19.469116859Z",
+      "usd_millions": 5345,
+      "source_sha256": "5b353461588eb46d25d6f28152aebb1780d34289ab84f392990382f55bddfc77"
+    },
+    {
+      "observed_on": "2023-05-10",
+      "released_on": "2023-05-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:20.469208647Z",
+      "usd_millions": 9323,
+      "source_sha256": "1d1801f6b253705a57e486f7631bd51b79c6ac134fe749d15c71a54b9402b708"
+    },
+    {
+      "observed_on": "2023-05-17",
+      "released_on": "2023-05-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:21.469339319Z",
+      "usd_millions": 9048,
+      "source_sha256": "49283a40edb1d5b793786db5a3a329990e4bb3e66bc4c6e5aebcef1edca4a0b1"
+    },
+    {
+      "observed_on": "2023-05-24",
+      "released_on": "2023-05-25",
+      "published_at": "2023-05-25T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:30:22.479527607Z",
+      "usd_millions": 4211,
+      "source_sha256": "efeb01ef62537029129afb7df9ec102639067e7952810d6cd799e88e099aaced"
+    },
+    {
+      "observed_on": "2023-05-31",
+      "released_on": "2023-06-01",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:23.465731305Z",
+      "usd_millions": 3971,
+      "source_sha256": "79eab15fd1ebc2492cdf10494f03097f8d64be046bbdab27ca5a7c41b703f0eb"
+    },
+    {
+      "observed_on": "2023-06-07",
+      "released_on": "2023-06-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:24.463902763Z",
+      "usd_millions": 3167,
+      "source_sha256": "9755ff7581116c9d8e9929cd0dcdbf9053773c6783b023f2a61a73c2ef681dc9"
+    },
+    {
+      "observed_on": "2023-06-14",
+      "released_on": "2023-06-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:25.462745259Z",
+      "usd_millions": 3618,
+      "source_sha256": "563f6846f40dd1b48668eb4df562bff009f643815fa33360df2ae27f89d630d8"
+    },
+    {
+      "observed_on": "2023-06-21",
+      "released_on": "2023-06-22",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:26.470740881Z",
+      "usd_millions": 3208,
+      "source_sha256": "0818cab37021400eb6931b640ba783093138d50272e1d35cbf4e05f4f86388ee"
+    },
+    {
+      "observed_on": "2023-06-28",
+      "released_on": "2023-06-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:27.469214854Z",
+      "usd_millions": 3209,
+      "source_sha256": "b80e7daa0572411b40ea2e8499de2275fdb6b94a2e20c986a822757ba381bb28"
+    },
+    {
+      "observed_on": "2023-07-05",
+      "released_on": "2023-07-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:28.474923248Z",
+      "usd_millions": 3356,
+      "source_sha256": "0d51f77c3fe10b5dd1f7cc2942323dd5696f8ff28fdb15887bb69a0ae6c5de65"
+    },
+    {
+      "observed_on": "2023-07-12",
+      "released_on": "2023-07-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:29.473222595Z",
+      "usd_millions": 2692,
+      "source_sha256": "867eb965046701e51d5864731f8d21a64f953f418d5324816357a67937a162aa"
+    },
+    {
+      "observed_on": "2023-07-19",
+      "released_on": "2023-07-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:30.469475560Z",
+      "usd_millions": 2633,
+      "source_sha256": "c4b063e4186b383a9cc743968448b168fec0784d0d4cc70fa5f8c803217319a5"
+    },
+    {
+      "observed_on": "2023-07-26",
+      "released_on": "2023-07-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:31.467401889Z",
+      "usd_millions": 2249,
+      "source_sha256": "b8aa0aee839ad7cf4017d3ed263ec706766c7082c2bc41f115112a2c513fb696"
+    },
+    {
+      "observed_on": "2023-08-02",
+      "released_on": "2023-08-03",
+      "published_at": "2023-08-03T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:30:32.465642359Z",
+      "usd_millions": 1898,
+      "source_sha256": "3b20bf0c24cd9357d60006ed4137cbb7c7e89ba78802315b0bc937bc1f9e9606"
+    },
+    {
+      "observed_on": "2023-08-09",
+      "released_on": "2023-08-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:33.466494720Z",
+      "usd_millions": 1911,
+      "source_sha256": "73f680fd3dc733fe98a835b6a3c18dcc6164e5cf9c4c161ffff5e566bf6053cc"
+    },
+    {
+      "observed_on": "2023-08-16",
+      "released_on": "2023-08-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:35.161953690Z",
+      "usd_millions": 1966,
+      "source_sha256": "2f4590e0178fda11bfac95c7933e3aebe821373a39ed23ebc1f535a1f1f93299"
+    },
+    {
+      "observed_on": "2023-08-23",
+      "released_on": "2023-08-24",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:35.465460774Z",
+      "usd_millions": 2190,
+      "source_sha256": "be47e268a4fbc8236f267ad2d478974ab8a92a649802e4f6905cf88180354fd8"
+    },
+    {
+      "observed_on": "2023-08-30",
+      "released_on": "2023-08-31",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:36.469496624Z",
+      "usd_millions": 2907,
+      "source_sha256": "60f3dc0c366f3d5122eda0e076beeb17bdcb7cbebb47dab3032b1484adf11a55"
+    },
+    {
+      "observed_on": "2023-09-06",
+      "released_on": "2023-09-07",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:37.472273598Z",
+      "usd_millions": 2051,
+      "source_sha256": "06e5aca2ef20c39f53f5f5d65efc1c9ed7784217e148eb1d4b2ac4cedbb8f289"
+    },
+    {
+      "observed_on": "2023-09-13",
+      "released_on": "2023-09-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:38.477198133Z",
+      "usd_millions": 2698,
+      "source_sha256": "4df63a5c23bd5ac0db10a7627c90ddc12083c35325df0cb28e1c15ee232aa6ba"
+    },
+    {
+      "observed_on": "2023-09-20",
+      "released_on": "2023-09-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:39.470205358Z",
+      "usd_millions": 3078,
+      "source_sha256": "3f1bc5e3fcc78b7b277e66818d004d9d0439c286dce158ced62f7db223360bf3"
+    },
+    {
+      "observed_on": "2023-09-27",
+      "released_on": "2023-09-28",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:40.477336353Z",
+      "usd_millions": 3193,
+      "source_sha256": "14dbbd4182930b60ad46adfbfca0826bba8372133179e1977cad58dccfc14e12"
+    },
+    {
+      "observed_on": "2023-10-04",
+      "released_on": "2023-10-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:41.462460997Z",
+      "usd_millions": 2773,
+      "source_sha256": "9462013d4396f82ed03d1e21c45142e5ce90d5d9b66f90653dc3c8b988b0bb48"
+    },
+    {
+      "observed_on": "2023-10-11",
+      "released_on": "2023-10-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:42.467217374Z",
+      "usd_millions": 2580,
+      "source_sha256": "e787a3dc93072459845831269784024b916d81ac6880cc6b7df4c39fbbb918cf"
+    },
+    {
+      "observed_on": "2023-10-18",
+      "released_on": "2023-10-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:43.468421627Z",
+      "usd_millions": 2962,
+      "source_sha256": "87ce6f09fd0c68c90ca48e06dae7df470847b7d6bc2ab2739a1fede5cd5f32d4"
+    },
+    {
+      "observed_on": "2023-10-25",
+      "released_on": "2023-10-26",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:44.478883043Z",
+      "usd_millions": 3170,
+      "source_sha256": "a049268115c1767efc008cc960a5ef4a518b48fc6ddd36ba7baa3bbc609e4b8c"
+    },
+    {
+      "observed_on": "2023-11-01",
+      "released_on": "2023-11-02",
+      "published_at": "2023-11-02T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:30:45.483107161Z",
+      "usd_millions": 2951,
+      "source_sha256": "072ffeef36d0e98e21c2a2205c5bb36fb81a28445d665c4b2a41c843416449c9"
+    },
+    {
+      "observed_on": "2023-11-08",
+      "released_on": "2023-11-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:46.460222056Z",
+      "usd_millions": 2229,
+      "source_sha256": "1574e5a1ed69710b0c268b476c9a19daf4c793e9f47680ff9cbde95bbae6f31a"
+    },
+    {
+      "observed_on": "2023-11-15",
+      "released_on": "2023-11-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:47.529016032Z",
+      "usd_millions": 2241,
+      "source_sha256": "3850324e5ad57f72f2c5f7c247ca4cd38ae4bc19b5b922f00ef6d5329d73f852"
+    },
+    {
+      "observed_on": "2023-11-22",
+      "released_on": "2023-11-24",
+      "published_at": "2023-11-24T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:30:48.476322946Z",
+      "usd_millions": 2442,
+      "source_sha256": "4b5fe8e713fdf0cfd922a2c12a4ff4ee82d63f4d0c74e1f51f87361ab729222b"
+    },
+    {
+      "observed_on": "2023-11-29",
+      "released_on": "2023-11-30",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:49.468325952Z",
+      "usd_millions": 2242,
+      "source_sha256": "58e05edb8a724609e84b4e7276d7247540998d14394c219400d0dd095d225b5f"
+    },
+    {
+      "observed_on": "2023-12-06",
+      "released_on": "2023-12-07",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:50.472745728Z",
+      "usd_millions": 1960,
+      "source_sha256": "a13e5dfc926a29001deb96e4a9d58815d6f6d695f2d35495ba00724d855c17a5"
+    },
+    {
+      "observed_on": "2023-12-13",
+      "released_on": "2023-12-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:51.476605558Z",
+      "usd_millions": 2173,
+      "source_sha256": "0f7e232c9c4247c381ed75ea69ac93169017af67bd754987e522fb273e3aad32"
+    },
+    {
+      "observed_on": "2023-12-20",
+      "released_on": "2023-12-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:52.468734373Z",
+      "usd_millions": 2400,
+      "source_sha256": "b620c9ae0cde30f1cfcc1856fc762679ece08823f8f7da03eb04b67efba2cc69"
+    },
+    {
+      "observed_on": "2023-12-27",
+      "released_on": "2023-12-28",
+      "published_at": "2023-12-28T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:30:53.475718957Z",
+      "usd_millions": 2492,
+      "source_sha256": "ce56107c725254f5bb34e3b0fe4b459adf53bfe0fd3228ed17c5b6efa1ead4e9"
+    },
+    {
+      "observed_on": "2024-01-03",
+      "released_on": "2024-01-04",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:54.488004147Z",
+      "usd_millions": 2159,
+      "source_sha256": "41a694d1dfc0dae07d77e2bcdd308bce893f9ef38069a91cb50e595aacc81d6a"
+    },
+    {
+      "observed_on": "2024-01-10",
+      "released_on": "2024-01-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:55.474258791Z",
+      "usd_millions": 2106,
+      "source_sha256": "f96210f68ddb1565d07ac4e9af3cab55bab7885e24e5566536444748a2f966de"
+    },
+    {
+      "observed_on": "2024-01-17",
+      "released_on": "2024-01-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:56.482441121Z",
+      "usd_millions": 2295,
+      "source_sha256": "371150bb2fa35a0c87fce2b1836358bf08d2a04d171e6433692755910f8f7345"
+    },
+    {
+      "observed_on": "2024-01-24",
+      "released_on": "2024-01-25",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:57.465122445Z",
+      "usd_millions": 2785,
+      "source_sha256": "4c3eead33e8cef88f08a3c7c555282a7d9287ba4640e71ef361e32868fcefd72"
+    },
+    {
+      "observed_on": "2024-01-31",
+      "released_on": "2024-02-01",
+      "published_at": "2024-02-01T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:30:58.471492633Z",
+      "usd_millions": 3189,
+      "source_sha256": "d4e8919868c3fef5ab3850ff3c260130be471bc43684d7e69a6adb06a93bffa4"
+    },
+    {
+      "observed_on": "2024-02-07",
+      "released_on": "2024-02-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:30:59.467073134Z",
+      "usd_millions": 2334,
+      "source_sha256": "6316905728e4848324ab4934fdde8a62db7840c7324f52ee82e9b4196099daa7"
+    },
+    {
+      "observed_on": "2024-02-14",
+      "released_on": "2024-02-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:00.478735991Z",
+      "usd_millions": 2419,
+      "source_sha256": "64f3b36344cd465ba3fb2a464962096fb9b0726f7f6b4717062bff6f7d35eca0"
+    },
+    {
+      "observed_on": "2024-02-21",
+      "released_on": "2024-02-22",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:01.471653011Z",
+      "usd_millions": 2405,
+      "source_sha256": "c31f8ddf0b6c5b96b7337934bb1b417ce89bb3d259814ec725529b6d78df0d98"
+    },
+    {
+      "observed_on": "2024-02-28",
+      "released_on": "2024-02-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:02.476489834Z",
+      "usd_millions": 2105,
+      "source_sha256": "35d4c075fdfb8b7e3f2b99bc75cbc4e354ad9526c85b9a969a934bd191eb0ac5"
+    },
+    {
+      "observed_on": "2024-03-06",
+      "released_on": "2024-03-07",
+      "published_at": "2024-03-07T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:31:03.470900636Z",
+      "usd_millions": 1882,
+      "source_sha256": "d56b3e472049ab5a65c79717ff5aa3608649227fc1d258c6156f68271aa880b4"
+    },
+    {
+      "observed_on": "2024-03-13",
+      "released_on": "2024-03-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:04.472933548Z",
+      "usd_millions": 1825,
+      "source_sha256": "0b14a09ade0491a045e05c334cd4c02ae1895889b7e0918cd261a0e1b1093999"
+    },
+    {
+      "observed_on": "2024-03-20",
+      "released_on": "2024-03-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:05.475003102Z",
+      "usd_millions": 2672,
+      "source_sha256": "2994b5f2e48fd6afe6ad5472c247ce438712089e0d7ffe567651511c9748a319"
+    },
+    {
+      "observed_on": "2024-03-27",
+      "released_on": "2024-03-28",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:06.466163386Z",
+      "usd_millions": 6270,
+      "source_sha256": "24f0a4fe55b8e99c6ef35edc74222168bafa175470101585786a658d552af593"
+    },
+    {
+      "observed_on": "2024-04-03",
+      "released_on": "2024-04-04",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:07.478122381Z",
+      "usd_millions": 5451,
+      "source_sha256": "cef78227673465c6c9400d9ac85482950bd23dadb89a1a74d616872d47f1c20f"
+    },
+    {
+      "observed_on": "2024-04-10",
+      "released_on": "2024-04-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:08.469302755Z",
+      "usd_millions": 5053,
+      "source_sha256": "4e788151ee70c9756dbbe65a33253c62283de9ae398b1ab69b9b1df511c27d04"
+    },
+    {
+      "observed_on": "2024-04-17",
+      "released_on": "2024-04-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:09.472950033Z",
+      "usd_millions": 8559,
+      "source_sha256": "34977ecb6856167b2a95be2ae4e7ce0e3313253af970eb85bf363a669b5ac742"
+    },
+    {
+      "observed_on": "2024-04-24",
+      "released_on": "2024-04-25",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:10.472314319Z",
+      "usd_millions": 7018,
+      "source_sha256": "ef755c3de408d527fd45bc72b91907cc69e118e9bcf158e44c147c6021cd5ac0"
+    },
+    {
+      "observed_on": "2024-05-01",
+      "released_on": "2024-05-02",
+      "published_at": "2024-05-02T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:31:11.492848728Z",
+      "usd_millions": 6791,
+      "source_sha256": "8245401baeba63de621d649e2818f2746dec874e5129048cadd9ba6d8c27200d"
+    },
+    {
+      "observed_on": "2024-05-08",
+      "released_on": "2024-05-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:12.469563148Z",
+      "usd_millions": 6198,
+      "source_sha256": "51180e1899b5f65839c96cfedfbafc5bc1fb5b806f775f3a07e0437708517716"
+    },
+    {
+      "observed_on": "2024-05-15",
+      "released_on": "2024-05-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:13.467090129Z",
+      "usd_millions": 6364,
+      "source_sha256": "2c9391d5644d47585f9e7b268df279e8a049fe3c01fb6b0d527f2d77926cc73f"
+    },
+    {
+      "observed_on": "2024-05-22",
+      "released_on": "2024-05-23",
+      "published_at": "2024-05-23T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:31:14.469666848Z",
+      "usd_millions": 6664,
+      "source_sha256": "06701fe10465e53ac603ca717b6cc13835920e1c1c5cba17fde501e4a90f2f5f"
+    },
+    {
+      "observed_on": "2024-05-29",
+      "released_on": "2024-05-30",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:15.485741303Z",
+      "usd_millions": 6574,
+      "source_sha256": "124e515e0f9a0853c49676200cb9e8bc62cda5ee3f8e2359f10a64f09bcfe169"
+    },
+    {
+      "observed_on": "2024-06-05",
+      "released_on": "2024-06-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:16.467811324Z",
+      "usd_millions": 6188,
+      "source_sha256": "eca1fb1e2fe33c5d8262b300020ef6e1f12e46628a539c3cac5602d57c068e62"
+    },
+    {
+      "observed_on": "2024-06-12",
+      "released_on": "2024-06-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:17.489806787Z",
+      "usd_millions": 6461,
+      "source_sha256": "0091a8be61d7f0ff4073bfd0cb810fe51fac6973f3b838a01f43204ff1c0715c"
+    },
+    {
+      "observed_on": "2024-06-19",
+      "released_on": "2024-06-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:18.473068037Z",
+      "usd_millions": 6683,
+      "source_sha256": "5361fa6a25f302f222111c495fcff8995d895d656cfb720a3d28badc66e1cfa4"
+    },
+    {
+      "observed_on": "2024-06-26",
+      "released_on": "2024-06-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:19.469335284Z",
+      "usd_millions": 7026,
+      "source_sha256": "ce821030c05d61d7bb6baf00beff1fd2249284a65aaf130628dba8b156f9c15d"
+    },
+    {
+      "observed_on": "2024-07-03",
+      "released_on": "2024-07-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:20.475971030Z",
+      "usd_millions": 6404,
+      "source_sha256": "eca47274d178328796a92d401c129da360785ceb01d142fcb90f2e3649942fbc"
+    },
+    {
+      "observed_on": "2024-07-10",
+      "released_on": "2024-07-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:21.474911878Z",
+      "usd_millions": 6803,
+      "source_sha256": "926968120b5d69322313f854bc60f9245f28bff5c057d78f90948adfa49502d6"
+    },
+    {
+      "observed_on": "2024-07-17",
+      "released_on": "2024-07-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:22.472462978Z",
+      "usd_millions": 6634,
+      "source_sha256": "ee669f4435f684aac2bacc05a7d610a1c93c50c7816e7c7f2103d5595e6347df"
+    },
+    {
+      "observed_on": "2024-07-24",
+      "released_on": "2024-07-25",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:23.471316780Z",
+      "usd_millions": 6751,
+      "source_sha256": "beb82e4ca76bd0ad20e09ce3e10689ff13e388e621129af8f429d37f8f3d4b5c"
+    },
+    {
+      "observed_on": "2024-07-31",
+      "released_on": "2024-08-01",
+      "published_at": "2024-08-01T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:31:24.470317259Z",
+      "usd_millions": 6925,
+      "source_sha256": "3a1275c04598983e33573cbef885e9cef9fb84963e08ff2487949cc58d05d87f"
+    },
+    {
+      "observed_on": "2024-08-07",
+      "released_on": "2024-08-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:25.480553481Z",
+      "usd_millions": 2232,
+      "source_sha256": "24ddf9564830b130b1512e7d830d2bcba7e145f96fc29f35dbb7c5360fed769d"
+    },
+    {
+      "observed_on": "2024-08-14",
+      "released_on": "2024-08-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:26.470527321Z",
+      "usd_millions": 2410,
+      "source_sha256": "27580dc9dc30fd94a637548de9478884fd7bd44d4d78acc7095af0e64f405e34"
+    },
+    {
+      "observed_on": "2024-08-21",
+      "released_on": "2024-08-22",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:27.471240523Z",
+      "usd_millions": 2061,
+      "source_sha256": "cc9b92ade7443b0c03430e6061860e3b567e240b27fa1d99fd95f257a0790fbc"
+    },
+    {
+      "observed_on": "2024-08-28",
+      "released_on": "2024-08-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:28.468555687Z",
+      "usd_millions": 1679,
+      "source_sha256": "b0823268a0bd4b551bc10a267294f198e3a32157a137236a1f0517e9f7fddf4e"
+    },
+    {
+      "observed_on": "2024-09-04",
+      "released_on": "2024-09-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:29.478882941Z",
+      "usd_millions": 1517,
+      "source_sha256": "39612ccf4502feedb46b480cc9d40b524bc88c7e5404de7c76b955d4f8877ab9"
+    },
+    {
+      "observed_on": "2024-09-11",
+      "released_on": "2024-09-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:30.470863816Z",
+      "usd_millions": 1568,
+      "source_sha256": "30de013f8fd0bba691bfe33bf0e75568e12f23b8c847b84d967c3ada6be9ec2e"
+    },
+    {
+      "observed_on": "2024-09-18",
+      "released_on": "2024-09-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:31.475115101Z",
+      "usd_millions": 1376,
+      "source_sha256": "3e9d97672d9c97a237a7717ee1be5bee02561a927807b923fa45cd16763b9ef7"
+    },
+    {
+      "observed_on": "2024-09-25",
+      "released_on": "2024-09-26",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:32.469228842Z",
+      "usd_millions": 1365,
+      "source_sha256": "33c4b9116315cbcd64b943ad2f5e7600be3f3548d6f61936cc9667311b1a3001"
+    },
+    {
+      "observed_on": "2024-10-02",
+      "released_on": "2024-10-03",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:33.673558158Z",
+      "usd_millions": 1660,
+      "source_sha256": "3a7050228679179b2874714f3e4e3e513b7748d120112a1bfb5ffa573af863fc"
+    },
+    {
+      "observed_on": "2024-10-09",
+      "released_on": "2024-10-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:34.470692139Z",
+      "usd_millions": 1745,
+      "source_sha256": "759d1aa25726ffe6587a65ea944771f3c3f22e51adcfa2173dafd456240a126c"
+    },
+    {
+      "observed_on": "2024-10-16",
+      "released_on": "2024-10-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:35.466884428Z",
+      "usd_millions": 1879,
+      "source_sha256": "b4f25e5e130364dd7c3dc35032c6bca85c6243945a58d61e4bb34af93793d8cc"
+    },
+    {
+      "observed_on": "2024-10-23",
+      "released_on": "2024-10-24",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:36.471441207Z",
+      "usd_millions": 1768,
+      "source_sha256": "63ca04f3acaef291cb4cd923cd2f387dcbcbfc37e87566cd69ad915dfeb5f708"
+    },
+    {
+      "observed_on": "2024-10-30",
+      "released_on": "2024-10-31",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:37.472430815Z",
+      "usd_millions": 1505,
+      "source_sha256": "fbeae56417a6eebfc63e453992693d03aba0bbe848dcdacb0e1b7b8927e14180"
+    },
+    {
+      "observed_on": "2024-11-06",
+      "released_on": "2024-11-07",
+      "published_at": "2024-11-07T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:31:38.473929158Z",
+      "usd_millions": 1600,
+      "source_sha256": "17a30986f0c12613873282c3fea8fe8742f43bf9698a70b185b07c67a7e6117c"
+    },
+    {
+      "observed_on": "2024-11-13",
+      "released_on": "2024-11-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:39.471602592Z",
+      "usd_millions": 2830,
+      "source_sha256": "c9e65e487ca8798762901887c518ec10845ea37653870fda0e04ad202cc0a7b2"
+    },
+    {
+      "observed_on": "2024-11-20",
+      "released_on": "2024-11-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:40.473684903Z",
+      "usd_millions": 2747,
+      "source_sha256": "8d95dccf3a48d848f9804a17481fbc04cb6f4ea885f50d7929e3d87dd3d934ba"
+    },
+    {
+      "observed_on": "2024-11-27",
+      "released_on": "2024-11-29",
+      "published_at": "2024-11-29T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:21.350034701Z",
+      "usd_millions": 2498,
+      "source_sha256": "c1c25bafa00e3d888514989cf2ded14c7ce1e6a49377f850a428e3b089090fa9"
+    },
+    {
+      "observed_on": "2024-12-04",
+      "released_on": "2024-12-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:42.464640701Z",
+      "usd_millions": 2430,
+      "source_sha256": "516b946c738f3975ebd3254d09a3110b2be01dc2ad8724d38ee2c2838ae9a16b"
+    },
+    {
+      "observed_on": "2024-12-11",
+      "released_on": "2024-12-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:43.473022161Z",
+      "usd_millions": 2607,
+      "source_sha256": "dec55abc8a757b861911af709cedf8663d58bc24a33c7bcd020afc1fa1c6d3a6"
+    },
+    {
+      "observed_on": "2024-12-18",
+      "released_on": "2024-12-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:44.469748051Z",
+      "usd_millions": 2076,
+      "source_sha256": "8862c3f4e2086e45180908c73bc46dd514ed98bb92d946fad76fdfb7b6ade53e"
+    },
+    {
+      "observed_on": "2024-12-25",
+      "released_on": "2024-12-26",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:45.485464138Z",
+      "usd_millions": 2056,
+      "source_sha256": "7223949c3761c7c83b34a24fedb66f7ca683c99894094bb0d1c1b1fd46d5d435"
+    },
+    {
+      "observed_on": "2025-01-01",
+      "released_on": "2025-01-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:46.470264301Z",
+      "usd_millions": 3227,
+      "source_sha256": "22367cdd514625143052a9c588718c628d05b5ab39db9276af380f700ffdd305"
+    },
+    {
+      "observed_on": "2025-01-08",
+      "released_on": "2025-01-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:47.468067034Z",
+      "usd_millions": 2405,
+      "source_sha256": "7db201373c70601f72401553f971d35a29f42010cf8f87864833d28a1922114d"
+    },
+    {
+      "observed_on": "2025-01-15",
+      "released_on": "2025-01-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:48.473227193Z",
+      "usd_millions": 2665,
+      "source_sha256": "fcaff73a262e5d6954a5d3b807573bf6cc2ef91e5cce5dbe0487fee6eaf21fcb"
+    },
+    {
+      "observed_on": "2025-01-22",
+      "released_on": "2025-01-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:49.479197353Z",
+      "usd_millions": 3092,
+      "source_sha256": "fd524e1095d48c7679365f160623199bf987af1152baa5dce7ba2fc09f60275d"
+    },
+    {
+      "observed_on": "2025-01-29",
+      "released_on": "2025-01-30",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:50.465464996Z",
+      "usd_millions": 3200,
+      "source_sha256": "2f22b4a150208f0dc3abfb2e54febe04c81939b0de789a24164bb627e1174bac"
+    },
+    {
+      "observed_on": "2025-02-05",
+      "released_on": "2025-02-06",
+      "published_at": "2025-02-06T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:22.342096966Z",
+      "usd_millions": 3095,
+      "source_sha256": "bed6d88bed5eef694d162d8ac56904a65ad1cb646b61486393f885b46241847b"
+    },
+    {
+      "observed_on": "2025-02-12",
+      "released_on": "2025-02-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:52.470743718Z",
+      "usd_millions": 3033,
+      "source_sha256": "189546b7f3f44c0ff6a93139ee064ad3875f6f9147a9b7317ef959244c183eb8"
+    },
+    {
+      "observed_on": "2025-02-19",
+      "released_on": "2025-02-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:53.472148823Z",
+      "usd_millions": 3234,
+      "source_sha256": "d3153a4f7f8815356a7a6b370d46948776b69517985a27c3241d3c72479679d0"
+    },
+    {
+      "observed_on": "2025-02-26",
+      "released_on": "2025-02-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:54.469074762Z",
+      "usd_millions": 3342,
+      "source_sha256": "e290044374f5771c4243351d5207233b2d5d1e68062e8fae1b0b05c4dc91c594"
+    },
+    {
+      "observed_on": "2025-03-05",
+      "released_on": "2025-03-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:55.474261473Z",
+      "usd_millions": 3092,
+      "source_sha256": "ab5c1ece1d32200b23e057cf55dbca8cde399b88c3ed08ece433b96010c23b12"
+    },
+    {
+      "observed_on": "2025-03-12",
+      "released_on": "2025-03-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:56.474907123Z",
+      "usd_millions": 2417,
+      "source_sha256": "375bfd67f2e8a4af9468d0381f65a7abec5ffa1f6f1ac3f0442dc8f98ec1d515"
+    },
+    {
+      "observed_on": "2025-03-19",
+      "released_on": "2025-03-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:57.467837557Z",
+      "usd_millions": 2136,
+      "source_sha256": "5b219696f38aa4de468c871771229c197e833f406cc08a96dc52dc593e920b8e"
+    },
+    {
+      "observed_on": "2025-03-26",
+      "released_on": "2025-03-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:58.471626623Z",
+      "usd_millions": 2234,
+      "source_sha256": "dc1db440b501aa184b3da8edee8ccc99eb7befd3edd6b08751aa9c15df300a09"
+    },
+    {
+      "observed_on": "2025-04-02",
+      "released_on": "2025-04-03",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:31:59.467615311Z",
+      "usd_millions": 2154,
+      "source_sha256": "0b1256f5ca9a2310ca2c4550db8fb46f8ed108812998027559c28876841b935e"
+    },
+    {
+      "observed_on": "2025-04-09",
+      "released_on": "2025-04-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:00.471912597Z",
+      "usd_millions": 2726,
+      "source_sha256": "7e12fd7a0b50cd3d4311a9f0d3a06a593316e9392f008249f7cd47d249666f27"
+    },
+    {
+      "observed_on": "2025-04-16",
+      "released_on": "2025-04-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:01.479504489Z",
+      "usd_millions": 2713,
+      "source_sha256": "038d2da849b8a672e28bb94b6bb60520166ae28f574ef11742e4a059d2dbd7c1"
+    },
+    {
+      "observed_on": "2025-04-23",
+      "released_on": "2025-04-24",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:02.475271824Z",
+      "usd_millions": 3112,
+      "source_sha256": "11822cf41c1ce3097474ab4a0fd05fcb37bb67e0c0086d80c7e6b5cd936cde43"
+    },
+    {
+      "observed_on": "2025-04-30",
+      "released_on": "2025-05-01",
+      "published_at": "2025-05-01T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:23.333158099Z",
+      "usd_millions": 3485,
+      "source_sha256": "b9b67aa40466fae8f7af77fb8cd7a7519b1dfc50c2b133f73874d960bf8a0356"
+    },
+    {
+      "observed_on": "2025-05-07",
+      "released_on": "2025-05-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:04.481388413Z",
+      "usd_millions": 2462,
+      "source_sha256": "2ad1c56c44d1b44725f9cd3250ecc01cfc7cfa98a99b2f3a0b65278b2db2241e"
+    },
+    {
+      "observed_on": "2025-05-14",
+      "released_on": "2025-05-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:05.475606365Z",
+      "usd_millions": 2194,
+      "source_sha256": "e9cea868ec74003a056c83222e115c893a06667e116ec1f7ae9c70a2c1c0f15f"
+    },
+    {
+      "observed_on": "2025-05-21",
+      "released_on": "2025-05-22",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:06.473392922Z",
+      "usd_millions": 1853,
+      "source_sha256": "218ef35f20107cefeee2990b9ba0c63982f44c1bce31d1863b54dbc21de9efe6"
+    },
+    {
+      "observed_on": "2025-05-28",
+      "released_on": "2025-05-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:07.471097208Z",
+      "usd_millions": 2014,
+      "source_sha256": "0ed85aa50824306fa6c9a3c9f6c84ca1c71d683c17c8656914b76327df1fb967"
+    },
+    {
+      "observed_on": "2025-06-04",
+      "released_on": "2025-06-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:08.472467641Z",
+      "usd_millions": 2885,
+      "source_sha256": "c2037ce42b9e297b497fa7c2fdb63342ccc68e5c13007f64f73053c6dbf2276b"
+    },
+    {
+      "observed_on": "2025-06-11",
+      "released_on": "2025-06-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:09.470849781Z",
+      "usd_millions": 3989,
+      "source_sha256": "55755bdab68eb861855a9d712d63da2ee4576655a0b793ce4c90b8f536a7b86b"
+    },
+    {
+      "observed_on": "2025-06-18",
+      "released_on": "2025-06-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:10.475792475Z",
+      "usd_millions": 5383,
+      "source_sha256": "db1881ff373e2a48deab27e97fd9033f1700ce2e4d5fad052549d7f089a292b1"
+    },
+    {
+      "observed_on": "2025-06-25",
+      "released_on": "2025-06-26",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:11.469366478Z",
+      "usd_millions": 6308,
+      "source_sha256": "43d8c3be5c7217cb4f8ca33dc850f2ea767706e310ad30a88c6d2b639ebfb8d3"
+    },
+    {
+      "observed_on": "2025-07-02",
+      "released_on": "2025-07-03",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:12.471891987Z",
+      "usd_millions": 6354,
+      "source_sha256": "d15f8aec974a7cca9de40bc8728677bbf9c11189b1f15343ca640acc9fb66974"
+    },
+    {
+      "observed_on": "2025-07-09",
+      "released_on": "2025-07-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:13.472183149Z",
+      "usd_millions": 6131,
+      "source_sha256": "9895dc58c2c12ac0c1ce7a6e656c210123e77fad59f2f056f4c601a9f9e26bbb"
+    },
+    {
+      "observed_on": "2025-07-16",
+      "released_on": "2025-07-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:14.477995329Z",
+      "usd_millions": 5230,
+      "source_sha256": "212f5a511da292ee7af0c05f1f59a443b4fc06b9dc50b4709c77e768e7232abc"
+    },
+    {
+      "observed_on": "2025-07-23",
+      "released_on": "2025-07-24",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:15.473572716Z",
+      "usd_millions": 5242,
+      "source_sha256": "f8f0808fd5426338e73727d0fd7c7a61044b082de2b6e3effe344e4a9a44c4c6"
+    },
+    {
+      "observed_on": "2025-07-30",
+      "released_on": "2025-07-31",
+      "published_at": "2025-07-31T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:24.345313767Z",
+      "usd_millions": 5595,
+      "source_sha256": "44792fe49f189ee8428b74678000f231ed4675f7f9fcf0c520ae91e314bc7e77"
+    },
+    {
+      "observed_on": "2025-08-06",
+      "released_on": "2025-08-07",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:17.482899587Z",
+      "usd_millions": 4856,
+      "source_sha256": "9dfda587adeaecb78ca029373672bcde1a7f8eb6a40491b67216a2cf1fb1512e"
+    },
+    {
+      "observed_on": "2025-08-13",
+      "released_on": "2025-08-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:18.473868215Z",
+      "usd_millions": 4623,
+      "source_sha256": "9556e9f7c7bbc8b4ea3632b7f3eb68dcaee3f4b03408b713e9d05814124da48d"
+    },
+    {
+      "observed_on": "2025-08-20",
+      "released_on": "2025-08-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:19.475598653Z",
+      "usd_millions": 4414,
+      "source_sha256": "935d30e92aa53da1a95c5520808e11adb7978c7d5b68418716aef6c4ff189486"
+    },
+    {
+      "observed_on": "2025-08-27",
+      "released_on": "2025-08-28",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:20.474078931Z",
+      "usd_millions": 4191,
+      "source_sha256": "cd8b85e6ec2b759d2117fd84cf1b8805fa5c7cc334ab052dba57a71e35255fe6"
+    },
+    {
+      "observed_on": "2025-09-03",
+      "released_on": "2025-09-04",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:21.472926540Z",
+      "usd_millions": 4374,
+      "source_sha256": "cafae24ec2b61f5bd20242f48bd6ee016162eee709ec37c7ffb4cea2d831299b"
+    },
+    {
+      "observed_on": "2025-09-10",
+      "released_on": "2025-09-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:22.473964781Z",
+      "usd_millions": 5374,
+      "source_sha256": "575ac111a763f333c335cf3836ad56fdbb081140a31a4c3ff8ddac775dedc45f"
+    },
+    {
+      "observed_on": "2025-09-17",
+      "released_on": "2025-09-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:23.473156254Z",
+      "usd_millions": 5533,
+      "source_sha256": "68f8bd6d2630bf2f894dedc789741090d18ba538bc0919bfcb4c2b97d334c6db"
+    },
+    {
+      "observed_on": "2025-09-24",
+      "released_on": "2025-09-25",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:24.476760824Z",
+      "usd_millions": 7821,
+      "source_sha256": "db6bf2bc55d378ecc14ab751a2b6ccc12b280b677b96d69788bb103cf791949e"
+    },
+    {
+      "observed_on": "2025-10-01",
+      "released_on": "2025-10-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:25.480623078Z",
+      "usd_millions": 7170,
+      "source_sha256": "80d36aa408229b470ea70adf51dffe2b1f9282adfa19d94ad7229a2034866b7d"
+    },
+    {
+      "observed_on": "2025-10-08",
+      "released_on": "2025-10-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:26.479695355Z",
+      "usd_millions": 6243,
+      "source_sha256": "68c393f13344676393c7204ec973d83aa518d1e5c1c78b48ec4d82c80b92e645"
+    },
+    {
+      "observed_on": "2025-10-15",
+      "released_on": "2025-10-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:27.472858437Z",
+      "usd_millions": 6018,
+      "source_sha256": "e4633cec772e7b161d8087833ef5cfbc7e99ea4d68403d060141caba09c9487a"
+    },
+    {
+      "observed_on": "2025-10-22",
+      "released_on": "2025-10-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:28.482597065Z",
+      "usd_millions": 7349,
+      "source_sha256": "a6d281e22f3aae13139eda754d30fefb12a8de31a20120ff515ed0893295e90c"
+    },
+    {
+      "observed_on": "2025-10-29",
+      "released_on": "2025-10-30",
+      "published_at": "2025-10-30T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:25.417866869Z",
+      "usd_millions": 7894,
+      "source_sha256": "daf81c50120beb11564a178da24b4d7052af46016b070e70535937f3a005e3e2"
+    },
+    {
+      "observed_on": "2025-11-05",
+      "released_on": "2025-11-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:30.472404315Z",
+      "usd_millions": 7138,
+      "source_sha256": "df4faad92259aabf3977ff33ca7f89bb84869f1a274234234ebcf120d5b12a0c"
+    },
+    {
+      "observed_on": "2025-11-12",
+      "released_on": "2025-11-13",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:31.482273811Z",
+      "usd_millions": 5818,
+      "source_sha256": "72a6e99929c0ec48a0a2149a52b2da1c98d3d63f469398a7e9afd214cd462c53"
+    },
+    {
+      "observed_on": "2025-11-19",
+      "released_on": "2025-11-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:32.470667437Z",
+      "usd_millions": 6101,
+      "source_sha256": "6d6e521733ead2e1ddfad64f51a683c5758c67473ff01e146a5510ad58fcc05a"
+    },
+    {
+      "observed_on": "2025-11-26",
+      "released_on": "2025-11-28",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:33.475571480Z",
+      "usd_millions": 7792,
+      "source_sha256": "1e626fcd841de9f8c4975b713416b44a7a4f84128f8a403805d06e4b27662eb4"
+    },
+    {
+      "observed_on": "2025-12-03",
+      "released_on": "2025-12-04",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:34.470910729Z",
+      "usd_millions": 7833,
+      "source_sha256": "9a635dc0cd59643a6506a952f9a3306a3fc74d75e441c2c66a0400732d8b2f5f"
+    },
+    {
+      "observed_on": "2025-12-10",
+      "released_on": "2025-12-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:35.473565642Z",
+      "usd_millions": 8339,
+      "source_sha256": "1446653cc5c8dba4ae18a0a5b6944a9dd2ab254b5f96e15785bba995a73bda2f"
+    },
+    {
+      "observed_on": "2025-12-17",
+      "released_on": "2025-12-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:36.476781331Z",
+      "usd_millions": 8870,
+      "source_sha256": "d50aa5024c88ef0cfbbd78634fe116bbd76ccbe7d795b1c4ca6154acefc62f8a"
+    },
+    {
+      "observed_on": "2025-12-24",
+      "released_on": "2025-12-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:37.476971351Z",
+      "usd_millions": 9874,
+      "source_sha256": "5b9abf01841f81ab36bb7fe35b439d118436733d7065f7303adfbce8f38fd2be"
+    },
+    {
+      "observed_on": "2025-12-31",
+      "released_on": "2026-01-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:38.480721490Z",
+      "usd_millions": 9664,
+      "source_sha256": "b636d865815af8dc99b7fd578c709b71b4d25a7c0774e01c30540309194defd4"
+    },
+    {
+      "observed_on": "2026-01-07",
+      "released_on": "2026-01-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:39.476417257Z",
+      "usd_millions": 7225,
+      "source_sha256": "9b93770b6a1d709a3088b26df144b8c1988fc57e3d9ccf858c834241b30e9bc4"
+    },
+    {
+      "observed_on": "2026-01-14",
+      "released_on": "2026-01-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:40.487582431Z",
+      "usd_millions": 5370,
+      "source_sha256": "b8a62b9f76d2bcdfe0606f421db0cdc9bf72d5186b76dff8a755e73dcd8769de"
+    },
+    {
+      "observed_on": "2026-01-21",
+      "released_on": "2026-01-22",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:41.478330959Z",
+      "usd_millions": 3498,
+      "source_sha256": "8d5c09326679b8329f002c502959ca14f1d4645074857e5cd76a16c6d710cc83"
+    },
+    {
+      "observed_on": "2026-01-28",
+      "released_on": "2026-01-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:42.475045436Z",
+      "usd_millions": 4516,
+      "source_sha256": "0a7dc3c59addda612c7fd574ec6fba6c06458f383ee9da68a695294ae6b0d202"
+    },
+    {
+      "observed_on": "2026-02-04",
+      "released_on": "2026-02-05",
+      "published_at": "2026-02-05T21:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:26.346864026Z",
+      "usd_millions": 4515,
+      "source_sha256": "6e4eea57d050a2cc27918fee11169595027238570e3419ac29c80ab801259b20"
+    },
+    {
+      "observed_on": "2026-02-11",
+      "released_on": "2026-02-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:44.476241285Z",
+      "usd_millions": 4418,
+      "source_sha256": "2add15e33b842bc494b05729be8f0f93cd19fdc08f5ab5969092fc28d97dc3a6"
+    },
+    {
+      "observed_on": "2026-02-18",
+      "released_on": "2026-02-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:45.474186614Z",
+      "usd_millions": 4775,
+      "source_sha256": "8b860fcd64e97b9527b48015d24d1b46bf78b16137e30d82e125987c3507ee04"
+    },
+    {
+      "observed_on": "2026-02-25",
+      "released_on": "2026-02-26",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:46.477821588Z",
+      "usd_millions": 4483,
+      "source_sha256": "876bfa4934890c622b7a47e68584a61ca104cd38c7ad929a7f4fe5018c1accdd"
+    },
+    {
+      "observed_on": "2026-03-04",
+      "released_on": "2026-03-05",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:47.475764794Z",
+      "usd_millions": 4713,
+      "source_sha256": "e6ea6ccca0962ce2bf7051df7b9d55b2a5eb47a9b9e328c261b798c66d84c1b0"
+    },
+    {
+      "observed_on": "2026-03-11",
+      "released_on": "2026-03-12",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:48.475726851Z",
+      "usd_millions": 4664,
+      "source_sha256": "b1064fed81279d67a6feb77a71d76562c74cec4902e3381ed4e7035c2ad3d81d"
+    },
+    {
+      "observed_on": "2026-03-18",
+      "released_on": "2026-03-19",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:49.501170174Z",
+      "usd_millions": 4884,
+      "source_sha256": "51455dbeac986a21124aa6d50b6826c91653ec099ea8126e2ed1b412b30366d9"
+    },
+    {
+      "observed_on": "2026-03-25",
+      "released_on": "2026-03-26",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:50.474932090Z",
+      "usd_millions": 5216,
+      "source_sha256": "01629e66a7a8b6c04772cec615632e4ede1d5e8976a3e16e69f39aae2061709c"
+    },
+    {
+      "observed_on": "2026-04-01",
+      "released_on": "2026-04-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:51.474677306Z",
+      "usd_millions": 6012,
+      "source_sha256": "5f1f30518e9b64fa7f7c4053e65f96bd3f0a8287698533ba0bbe460aa03ad5e5"
+    },
+    {
+      "observed_on": "2026-04-08",
+      "released_on": "2026-04-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:52.477265070Z",
+      "usd_millions": 5873,
+      "source_sha256": "7a0e0ef8314eb95a3e6faa75d52ef5e7cae24cd832d0030b08e4cd765ddf0921"
+    },
+    {
+      "observed_on": "2026-04-15",
+      "released_on": "2026-04-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:53.476895504Z",
+      "usd_millions": 5306,
+      "source_sha256": "4dccb9e1f75e705c0e6f191a3d257e3e29925de9db731d22ea750af2f79ed32f"
+    },
+    {
+      "observed_on": "2026-04-22",
+      "released_on": "2026-04-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:54.481515527Z",
+      "usd_millions": 6032,
+      "source_sha256": "084c0382662ab01989fe9d2e80264f41714a7e067eadfc1ca6bdd7dc4fbdd993"
+    },
+    {
+      "observed_on": "2026-04-29",
+      "released_on": "2026-04-30",
+      "published_at": "2026-04-30T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:27.352949141Z",
+      "usd_millions": 6105,
+      "source_sha256": "09d263bd4e6df5fa9b9b67229ebd4b694858f777c7a2d515fc5e26aacf7f3417"
+    },
+    {
+      "observed_on": "2026-05-06",
+      "released_on": "2026-05-07",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:56.476837170Z",
+      "usd_millions": 5735,
+      "source_sha256": "6880e0f6859d05bf221d940621dfb428e44b3dfb0e6126271ca3975592ef6400"
+    },
+    {
+      "observed_on": "2026-05-13",
+      "released_on": "2026-05-14",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:57.676618033Z",
+      "usd_millions": 6002,
+      "source_sha256": "430081ad566f8ecf84a99f81b2245dd828f0703f0d096a2ebcbad72c9a684b49"
+    },
+    {
+      "observed_on": "2026-05-20",
+      "released_on": "2026-05-21",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:58.475061208Z",
+      "usd_millions": 5599,
+      "source_sha256": "45a4f82eb7bb441d1bbaa884082aa1848de95326d642c0c5bb468c96e408e788"
+    },
+    {
+      "observed_on": "2026-05-27",
+      "released_on": "2026-05-28",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:32:59.478556511Z",
+      "usd_millions": 6362,
+      "source_sha256": "5aa821bfcfb27de5e7ce2fbf0fe5531302135eb66195c5c71690df3f229108fd"
+    },
+    {
+      "observed_on": "2026-06-03",
+      "released_on": "2026-06-04",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:00.478045391Z",
+      "usd_millions": 6072,
+      "source_sha256": "ba5d92ab51a3f2c56852eb78e9f9e84c4b33c9c3bf493726eb60dfb149222993"
+    },
+    {
+      "observed_on": "2026-06-10",
+      "released_on": "2026-06-11",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:01.477398704Z",
+      "usd_millions": 6606,
+      "source_sha256": "e163daf6b32f4f789286380c2b0dbddb558dc1e5f7d4f897a5e44d671317c10d"
+    },
+    {
+      "observed_on": "2026-06-17",
+      "released_on": "2026-06-18",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:02.476344560Z",
+      "usd_millions": 7572,
+      "source_sha256": "bf66a1be57911fd6fa85a4d185d3ef6ce4d23ec7df6c4f9e704ee9a5fcc9cecb"
+    },
+    {
+      "observed_on": "2026-06-24",
+      "released_on": "2026-06-25",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:03.477698076Z",
+      "usd_millions": 7894,
+      "source_sha256": "85df90ce62f677879df017a7cfecb5ddd055942641d79941b34d2cce52b0f4be"
+    },
+    {
+      "observed_on": "2026-07-01",
+      "released_on": "2026-07-02",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:04.481884900Z",
+      "usd_millions": 7778,
+      "source_sha256": "341f42229f0d0f8649e79801a684c22dda7bc16218f59cabce752d829fb6998f"
+    },
+    {
+      "observed_on": "2026-07-08",
+      "released_on": "2026-07-09",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:05.480839158Z",
+      "usd_millions": 5771,
+      "source_sha256": "8e5b7100b1003d8708c1e8d79e69629d34a01a28aa5d0dd392ad0273d93ae9d4"
+    },
+    {
+      "observed_on": "2026-07-15",
+      "released_on": "2026-07-16",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:06.478489122Z",
+      "usd_millions": 4755,
+      "source_sha256": "4a6a80aee1802e9dae16c729129dfee81e0fa76e77862064ae4832e12e561f82"
+    },
+    {
+      "observed_on": "2026-07-22",
+      "released_on": "2026-07-23",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:07.476465327Z",
+      "usd_millions": 4885,
+      "source_sha256": "90341280d4ff59eb11cf180a6770e33fc3503e5a05f23e236411dcbdc0562ffe"
+    },
+    {
+      "observed_on": "2026-07-29",
+      "released_on": "2026-07-30",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:08.474299477Z",
+      "usd_millions": 6506,
+      "source_sha256": "225a1f69a292a76cbd6d7fcca114d701b9a84bdfe084f1a234cd8fe3ae61283f"
+    },
+    {
+      "observed_on": "2026-08-05",
+      "released_on": "2026-08-06",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:09.475528317Z",
+      "usd_millions": 5257,
+      "source_sha256": "1cf525d909a10d04eb2a974208fb3dde7140bd653d6ee42ad8edb928fe8705ed"
+    },
+    {
+      "observed_on": "2026-08-12",
+      "released_on": "2026-08-13",
+      "published_at": "2026-08-13T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:28.340094081Z",
+      "usd_millions": 5644,
+      "source_sha256": "2baeef5ec6739a231f0959673da0fbf6b61827b347b0d57e646634d4aa66ddb4"
+    },
+    {
+      "observed_on": "2026-08-19",
+      "released_on": "2026-08-20",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:11.481382657Z",
+      "usd_millions": 5038,
+      "source_sha256": "b4aa85d41c4d0e80a4c52334e07aeb54bf1e1b7830d6d5d8c14540d73f419e90"
+    },
+    {
+      "observed_on": "2026-08-26",
+      "released_on": "2026-08-27",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:12.473977194Z",
+      "usd_millions": 4890,
+      "source_sha256": "4711bc1820ac7a6052b57a310dd8464a9d5b0382b299d268d08597c6858fe896"
+    },
+    {
+      "observed_on": "2026-09-02",
+      "released_on": "2026-09-03",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:13.480550796Z",
+      "usd_millions": 5282,
+      "source_sha256": "70a8da3e9fb89ef9a914a83489a733cfac4e87aaef813d5050a6c440a483be1d"
+    },
+    {
+      "observed_on": "2026-09-09",
+      "released_on": "2026-09-10",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:14.479621406Z",
+      "usd_millions": 5838,
+      "source_sha256": "c34e79342e88d85a43c5d2bcb94805b63f46b1531fa168c0c79fcd5329be366e"
+    },
+    {
+      "observed_on": "2026-09-16",
+      "released_on": "2026-09-17",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:15.483944967Z",
+      "usd_millions": 6879,
+      "source_sha256": "d72556223b90008b63b80398f1fdd17dc3bc6651105b064b9dfab3ccb2d224cb"
+    },
+    {
+      "observed_on": "2026-09-23",
+      "released_on": "2026-09-24",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:16.493471218Z",
+      "usd_millions": 6235,
+      "source_sha256": "e2d549edc9a071475b5b727732ac3e4971ff50ad428d2edc30c8d221e07b5ec2"
+    },
+    {
+      "observed_on": "2026-09-30",
+      "released_on": "2026-10-01",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:17.478444410Z",
+      "usd_millions": 8738,
+      "source_sha256": "25f492c3cad898dab435ca2fddcd2f178f2cf74c7dd22fe6c7bd93a688271000"
+    },
+    {
+      "observed_on": "2026-10-07",
+      "released_on": "2026-10-08",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:18.482283801Z",
+      "usd_millions": 9965,
+      "source_sha256": "17b65b2dbf1267abefcb972809e9b4d2397bcc4e6a229e17b2bb64e730fdb31c"
+    },
+    {
+      "observed_on": "2026-10-14",
+      "released_on": "2026-10-15",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:19.480715491Z",
+      "usd_millions": 11044,
+      "source_sha256": "f7dfa1e4739e742d331d8bc5dba5a835651e21c76f3f78bc2f474a6d49ab40e1"
+    },
+    {
+      "observed_on": "2026-10-21",
+      "released_on": "2026-10-22",
+      "published_at": "2026-10-22T20:30:00Z",
+      "retrieved_at": "2026-11-30T23:39:29.343785318Z",
+      "usd_millions": 9169,
+      "source_sha256": "e5415e464cc11bab57d00588605ca694696af262fb83bd8a0218b5f4fd4c8a1f"
+    },
+    {
+      "observed_on": "2026-10-28",
+      "released_on": "2026-10-29",
+      "published_at": null,
+      "retrieved_at": "2026-11-30T23:33:21.471789611Z",
+      "usd_millions": 9538,
+      "source_sha256": "1dda9c7c1c8bb7958d9df6fa71088da63525e0bc8be7a92210c2715d230a561c"
+    },
+    {
+      "observed_on": "2026-11-04",
+      "released_on": "2026-11-05",
+      "published_at": null,
+      "retrieved_at": "2026-12-01T07:19:08.862246605Z",
+      "usd_millions": 9219,
+      "source_sha256": "a465a8eec9e1f69484c633d9a0903aec3c17c235f68dad678a9775218cb90ac6"
+    },
+    {
+      "observed_on": "2026-11-11",
+      "released_on": "2026-11-12",
+      "published_at": null,
+      "retrieved_at": "2026-12-01T07:19:09.861055523Z",
+      "usd_millions": 9268,
+      "source_sha256": "f7d5690696023cf27c1270676a928db2f6635c945734ebc80769875540e59466"
+    },
+    {
+      "observed_on": "2026-11-18",
+      "released_on": "2026-11-19",
+      "published_at": null,
+      "retrieved_at": "2026-12-01T07:19:10.865093898Z",
+      "usd_millions": 9055,
+      "source_sha256": "e3c54dc3e5f1da6fb547a3f85842e57e461f2aea8aacd5c2e03dce0b32375dbb"
+    },
+    {
+      "observed_on": "2026-11-25",
+      "released_on": "2026-11-27",
+      "published_at": null,
+      "retrieved_at": "2026-12-01T07:19:11.886595622Z",
+      "usd_millions": 8886,
+      "source_sha256": "595a43e3f9f08d3269973ce5abe01ce1a6cdf02fed670f969000788b5ddfc1cd"
+    }
+  ]
+}

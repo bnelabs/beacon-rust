@@ -4,6 +4,10 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+### Added
+
+- Compare weekly forecasts of aggregate Fed primary credit using dated US bank balance sheets and Fed borrowing releases. The research command fits boosted trees, checks the same later weeks for each method and exports the source dates, errors and missed surges.
+
 ## [0.22.0] - 2026-12-01
 
 ### Added

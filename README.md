@@ -134,6 +134,8 @@ Open **Models → Forecasts across three indicators** on Mac or **Forecast study
 
 Open **Liquidity stress**, choose one or more markets, and select **Build funding stress map**. The models learn typical combinations of borrowing rates, trading volumes and other funding signals from earlier sessions. For the UK, choose **United Kingdom** or open **UK overnight funding** in the browser’s source catalogue. Its Bank of England data cover unsecured overnight sterling trades from 23 April 2018. [Sterling funding review](docs/reviews/sterling-funding.md)
 
+The weekly Fed borrowing research tests whether dated bank balance sheets improve next-Wednesday estimates of the discount-window balance. Its boosted trees use cash, deposits, borrowing and the Fed’s recent primary credit balances. The source tree includes a command-line replay with the forecast dates and release checks. [Study protocol and readiness review](docs/reviews/discount-window-outlook.md)
+
 Choose **Three-session pattern** to see how activity developed over several days and compare it with a single-session score on the same dates. Export the JSON to replay it offline on the Mac or in the browser. [Daily method](docs/reviews/liquidity-stress.md) · [Three-session study](docs/reviews/funding-patterns.md)
 
 Choose **Show closest earlier sessions** on a market card to inspect a score. Open **Fed borrowing archive** and add the March 2023 releases to compare the balance just before and at the moment the Fed published it. Import more dated Fed HTML files or export a separate archive JSON for offline work. [Fed borrowing releases](https://www.federalreserve.gov/releases/h41/)

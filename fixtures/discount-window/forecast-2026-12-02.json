@@ -1,0 +1,81 @@
+{
+  "recipe": "discount-window-weekly-1",
+  "issued_at": "2026-12-01T07:19:12.878450782Z",
+  "credit_archive_sha256": "876f8bf06b2f977d1d71045d5f60b6005e7ff4c7b17816b6faa5933dba171912",
+  "bank_archive_sha256": "3a3d7195d063a4da4f9e11171ef996f8f307a1824b5a29ce48c4fc9ac59df400",
+  "calibration_weeks": 104,
+  "forecast": {
+    "target_wednesday": "2026-12-02",
+    "cutoff": "2026-12-01T05:00:00Z",
+    "training_weeks": 156,
+    "previous_usd_billions": 8.886,
+    "credit_input_sha256": [
+      "595a43e3f9f08d3269973ce5abe01ce1a6cdf02fed670f969000788b5ddfc1cd",
+      "e3c54dc3e5f1da6fb547a3f85842e57e461f2aea8aacd5c2e03dce0b32375dbb"
+    ],
+    "bank_input_sha256": "2fef0b944eac025e87944a4d6dc35ed9bf80006ae338e13a4a934dcb3482dcf8",
+    "bank_cover_date": "2026-11-27",
+    "bank_listed_on": "2026-11-27",
+    "bank_latest_week": "2026-11-18",
+    "balance_sheet_tree_splits": [
+      18,
+      6,
+      17,
+      13,
+      8,
+      5
+    ],
+    "predictions": [
+      {
+        "method": "carry_forward",
+        "usd_billions": 8.886,
+        "log_level_before_clamp": 2.2911196148847677,
+        "range_usd_billions": [
+          5.076399302528336,
+          15.084031205673755
+        ],
+        "surge_flag": false
+      },
+      {
+        "method": "previous_move",
+        "usd_billions": 8.719840477374444,
+        "log_level_before_clamp": 2.27416920654492,
+        "range_usd_billions": [
+          3.971054170792688,
+          18.005083360526235
+        ],
+        "surge_flag": false
+      },
+      {
+        "method": "autoregression_reference",
+        "usd_billions": 8.577690603827811,
+        "log_level_before_clamp": 2.259436498603496,
+        "range_usd_billions": [
+          4.934998543187163,
+          14.456138132999493
+        ],
+        "surge_flag": false
+      },
+      {
+        "method": "credit_only_trees",
+        "usd_billions": 8.717838889154612,
+        "log_level_before_clamp": 2.273963257245195,
+        "range_usd_billions": [
+          4.870652872024787,
+          15.086182360667264
+        ],
+        "surge_flag": false
+      },
+      {
+        "method": "balance_sheet_trees",
+        "usd_billions": 8.397363669594549,
+        "log_level_before_clamp": 2.240429189258075,
+        "range_usd_billions": [
+          4.769492632492406,
+          14.30644886194536
+        ],
+        "surge_flag": false
+      }
+    ]
+  }
+}

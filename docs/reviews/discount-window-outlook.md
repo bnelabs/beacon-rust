@@ -19,3 +19,34 @@ Accept later prospective evidence separately. Record the target and prediction b
 ## Archive checks before scoring
 
 The Fed’s 21 December 2020 archive entry has a cover dated 18 December. Keep both dates and wait until the later one ends in New York. The calendar’s 11 November 2022 link returns HTTP 403. The Fed also has a dated release for 10 November, which the collector checks separately and records as an explicit addition. The failed link stays in the collection report. These source corrections were made before examining any model scores. [December 2020 archive](https://www.federalreserve.gov/releases/h8/20201221/) · [November 2022 release](https://www.federalreserve.gov/releases/h8/20221110/)
+
+## Historical results and release decision
+
+**Keep this model in research.** The bank-balance trees ranked surges higher than the other methods. At the fixed alert threshold they flagged zero of four surges. Their average error was USD 620 million, compared with USD 593 million from carrying last week’s balance forward. The four surges were separate episodes, below the eight required. The model passed the range coverage and quiet-week alert limits. It fell short on the paired error tests. [Hosted backtest and evidence files](https://github.com/bnelabs/beacon-rust/actions/runs/46596670150)
+
+The archive has 452 dated releases from each Fed source. The model set its ranges from 104 weeks in 2022 and 2023. It scored all 148 Wednesdays from 3 January 2024 through 28 October 2026. Each of those forecasts used 156 earlier weeks. Two early dates lacked prior borrowing releases and 78 lacked enough training history. The Rust command fitted, scored and exported the study in 1.123 seconds on the hosted Linux runner. That measurement starts with the two prepared archives. The same command reproduced the report byte for byte, and a separate verifier checked source dates, training counts, range calibration and scores. [Hosted source collection and replay](https://github.com/bnelabs/beacon-rust/actions/runs/46596670150)
+
+| Method | Average error (USD billion) | Weeks inside range | Mean width (USD billion) | Average precision | Surges flagged | False alerts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Last balance | 0.593 | 146 of 148 | 5.831 | 0.027 | 0 | 0 |
+| Continue the previous change | 0.878 | 145 of 148 | 8.584 | 0.035 | 0 | 6 |
+| Reference fitted on the prior balance (AR(1)) | 0.624 | 145 of 148 | 5.588 | 0.029 | 0 | 0 |
+| Trees using Fed borrowing only | 0.612 | 146 of 148 | 6.006 | 0.026 | 0 | 0 |
+| Trees with bank balance sheets and Fed borrowing | **0.620** | **146 of 148** | **5.801** | **0.200** | **0** | **0** |
+
+Average precision measures how often observed surges rise to the top of the ranking. The fixed surge threshold governs the actual alert count. The bank-balance model’s paired average error difference versus the last balance was +USD 27.3 million. The 95% range was −USD 4.8 million to +USD 60.0 million. The ranges versus the prior-balance reference and the credit-only trees also included zero. The check sampled non-overlapping blocks of six consecutive scored dates, including the last short block.
+
+The model also missed the increases to USD 28.224 billion on 18 March 2020 and USD 152.853 billion on 15 March 2023. Before those Wednesdays it estimated USD 0.003 billion and USD 4.422 billion, respectively. These two dates are diagnostics outside the scored period. Since April 2025 the Fed can estimate some smaller banks’ intervening weeks from monthly reports. Together with the aggregate coverage and the release lag, that limits how much this source can say about sudden changes at individual banks. [Fed primary credit release, March 2020](https://www.federalreserve.gov/releases/h41/20200319/) · [Fed primary credit release, March 2023](https://www.federalreserve.gov/releases/h41/20230316/) · [Fed H.8 methodology](https://www.federalreserve.gov/releases/h8/about.htm)
+
+## First forward record and replay
+
+The hosted workflow issued the 2 December 2026 research forecast on 1 December at 07:19 UTC. The last borrowing balance was USD 8.886 billion. The bank-balance trees estimated USD 8.397 billion with a range from USD 4.769 billion to USD 14.306 billion. The receipt freezes all five estimates, their cutoff, the input fingerprints and the archive receipt times. The outcome is pending. The forecast stays off the alert map. [Dated forecast receipt](../../fixtures/discount-window/forecast-2026-12-02.json) · [Timestamped hosted run](https://github.com/bnelabs/beacon-rust/actions/runs/46596670150)
+
+With a `beacon` executable built from the current source, run this at the repository root to reproduce the historical report offline. Use a new output filename.
+
+```sh
+beacon borrowing-outlook study \
+  --banks fixtures/discount-window/h8-through-2026-11-27.json \
+  --credit fixtures/discount-window/h41-through-2026-11-25.json \
+  --output borrowing-study.json
+```
