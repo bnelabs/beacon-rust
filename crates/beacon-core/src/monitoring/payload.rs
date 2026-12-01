@@ -1,4 +1,5 @@
 mod cftc;
+mod ecb_supervision;
 mod imf;
 pub(super) mod pinned;
 mod reverse_repo;
@@ -34,6 +35,9 @@ impl ProviderBatch {
         let raw = match feed {
             Feed::FredRrp => parse_fred(body, metadata)?,
             Feed::EcbEstr => parse_ecb(body)?,
+            Feed::EcbBankLcr | Feed::EcbBankCet1 | Feed::EcbBankNpl => {
+                ecb_supervision::parse(feed, body)?
+            }
             Feed::BisCreditRatio | Feed::BisCreditGap => parse_bis(feed, body)?,
             Feed::NyFedSofr | Feed::NyFedSofr99 | Feed::NyFedEffr | Feed::NyFedObfr => {
                 parse_nyfed(feed, body)?

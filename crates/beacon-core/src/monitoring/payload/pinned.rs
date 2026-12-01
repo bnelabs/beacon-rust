@@ -54,7 +54,7 @@ pub fn public_request(feed: Feed, window: Window) -> Option<PublicRequest> {
         Feed::CftcTreasuryNetShort => Some(cftc::treasury_request(window)),
         Feed::ImfUsHouseholdDebt => Some(imf::household_debt_request()),
         Feed::NyFedOvernightRrp => Some(super::reverse_repo::request(window)),
-        _ => None,
+        _ => super::ecb_supervision::request(feed, window),
     }
 }
 

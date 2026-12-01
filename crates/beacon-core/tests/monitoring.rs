@@ -9,6 +9,7 @@ const FRED_METADATA: &str = include_str!("../../../fixtures/monitoring/fred-meta
 const FRED: &str = include_str!("../../../fixtures/monitoring/fred-observations.json");
 const DIRECT_RRP: &str = include_str!("../../../fixtures/monitoring/nyfed-overnight-rrp.json");
 const ECB: &str = include_str!("../../../fixtures/monitoring/ecb-estr.csv");
+const ECB_SUPERVISION: &str = include_str!("../../../fixtures/monitoring/ecb-supervision.csv");
 const BIS_RATIO: &str = include_str!("../../../fixtures/monitoring/bis-credit-ratio.csv");
 const BIS_GAP: &str = include_str!("../../../fixtures/monitoring/bis-credit-gap.csv");
 const FDIC_DEPOSITS: &str = include_str!("../../../fixtures/monitoring/fdic-deposits.json");
@@ -45,6 +46,97 @@ fn batch(feed: Feed, raw: &str) -> ProviderBatch {
 fn record(history: &mut MonitorHistory, batch: ProviderBatch, day: &str) -> Option<usize> {
     let time = date(day);
     history.accept(batch, time, time, time).unwrap()
+}
+
+#[test]
+fn ecb_supervision_keeps_the_quarter_end_availability_and_revisions() {
+    let feed = Feed::EcbBankLcr;
+    let window = Window {
+        from: date("2025-01-15").date_naive(),
+        through: date("2025-09-10").date_naive(),
+    };
+    let parse = |csv: &str| ProviderBatch::parse(feed, window, csv.as_bytes(), None).unwrap();
+    let mut history = MonitorHistory::new(feed);
+    assert_eq!(
+        record(&mut history, parse(ECB_SUPERVISION), "2025-09-11"),
+        Some(2)
+    );
+    assert_eq!(
+        record(&mut history, parse(ECB_SUPERVISION), "2025-09-12"),
+        Some(0)
+    );
+    assert!(
+        history
+            .as_of(date("2025-09-10"))
+            .unwrap()
+            .observations
+            .is_empty()
+    );
+    let original = history.as_of(date("2025-09-12")).unwrap();
+    assert_eq!(original.observations[0].observation.value, Some(143.25));
+    assert_eq!(original.observations[0].observation.published_at, None);
+    assert_eq!(
+        original.observations[0].observation.period,
+        date("2025-03-31").date_naive()
+    );
+    assert_eq!(
+        original.observations[1].observation.period,
+        date("2025-06-30").date_naive()
+    );
+    assert_eq!(original.observations[1].observation.value, None);
+    let repaired = ECB_SUPERVISION.replace("2025-Q2,,M", "2025-Q2,0,A");
+    assert_eq!(
+        record(&mut history, parse(&repaired), "2025-09-13"),
+        Some(1)
+    );
+    let later = history.as_of(date("2025-09-13")).unwrap();
+    assert_eq!(later.observations[1].observation.value, Some(0.0));
+    assert_eq!(later.observations[1].observation.revision, 2);
+    assert_eq!(
+        history.as_of(date("2025-09-12")).unwrap().input_digest,
+        original.input_digest
+    );
+    assert_eq!(
+        history.as_of(date("2026-01-01")).unwrap().freshness,
+        Freshness::Stale
+    );
+}
+
+#[test]
+fn ecb_supervision_refuses_mixed_groups_and_unusable_provider_rows() {
+    let feed = Feed::EcbBankLcr;
+    let window = Window {
+        from: date("2025-01-01").date_naive(),
+        through: date("2025-07-01").date_naive(),
+    };
+    for changed in [
+        ECB_SUPERVISION.replace(",B01,", ",FR,"),
+        ECB_SUPERVISION.replace(",SII,", ",LSI,"),
+        ECB_SUPERVISION.replace("_T.SII.", "GSI.SII."),
+        ECB_SUPERVISION.replace(",PC,0", ",PC,1"),
+        ECB_SUPERVISION.replace(",P3M,", ",P1M,"),
+        ECB_SUPERVISION.replace(",M,F,", ",M,C,"),
+        ECB_SUPERVISION.replace(",A,F,", ",A,C,"),
+        ECB_SUPERVISION.replace(",A,F,", ",M,F,"),
+        ECB_SUPERVISION.replace("2025-Q2", "2025-Q1"),
+        ECB_SUPERVISION.replace("2025-Q2", "2025-Q3"),
+        ECB_SUPERVISION.replace("2025-Q2", "2025-Q0"),
+    ] {
+        assert!(ProviderBatch::parse(feed, window, changed.as_bytes(), None).is_err());
+    }
+    assert!(
+        ProviderBatch::parse(Feed::EcbBankNpl, window, ECB_SUPERVISION.as_bytes(), None).is_err()
+    );
+    for feed in [Feed::EcbBankLcr, Feed::EcbBankCet1, Feed::EcbBankNpl] {
+        let request = public_request(feed, window).unwrap();
+        assert!(
+            request
+                .url
+                .ends_with(feed.contract().series_key.strip_prefix("SUP.").unwrap())
+        );
+        assert_eq!(request.parameters["startPeriod"], "2025-Q1");
+        assert_eq!(request.parameters["endPeriod"], "2025-Q3");
+    }
 }
 
 #[test]

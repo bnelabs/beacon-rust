@@ -1,0 +1,17 @@
+# ECB banking supervision
+
+The original connector accepts a dataset and series key, makes a CSV request and renames the reference area as a bank ID. That field identifies a geographic area. The Rust monitoring catalogue pins the ECB's published series for significant institutions and records the complete reporting group, date, and units. The source combines institutions at their highest reporting level and can change the group over time. A ratio describes the aggregate for that period. [Original connector](https://github.com/bnelabs/beacon/blob/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8/backend/plugins/ecb_banking_plugin.py) · [ECB supervisory statistics](https://www.bankingsupervision.europa.eu/framework/statistics/html/index.en.html)
+
+| Feed | What it measures | First available quarter in the checked response | Quarters through June 2026 | June 2026 |
+| --- | --- | --- | ---: | ---: |
+| [ECB bank liquidity coverage](https://data.ecb.europa.eu/data/datasets/SUP/SUP.Q.B01.W0._Z.I3017._T.SII._Z._Z._Z.PCT.C) | Liquid assets relative to 30 days of stressed cash outflows (LCR) | Q3 2016 | 40 | 154.91% |
+| [ECB bank core capital](https://data.ecb.europa.eu/data/datasets/SUP/SUP.Q.B01.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C) | Core capital as a share of risk-weighted assets (CET1) | Q2 2015 | 45 | 16.00% |
+| [ECB bank problem loans](https://data.ecb.europa.eu/data/datasets/SUP/SUP.Q.B01.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C) | Non-performing loan ratio excluding cash at central banks and other demand deposits (NPL) | Q2 2020 | 25 | 2.17% |
+
+## What the data check covers
+
+Three bounded API requests on 1 December 2026 each returned a 34-column CSV. The 110 records had unique quarters within their respective series and no blanks. The latest values matched the ECB's separate 15 September release. The API permits direct browser requests. ECB's reuse policy calls for attribution and preservation of its statistics and metadata. BEACON cites each source, keeps the values in published percentage units, and identifies the original response by its checksum. [June 2026 release](https://www.bankingsupervision.europa.eu/press/pr/date/2026/html/ssm.pr260915~7917ca1416.en.html) · [ECB data API](https://data.ecb.europa.eu/help/api/data) · [ECB reuse terms](https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html)
+
+The contract requires the full series key and every dimension to agree. It checks quarterly dates, the percent unit and a multiplier of zero. A public row marked missing stays blank. Confidential rows, unexpected flags and conflicting identity or unit evidence cause the refresh to fail while earlier certified values remain visible. A later value for the same quarter becomes a new revision. The API gives period ends and supplies no exact publication timestamps for individual records. The app uses the date it first saw and certified each value for historical cutoffs. A newly downloaded historical chart therefore describes past quarters using the edition received today.
+
+Open **Monitoring** on Mac or **Data sources** in the browser. Search for **ECB bank**, then select a series and refresh it. The series details show its source and latest local check. A scheduled review refreshes up to three years around the latest saved quarter to catch revisions. The first request covers up to twelve years. The present freshness allowance is 180 calendar days from quarter end. It describes the age of a measurement.

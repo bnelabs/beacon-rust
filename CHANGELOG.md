@@ -4,6 +4,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-01
+
+### Added
+
+- Follow official ECB liquidity coverage, core capital, and problem loan ratios for banks under its direct supervision. Check each quarter's value with its full series code and receipt time.
+
 ## [0.21.0] - 2026-12-01
 
 ### Changed

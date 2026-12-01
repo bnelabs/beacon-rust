@@ -4,6 +4,8 @@ Open **Monitoring** and select **Refresh sources** to fetch from the configured 
 
 A card shows its latest available value, units, period, and freshness. Each card’s details show source and terms, the full series identity, observations and revision numbers, the certificate, and a local threshold rule. Enter an exact UTC cutoff to inspect an earlier vintage. An observation appears after its known publication time, local receipt and certification. The latest saved connection attempt appears if it finished by the cutoff. A rule is evaluated when the latest visible record has a value within the freshness window.
 
+Search for **ECB bank** in Monitoring or the browser's source catalogue. The three quarterly ratios cover the banks under direct ECB supervision at the highest reporting level. The group can change over time. A quarter end dates the measurement. The source API leaves per-row publication times blank, so BEACON keeps the local time it first received and certified the value. [Series and checks](reviews/ecb-supervision.md)
+
 ## Automatic refresh and alert history
 
 Open a series’ details and choose **Automatic refresh**. Keep the workspace open for checks to run. The first check is due when you enable the schedule, then the interval starts again after each finished check. Reopening after missed checks starts one current check. A check interrupted by a quit can be retried after two minutes.
@@ -17,6 +19,9 @@ Set a threshold in the series’ published units. When a fresh certified value r
 | `nyfed-overnight-rrp` | Accepted Treasury amounts in completed overnight reverse repo operations, by operation date | Billions of US dollars | 7 calendar days |
 | `fred-rrp` | `RRPONTSYD`, daily and unadjusted, saved history | Billions of US dollars | 7 calendar days |
 | `ecb-estr` | `EST.B.EU000A2X2A25.WT`, business day | Percent | 7 calendar days |
+| `ecb-bank-lcr` | Liquidity coverage, ECB-supervised significant institutions, quarter end | Percent | 180 calendar days |
+| `ecb-bank-cet1` | Common Equity Tier 1 capital ratio, same population, quarter end | Percent | 180 calendar days |
+| `ecb-bank-npl` | Non-performing loans ratio excluding cash balances at central banks and other demand deposits, same population, quarter end | Percent | 180 calendar days |
 | `bis-credit-ratio` | `BIS:WS_CREDIT_GAP(1.0)/Q.US.P.A.A`, quarterly | Percent of GDP | 240 calendar days |
 | `bis-credit-gap` | `BIS:WS_CREDIT_GAP(1.0)/Q.US.P.A.C`, quarterly | Percentage points | 240 calendar days |
 | `nyfed-sofr` | `SOFR/percentRate`, business day | Percent | 7 calendar days |
