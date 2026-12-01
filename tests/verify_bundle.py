@@ -132,7 +132,7 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
             assert {tool["name"] for tool in listed} == {
                 "list_datasets", "inspect_cutoff", "run_clearing", "describe_models",
                 "fit_sale_impact", "run_fitted_fire_sale", "fit_liquidity", "replay_liquidity",
-                "inspect_fed_borrowing",
+                "inspect_fed_borrowing", "test_funding_shock",
                 "compare_weekly_liquidity",
                 "monitor_list", "monitor_inspect", "monitor_refresh", "monitor_schedule",
                 "monitor_threshold",
@@ -192,6 +192,9 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
             denied = call("inspect_fed_borrowing", {"cutoff": "2023-03-16", "use_selected_archive": True}, 32)
             assert denied["isError"] and "--fed-borrowing-archive" in denied["content"][0]["text"]
             denied = call("compare_weekly_liquidity", {"week": "2023-03-15"}, 33)
+            assert denied["isError"] and "--funding-report" in denied["content"][0]["text"]
+            denied = call("test_funding_shock", {"market": "us", "day": "2019-09-13",
+                                                  "widening_bps": 25, "volume_drop_percent": 30}, 46)
             assert denied["isError"] and "--funding-report" in denied["content"][0]["text"]
             denied = call("run_clearing", {"dataset": "unshared", "known_by": "2025-01-06"}, 4)
             assert denied["isError"] and "bundled examples" in denied["content"][0]["text"]
