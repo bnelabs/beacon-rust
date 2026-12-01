@@ -11,6 +11,7 @@ use crate::model_inventory::{Availability, CARDS};
 pub(crate) struct Panel {
     chosen: usize,
     pub(crate) forecast: crate::desktop_outlook::Panel,
+    pub(crate) monthly: crate::desktop_monthly::Panel,
     pub(crate) saved_fit: Option<Box<calibration::Report>>,
 }
 
@@ -18,6 +19,7 @@ pub(crate) enum Action {
     Fit,
     Liquidity,
     Forecast(crate::desktop_outlook::Action),
+    Monthly(crate::desktop_monthly::Action),
     OpenSaved(PathBuf),
     BrowseHuggingFace,
 }
@@ -47,6 +49,9 @@ impl Panel {
         ui.label(card.purpose);
         if card.id == "three-indicator-study" {
             return self.forecast.show(ui).map(Action::Forecast);
+        }
+        if card.id == "monthly-tree-workbench" {
+            return self.monthly.show(ui).map(Action::Monthly);
         }
         let mut action = None;
         if matches!(card.id, "funding-neighbors" | "funding-isolation-forest")

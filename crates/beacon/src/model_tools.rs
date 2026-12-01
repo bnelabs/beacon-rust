@@ -19,7 +19,7 @@ use crate::workflow::{Selection, inspect, parse_endowment, preview};
 
 pub(crate) use monitoring::{
     InspectFeed, InspectGdpHistory, InspectSource, MonitoringScope, RefreshFeed, RefreshSource,
-    ScheduleFeed, ThresholdFeed, list_monitoring,
+    SavedMonthlyForecast, ScheduleFeed, ThresholdFeed, list_monitoring,
 };
 
 #[derive(Clone, Default)]
@@ -88,6 +88,15 @@ pub(crate) fn fit_forecast_study(args: ForecastStudyArgs) -> Result<Value> {
     Ok(beacon_core::outlook::Report::fit(input)?.summary())
 }
 
+pub(crate) fn fit_monthly_forecast(args: ForecastStudyArgs) -> Result<Value> {
+    anyhow::ensure!(
+        args.input_json.len() <= 512 * 1024,
+        "Provide monthly forecast inputs under 512 KiB."
+    );
+    let input = serde_json::from_str(&args.input_json)?;
+    Ok(beacon_core::outlook::monthly::Report::fit(input)?.summary())
+}
+
 impl Tools {
     pub(crate) fn call(&self, name: &str, arguments: &str) -> Result<Value> {
         match name {
@@ -104,6 +113,7 @@ impl Tools {
             "run_fitted_fire_sale" => self.run_fitted_sale(serde_json::from_str(arguments)?),
             "run_portfolio_overlap" => self.portfolio(serde_json::from_str(arguments)?),
             "fit_forecast_study" => fit_forecast_study(serde_json::from_str(arguments)?),
+            "fit_monthly_forecast" => fit_monthly_forecast(serde_json::from_str(arguments)?),
             _ => bail!("BEACON does not provide that tool."),
         }
     }

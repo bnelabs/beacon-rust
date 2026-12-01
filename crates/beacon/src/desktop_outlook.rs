@@ -35,42 +35,9 @@ impl Panel {
                 action = Some(Action::Open(path));
             }
         });
-        ui.collapsing("Use workbooks you downloaded", |ui| {
-            for (index, indicator) in Archive::sources().enumerate() {
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .button(format!(
-                            "Choose {} workbook…",
-                            indicator.label().to_lowercase()
-                        ))
-                        .clicked()
-                        && let Some(path) = rfd::FileDialog::new()
-                            .add_filter("Original workbook", &["xlsx"])
-                            .pick_file()
-                    {
-                        self.files[index] = Some(path);
-                    }
-                    if let Some(file) = self.files[index]
-                        .as_deref()
-                        .and_then(|path| path.file_name())
-                    {
-                        ui.label(file.to_string_lossy());
-                    }
-                    ui.hyperlink_to("Source", indicator.source());
-                });
-            }
-            let chosen = self.files.iter().cloned().collect::<Option<Vec<_>>>();
-            if ui
-                .add_enabled(
-                    chosen.is_some(),
-                    egui::Button::new("Run with selected workbooks"),
-                )
-                .clicked()
-                && let Some(paths) = chosen
-            {
-                action = Some(Action::Fit(paths));
-            }
-        });
+        if let Some(paths) = workbook_fields(ui, &mut self.files) {
+            action = Some(Action::Fit(paths));
+        }
         if let Some(report) = &self.report {
             ui.separator();
             ui.horizontal_wrapped(|ui| {
@@ -105,6 +72,48 @@ impl Panel {
         }
         action
     }
+}
+
+pub(crate) fn workbook_fields(
+    ui: &mut egui::Ui,
+    files: &mut [Option<PathBuf>; 3],
+) -> Option<Vec<PathBuf>> {
+    ui.collapsing("Use workbooks you downloaded", |ui| {
+        for (index, indicator) in Archive::sources().enumerate() {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .button(format!(
+                        "Choose {} workbook…",
+                        indicator.label().to_lowercase()
+                    ))
+                    .clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .add_filter("Original workbook", &["xlsx"])
+                        .pick_file()
+                {
+                    files[index] = Some(path);
+                }
+                if let Some(file) = files[index].as_deref().and_then(|path| path.file_name()) {
+                    ui.label(file.to_string_lossy());
+                }
+                ui.hyperlink_to("Source", indicator.source());
+            });
+        }
+        let chosen = files.iter().cloned().collect::<Option<Vec<_>>>();
+        if ui
+            .add_enabled(
+                chosen.is_some(),
+                egui::Button::new("Run with selected workbooks"),
+            )
+            .clicked()
+        {
+            chosen
+        } else {
+            None
+        }
+    })
+    .body_returned
+    .flatten()
 }
 
 fn section_label(section: &Section) -> String {
@@ -193,67 +202,75 @@ fn show_section(ui: &mut egui::Ui, section: &Section) {
 }
 
 fn graph(ui: &mut egui::Ui, section: &Section) {
-    let (Some(first), Some(last)) = (section.evaluation.first(), section.evaluation.last()) else {
-        return;
-    };
     let method = METHODS.len() - 1;
-    let (minimum, maximum) = section
+    let points: Vec<_> = section
         .evaluation
         .iter()
-        .fold((0.0_f64, 0.0_f64), |(lo, hi), row| {
-            (
-                lo.min(row.observed).min(row.predictions[method]),
-                hi.max(row.observed).max(row.predictions[method]),
-            )
-        });
+        .map(|row| (row.origin, row.observed, row.predictions[method]))
+        .collect();
+    forecast_chart(ui, &points, METHODS[method]);
+}
+
+pub(crate) fn forecast_chart(
+    ui: &mut egui::Ui,
+    points: &[(chrono::NaiveDate, f64, f64)],
+    model: &str,
+) {
+    let (Some(&(first, _, _)), Some(&(last, _, _))) = (points.first(), points.last()) else {
+        return;
+    };
+    let (minimum, maximum) =
+        points
+            .iter()
+            .fold((0.0_f64, 0.0_f64), |(lo, hi), &(_, observed, forecast)| {
+                (
+                    lo.min(observed).min(forecast),
+                    hi.max(observed).max(forecast),
+                )
+            });
     let (response, painter) = ui.allocate_painter(
         egui::vec2(ui.available_width().max(100.0), 115.0),
         egui::Sense::hover(),
     );
     let rect = response.rect.shrink(5.0);
-    let span = (last.origin - first.origin).num_days().max(1) as f64;
+    let span = (last - first).num_days().max(1) as f64;
     let height = (maximum - minimum).max(0.1);
     let location = |day: chrono::NaiveDate, number: f64| {
         egui::pos2(
-            rect.left() + rect.width() * ((day - first.origin).num_days() as f64 / span) as f32,
+            rect.left() + rect.width() * ((day - first).num_days() as f64 / span) as f32,
             rect.bottom() - rect.height() * ((number - minimum) / height) as f32,
         )
     };
     painter.line_segment(
-        [location(first.origin, 0.0), location(last.origin, 0.0)],
+        [location(first, 0.0), location(last, 0.0)],
         Stroke::new(1.0, Color32::from_gray(180)),
     );
-    for pair in section
-        .evaluation
+    for pair in points
         .windows(2)
-        .filter(|pair| (pair[1].origin - pair[0].origin).num_days() <= 31)
+        .filter(|pair| (pair[1].0 - pair[0].0).num_days() <= 31)
     {
         painter.line_segment(
             [
-                location(pair[0].origin, pair[0].observed),
-                location(pair[1].origin, pair[1].observed),
+                location(pair[0].0, pair[0].1),
+                location(pair[1].0, pair[1].1),
             ],
             Stroke::new(1.8, INK),
         );
         painter.line_segment(
             [
-                location(pair[0].origin, pair[0].predictions[method]),
-                location(pair[1].origin, pair[1].predictions[method]),
+                location(pair[0].0, pair[0].2),
+                location(pair[1].0, pair[1].2),
             ],
             Stroke::new(1.7, ACCENT),
         );
     }
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Observed").color(INK).strong());
-        ui.label(
-            RichText::new("Similar earlier conditions")
-                .color(ACCENT)
-                .strong(),
-        );
+        ui.label(RichText::new(model).color(ACCENT).strong());
         ui.label(format!(
             "{} to {}",
-            first.origin.format("%Y-%m"),
-            last.origin.format("%Y-%m")
+            first.format("%Y-%m"),
+            last.format("%Y-%m")
         ));
     });
 }

@@ -116,6 +116,8 @@ Open **Monitoring → Company filings** on the Mac or **Data sources → SEC com
 
 ## Understand a model result
 
+Open **Models → Monthly forecast workbench** on Mac or **Forecast study → Monthly forecast workbench** in the browser. Choose a target and additional saved feeds, or run the public study with three archived US indicators. The workbench compares boosted trees with four simpler rules and shows whether there were enough complete months to score them. [Method and verification](docs/reviews/monthly-workbench.md) · [Open the browser workbench](https://bnelabs.github.io/beacon-rust/#monthly-forecast)
+
 Open **Models → Forecasts across three indicators** on Mac or **Forecast study** in the browser. Run the point-in-time research comparison on original monthly workbooks for industrial production, housing and payrolls. The results show the error, range coverage and training dates behind each check. [Official workbook links and review](docs/reviews/multisource-forecast.md) · [Open the browser study](https://bnelabs.github.io/beacon-rust/#forecast)
 
 Open **Liquidity stress**, choose one or more markets, and select **Build funding stress map**. The models learn typical combinations of borrowing rates, trading volumes and other funding signals from earlier sessions. For the UK, choose **United Kingdom** or open **UK overnight funding** in the browser’s source catalogue. Its Bank of England data cover unsecured overnight sterling trades from 23 April 2018. [Sterling funding review](docs/reviews/sterling-funding.md)

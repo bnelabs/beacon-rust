@@ -53,6 +53,17 @@ pub(crate) struct RefreshSource {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct SavedMonthlyForecast {
+    /// Target ID from monitor_list_sources.
+    pub target: String,
+    /// One to seven different companion source IDs.
+    pub signals: Vec<String>,
+    /// First fitting, first range, last range, first evaluation and last evaluation month (YYYY-MM).
+    pub months: [String; 5],
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct InspectGdpHistory {
     /// Quarter to inspect, for example 2024Q1.
     pub quarter: String,
@@ -93,6 +104,14 @@ pub(crate) fn list_monitoring() -> Value {
 }
 
 impl Tools {
+    pub(crate) fn fit_saved_monthly_forecast(&self, ask: SavedMonthlyForecast) -> Result<Value> {
+        let workspace = self.monitoring_workspace(false)?;
+        let plan = beacon_core::outlook::monthly::Plan::from_months(
+            ask.months.each_ref().map(String::as_str),
+        )?;
+        Ok(crate::monthly_workbench::saved(workspace, plan, ask.target, &ask.signals)?.summary())
+    }
+
     pub(crate) fn list_custom_sources(&self) -> Result<Value> {
         let workspace = self.monitoring_workspace(false)?;
         let sources = Store::readonly_custom_sources(workspace)?;

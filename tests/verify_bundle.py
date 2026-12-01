@@ -88,6 +88,7 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
                 "monitor_gdp_history", "monitor_refresh_gdp_history",
                 "run_portfolio_overlap", "fit_forecast_study",
                 "monitor_list_sources", "monitor_source_as_of", "monitor_refresh_source",
+                "fit_monthly_forecast", "monitor_fit_monthly_forecast",
             }
             assert {tool["name"] for tool in listed if not tool["annotations"]["readOnlyHint"]} == {
                 "monitor_refresh", "monitor_schedule", "monitor_threshold", "monitor_refresh_gdp_history",
@@ -116,6 +117,10 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
             assert overlap["system"]["gross_exposure"] > 1000
             assert call("run_portfolio_overlap", {"use_selected_file": True}, 38)["isError"]
             assert call("fit_forecast_study", {"input_json": '{"schema_version":1,"archives":[]}'}, 39)["isError"]
+            assert call("fit_monthly_forecast", {"input_json": "{}"}, 42)["isError"]
+            missing = {"target": "no-such-target", "signals": ["no-such-signal"],
+                       "months": ["2004-01", "2014-01", "2018-09", "2019-01", "2026-07"]}
+            assert call("monitor_fit_monthly_forecast", missing, 43)["isError"]
 
             sample = call("run_clearing", {"known_by": "2025-01-06"}, 3)["structuredContent"]
             assert sample["unpaid"] == 14.0 and sample["residual"] == 0.0
@@ -811,6 +816,15 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         assert revised["inserted"] == 1
         assert revised["view"]["observations"][-1]["observation"]["revision"] == 2
         assert command("source", "show", source_id, "--cutoff", seen)["input_digest"] == history["input_digest"]
+        companion = root / "forecast-companion.json"
+        config = json.loads(source_settings.read_text())
+        config.update(id="companion-monthly-rate", series_key="QA/companion")
+        companion.write_text(json.dumps(config))
+        command("source", "add", companion, "--file", response)
+        study = command("monthly-forecast", "saved", "--target", source_id, "--signals",
+                        config["id"], "--months", "2004-01", "2014-01", "2018-09", "2019-01", "2026-07")
+        assert study["metrics"] == [] and len(study["excluded"]) == 148
+        assert all(source["complete_months"] == 0 for source in study["sources"])
         rows.append(rows[0])
         response.write_text(json.dumps({"data": rows}))
         command("source", "add", source_settings, "--file", response, error="More than one selected row")

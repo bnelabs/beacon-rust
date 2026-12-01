@@ -41,6 +41,8 @@ mod desktop_models;
 #[cfg(target_os = "macos")]
 mod desktop_monitor;
 #[cfg(target_os = "macos")]
+mod desktop_monthly;
+#[cfg(target_os = "macos")]
 mod desktop_network;
 #[cfg(target_os = "macos")]
 mod desktop_news;

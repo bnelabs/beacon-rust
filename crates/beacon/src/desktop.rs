@@ -217,6 +217,8 @@ enum Update {
     AssistantResult(Box<crate::assistant::Report>),
     SavedModel(Box<beacon_core::calibration::Report>),
     ForecastStudy(Arc<beacon_core::outlook::Report>),
+    MonthlySources(Vec<beacon_core::custom_source::Source>),
+    MonthlyForecast(Arc<beacon_core::outlook::monthly::Report>),
     LiquidityReport(Arc<beacon_core::liquidity::Report>),
     WeeklyFunding(Arc<beacon_core::liquidity::weekly::Report>),
     LiquidityExplanation(beacon_core::liquidity::Explanation),
@@ -1003,6 +1005,59 @@ impl Desktop {
 
     fn model_action(&mut self, ctx: &egui::Context, action: ModelsAction) {
         match action {
+            ModelsAction::Monthly(action) => {
+                use crate::desktop_monthly::Action;
+                let db = self.db.clone();
+                match action {
+                    Action::LoadSources => {
+                        self.work(ctx, "Finding your saved feeds…", move || {
+                            Ok(Update::MonthlySources(crate::custom_sources::list(&db)?))
+                        })
+                    }
+                    Action::Reference(files) => self.work(
+                        ctx,
+                        "Reading original releases and fitting the forecast…",
+                        move || {
+                            Ok(Update::MonthlyForecast(Arc::new(
+                                crate::monthly_workbench::reference(&files)?,
+                            )))
+                        },
+                    ),
+                    Action::Fit {
+                        target,
+                        signals,
+                        months,
+                    } => self.work(
+                        ctx,
+                        "Aligning the dates and fitting the forecast…",
+                        move || {
+                            let plan = beacon_core::outlook::monthly::Plan::from_months(
+                                months.each_ref().map(String::as_str),
+                            )?;
+                            Ok(Update::MonthlyForecast(Arc::new(
+                                crate::monthly_workbench::saved(&db, plan, target, &signals)?,
+                            )))
+                        },
+                    ),
+                    Action::Open(path) => {
+                        self.work(ctx, "Replaying the monthly forecast…", move || {
+                            Ok(Update::MonthlyForecast(Arc::new(
+                                crate::monthly_workbench::replay(&path)?,
+                            )))
+                        })
+                    }
+                    Action::Save(report, path, inputs) => {
+                        self.work(ctx, "Saving the monthly forecast…", move || {
+                            if inputs {
+                                export::write_json(&report.input, &path)?;
+                            } else {
+                                export::write_json(report.as_ref(), &path)?;
+                            }
+                            Ok(Update::Exported(path))
+                        })
+                    }
+                }
+            }
             ModelsAction::Forecast(action) => match action {
                 crate::desktop_outlook::Action::Fit(files) => self.work(
                     ctx,
@@ -1831,6 +1886,7 @@ impl eframe::App for Desktop {
                 self.catalogue = catalogue;
                 self.monitor = desktop_monitor::Panel::default();
                 self.custom_sources = crate::desktop_sources::Panel::default();
+                self.models.monthly = crate::desktop_monthly::Panel::default();
                 if self.monitor_tab == MonitorTab::Custom {
                     self.monitor_tab = MonitorTab::Rates;
                 }
@@ -2018,6 +2074,14 @@ impl eframe::App for Desktop {
             Ok(Update::ForecastStudy(report)) => {
                 self.models.forecast.report = Some(report);
                 self.status = Some((false, "Forecast study is ready.".to_owned()));
+            }
+            Ok(Update::MonthlySources(sources)) => {
+                self.models.monthly.sources = Some(sources);
+                self.status = None;
+            }
+            Ok(Update::MonthlyForecast(report)) => {
+                self.models.monthly.report = Some(report);
+                self.status = Some((false, "Monthly forecast check is ready.".into()));
             }
             Ok(Update::CustomSources(sources)) => {
                 self.custom_sources.sources(sources);

@@ -4,6 +4,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-01
+
+### Added
+
+- Fit a monthly forecast from a chosen target and several saved sources, or use the original US payroll, housing and industrial production releases.
+- Test boosted trees against four simple rules on identical later dates. Review missing input months, training cutoffs, errors and forecast ranges. Save the inputs or replay the report offline.
+
 ## [0.19.0] - 2026-12-01
 
 ### Added
