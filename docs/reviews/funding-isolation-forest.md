@@ -45,3 +45,21 @@ On the M1 Air, the fresh arm64 bundle collected the original US market data thro
 An independent runner verified the public zip against its checksum, launched it through macOS Launch Services in a fresh account, and replayed the offline clearing check. [Public download verification](https://github.com/bnelabs/beacon-rust/actions/runs/46554214453)
 
 The final browser layout keeps each score change beside its signal as labels wrap. Both hosted phone profiles checked that all six US values fit in the result card. The README screenshot uses the original September 2019 report from the Mac. [Published layout checks](https://github.com/bnelabs/beacon-rust/actions/runs/46554343527)
+
+## Three-market training check
+
+The 0.23.0 workbench starts with **Train liquidity models** and opens the result on the isolation forest when it has scores. The map shows the number of source fields checked, signals per market, earlier training windows and later sessions scored by all three methods. Open a market card to see when the model trained, when it set its alert level and how the score changes when one signal is held at its earlier typical level. Sale-price calibration is available through the scenario workflow.
+
+The hosted WebAssembly check used 45,415 fields from 44 official batches through 31 October 2026. It collected the New York Fed and ECB histories directly and verified the checked Bank of England copy. Collection took 60.355 seconds. Fitting, scoring and returning the report took 1.071 seconds, and exact replay took 1.115 seconds. This is a CPU measurement on the hosted runner. The model uses daily market data and trains one set of trees per market and window. [Official data benchmark and evidence artifact](https://github.com/bnelabs/beacon-rust/actions/runs/46608478120#artifacts)
+
+| Market | Funding signals | Training windows | Later sessions compared | Forest flags | Three-session matching flags | Single-session matching flags |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| United States | 6 | 87 | 1,787 | 229 | 217 | 204 |
+| Euro area | 5 | 70 | 1,462 | 176 | 146 | 141 |
+| United Kingdom | 5 | 87 | 1,794 | 187 | 245 | 240 |
+
+The forest flagged all five scored US sessions in the March 2020 stress window. It flagged two of five US sessions in the March 2023 window, beginning on 13 March after the first closures. It flagged one of six UK sessions during the September 2022 gilt disruption window. It could not score the euro-area March 2020 window with its available history. An unusual session describes market conditions after publication. Measurements of advance warning still require independent later outcomes. [Event windows and sources](funding-patterns.md) · [UK funding review](sterling-funding.md) · [Forecast evidence](forecast-evidence.md)
+
+The exact 0.23.0 arm64 archive also collected the September 2019 case on the M1 Air. Six New York Fed batches supplied six signals and 36 later sessions in the selected range. On 17 September the forest score was 0.7079 against an alert level of 0.6538. With networking denied, the bundled CLI reproduced the report byte for byte. The hosted volume check changed just the selected day's repo trading volume and raised the score to 0.7220 while keeping the earlier alert level. [Apple Silicon build and bundle](https://github.com/bnelabs/beacon-rust/actions/runs/46608062632)
+
+The public browser checks exercised training, the default forest view, matched-date counts, exact offline replay and selection of the two matching views. The browser assistant test also checked the actual sterling copy and reported the number of signals and matched later sessions. [Playwright checks and deployment](https://github.com/bnelabs/beacon-rust/actions/runs/46610035577) · [Open training](https://bnelabs.github.io/beacon-rust/#training)

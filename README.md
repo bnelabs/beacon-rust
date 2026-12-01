@@ -21,6 +21,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![Three JPMorgan Chase filings in the browser with report periods, first receipt dates, and the option to open a company source file](assets/screenshots/browser-filings.png)
 
+**U.S. bank failures**
+
+![The browser shows California’s two 2023 closures on the FDIC map, with the Silicon Valley Bank record expanded](assets/screenshots/browser-fdic-failures.jpg)
+
 **Fed borrowing archive**
 
 ![The March 16, 2023 Fed release showing the publication time, USD 152,853 million balance and the change from the prior Wednesday](assets/screenshots/browser-fed-borrowing.jpg)
