@@ -506,8 +506,12 @@
             <p id="bank-failures-summary" class="quiet" aria-live="polite"></p>
             <div id="bank-failures-controls" hidden>
               <div class="bank-failure-filters">
-                <label>Closing year <select id="bank-failures-year"><option value="">All closing years</option></select></label>
-                <label>Headquarters <select id="bank-failures-state"><option value="">All headquarters</option></select></label>
+                <label><span id="bank-failures-year-label">Closing year</span>
+                  <select id="bank-failures-year" aria-labelledby="bank-failures-year-label"><option value="">All closing years</option></select>
+                </label>
+                <label><span id="bank-failures-state-label">Headquarters</span>
+                  <select id="bank-failures-state" aria-labelledby="bank-failures-state-label"><option value="">All headquarters</option></select>
+                </label>
               </div>
               <h3>Closures by headquarters state</h3>
               <div id="bank-failures-map" class="bank-failure-map" aria-label="Closures by headquarters state"></div>
