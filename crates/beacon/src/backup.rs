@@ -21,7 +21,8 @@ pub struct Summary {
     pub legacy_exposures: usize,
     pub legacy_jobs: usize,
     pub clearing_jobs: usize,
-    pub scenario_jobs: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scenario_jobs: Option<usize>,
     pub custom_sources: usize,
 }
 
@@ -86,7 +87,7 @@ fn summary(archive: &Archive) -> Summary {
         legacy_exposures: archive.state.legacy_exposures.len(),
         legacy_jobs: archive.state.legacy_jobs.len(),
         clearing_jobs: archive.state.clearing_jobs.len() - scenario_jobs,
-        scenario_jobs,
+        scenario_jobs: (scenario_jobs != 0).then_some(scenario_jobs),
         custom_sources: archive.state.custom_sources.len(),
     }
 }

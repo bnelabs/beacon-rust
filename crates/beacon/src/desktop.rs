@@ -1246,6 +1246,12 @@ impl Desktop {
                     ))
                 },
             ),
+            desktop_liquidity::Action::ExportShock(report, path) => {
+                self.work(ctx, "Saving the shock check…", move || {
+                    export::write_json(&*report, &path)?;
+                    Ok(Update::Exported(path))
+                });
+            }
             desktop_liquidity::Action::CompareWeekly(funding, archive) => self.work(
                 ctx,
                 "Comparing four methods on the same weeks…",

@@ -91,6 +91,7 @@ pub(crate) enum Action {
     Export(Arc<Report>, PathBuf),
     Explain(Arc<Report>, Market, NaiveDate),
     TestShock(Arc<Report>, shock::Settings),
+    ExportShock(Box<shock::Report>, PathBuf),
     CompareWeekly(Arc<Report>, Arc<Archive>),
     OpenWeekly(PathBuf),
     ExportWeekly(Arc<weekly::Report>, PathBuf),
@@ -430,9 +431,9 @@ impl Panel {
         });
         if let Ok(date) = self.day.trim().parse::<NaiveDate>() {
             if self.view == View::Isolation
-                && let Some(settings) = self.shock.show(ui, report, date)
+                && let Some(action) = self.shock.show(ui, report, date)
             {
-                return Some(Action::TestShock(Arc::clone(report), settings));
+                return Some(action);
             }
             let mapped = self.shock.mapped(report, date, self.view);
             desktop_network::funding_map(
@@ -968,12 +969,7 @@ impl ShockPanel {
             .flatten()
     }
 
-    fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        report: &Report,
-        day: NaiveDate,
-    ) -> Option<shock::Settings> {
+    fn show(&mut self, ui: &mut egui::Ui, report: &Arc<Report>, day: NaiveDate) -> Option<Action> {
         let markets: Vec<_> = report
             .markets
             .iter()
@@ -997,11 +993,11 @@ impl ShockPanel {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label("Increase the borrowing premium");
+                ui.label("Borrowing premium increase (basis points)");
                 ui.add(egui::DragValue::new(&mut self.widening_bps).range(0.0..=1_000.0).suffix(" bp"));
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label("Reduce trading volume");
+                ui.label("Trading volume reduction (%)");
                 ui.add(egui::DragValue::new(&mut self.volume_drop_percent).range(0.0..=100.0).suffix("%"));
             });
             ui.horizontal_wrapped(|ui| {
@@ -1009,7 +1005,7 @@ impl ShockPanel {
                 ui.selectable_value(&mut self.duration, shock::Duration::AllThree, "All three sessions");
             });
             if ui.button("Calculate shock response").clicked() {
-                return Some(self.settings(day));
+                return Some(Action::TestShock(Arc::clone(report), self.settings(day)));
             }
             if let Some(result) = self.current(report, day) {
                 ui.label(format!("Unusual above {:.4}", result.alert_above));
@@ -1024,6 +1020,14 @@ impl ShockPanel {
                 }
                 ui.label(RichText::new(format!("The fit used data through {}. The alert level used data through {}.",
                     result.training_through, result.calibration_through)).small().color(MUTED));
+                if ui.button("Export shock check…").clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .add_filter("Shock check (JSON)", &["json"])
+                        .set_file_name("BEACON-funding-shock.json")
+                        .save_file()
+                {
+                    return Some(Action::ExportShock(Box::new(result.clone()), path));
+                }
                 ui.checkbox(&mut self.on_map, "Show both changes on the map");
             }
             ui.label(RichText::new("This is a test of the model’s response to changed inputs. The observed readings stay in the report.").small().color(MUTED));
