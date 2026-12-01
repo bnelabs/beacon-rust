@@ -8,6 +8,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 - Put the release type first in the repo selector. Round dollar amounts in the monitoring summary to three decimal places.
 
+## [0.28.0] - 2026-12-01
+
+### Added
+
+- Review provider checks at the selected cutoff. See which dates were requested, what the verified response contained and whether a later attempt failed. The receipts travel with the workspace and are available to connected assistants.
+
 ## [0.27.0] - 2026-12-01
 
 ### Added

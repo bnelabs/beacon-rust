@@ -94,6 +94,8 @@ details { border-block-start: 1px solid var(--rule); padding: .54rem 0; }
 details:last-child { border-block-end: 1px solid var(--rule); }
 summary { cursor: pointer; font-weight: 620; }
 details p, details a, details dl, details > div { margin-top: .65rem; }
+.provider-check-list details { border-block-start: 1px solid var(--rule); padding: .55rem 0; }
+.provider-check-list code { display: block; }
 details a { display: inline-block; }
 details label { margin-top: .65rem; }
 .result { border-block-start: 1px solid var(--rule); margin: 1.1rem 0 0; padding-top: 1.05rem; }

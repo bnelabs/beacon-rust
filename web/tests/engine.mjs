@@ -158,6 +158,16 @@ test("monitoring certifies exact provider bytes and stores a scheduled alert", (
   const { history: saved, view } = JSON.parse(finish_monitor(JSON.stringify({ started, window, ticket, history: claimed }), source));
   assert.equal(view.observations[0].observation.value, 3.13);
   assert.equal(view.alerts.length, 1);
+  const [check] = view.provider_checks;
+  assert.equal(check.refresh.health, "available");
+  assert.deepEqual(check.request_window, window);
+  assert.equal(check.receipt.received_at, view.observations[0].first_seen_at);
+  assert.equal(check.receipt.response_sha256, createHash("sha256").update(source).digest("hex"));
+  assert.equal(check.receipt.represented_periods, 1);
+  const backup = run({ action: "backup", state: { datasets: [], monitoring: [saved] } });
+  const restored = run({ action: "verify_backup", archive: backup }).state.monitoring[0];
+  const earlier = call("inspect", { id, history: restored, cutoff: check.refresh.finished_at });
+  assert.deepEqual(earlier.provider_checks, [check]);
   assert.equal(call("prepare", { id, history: saved, scheduled: true }), null);
   assert.deepEqual(call("inspect", { id, history: saved }).alerts, view.alerts);
   assert.throws(() => call("prepare", { id: "fred-rrp", scheduled: false }), /available as saved history/);

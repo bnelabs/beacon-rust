@@ -152,12 +152,15 @@ pub(super) fn finish(check: Check, data: &[u8]) -> Result<Value> {
             history.accept(batch, started, finished, finished)?;
         }
         Err((health, detail)) => {
-            history.record_failure(Refresh {
-                started_at: started,
-                finished_at: finished,
-                health,
-                detail,
-            })?;
+            history.record_failure(
+                Refresh {
+                    started_at: started,
+                    finished_at: finished,
+                    health,
+                    detail,
+                },
+                Some(window),
+            )?;
         }
     }
     Ok(json!({"history": history, "view": history.as_of(finished)?}))

@@ -654,7 +654,7 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
       const reply = await tools.beacon_run_march_2023_study.execute({ scenario: "france_funding_freeze" });
       return [Object.keys(tools).sort(), JSON.parse(reply.content[0].text)];
     });
-    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_forecast_study", "beacon_fit_funding", "beacon_fit_monthly_forecast", "beacon_preview_source", "beacon_read_model_cards", "beacon_run_march_2023_study", "beacon_test_funding_shock", "beacon_verify_scenario"]);
+    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_forecast_study", "beacon_fit_funding", "beacon_fit_monthly_forecast", "beacon_inspect_monitoring", "beacon_preview_source", "beacon_read_model_cards", "beacon_run_march_2023_study", "beacon_test_funding_shock", "beacon_verify_scenario"]);
     assert.equal(assisted.result.institutions.filter((row) => row.defaulted).length, 8);
     const history = await readFile("fixtures/fire-sale/calibration.json", "utf8");
     const fitted = await page.evaluate(async (input_json) => {
@@ -752,13 +752,25 @@ for (const [name, engine, profile] of [["iPhone WebKit", webkit, "iPhone 15"], [
   });
 }
 
-test("the monitoring page keeps a certified alert and receipt after restart", { timeout: 60_000 }, async () => {
+test("provider checks and certified alerts survive a later outage and restart", { timeout: 60_000 }, async () => {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
+    await context.addInitScript(() => {
+      Object.defineProperty(document, "modelContext", {
+        value: { registerTool: async (tool) => {
+          if (tool.name === "beacon_inspect_monitoring") window.testMonitoringTool = tool;
+        } },
+      });
+    });
     let requests = 0;
+    let unavailable = false;
     await context.route(/^https:\/\/markets\.newyorkfed\.org\/api\/rates\/secured\/sofr\/search\.json\?/, async (route) => {
       requests++;
+      if (unavailable) {
+        await route.fulfill({ status: 503, body: "", headers: { "Access-Control-Allow-Origin": origin } });
+        return;
+      }
       const request = new URL(route.request().url());
       const [month, day, year] = request.searchParams.get("endDate").split("/");
       await route.fulfill({
@@ -786,10 +798,39 @@ test("the monitoring page keeps a certified alert and receipt after restart", { 
     await page.locator("#feed-alerts summary").first().waitFor();
     const alert = await page.locator("#feed-alerts summary").first().innerText();
     assert.ok(alert.startsWith("3.13 %"));
+    const receipt = (known_by) => page.evaluate(async (cutoff) => {
+      const reply = await window.testMonitoringTool.execute({ id: "nyfed-sofr", known_by: cutoff });
+      return JSON.parse(reply.content[0].text);
+    }, known_by);
+    const checked = await receipt("2099-01-01");
+    const first = checked.latest_refresh.finished_at;
+    const before = await receipt(first);
+    assert.equal(before.provider_check_count, 1);
+    assert.equal(before.recent_provider_checks[0].receipt.inserted, 1);
+
+    const refresh = page.getByRole("button", { name: "Refresh from source" });
+    await refresh.click();
+    await page.locator("#feed-status").filter({ hasText: "0 new or revised observations." }).waitFor();
+    unavailable = true;
+    await refresh.click();
+    await page.locator("#feed-status").filter({ hasText: "503" }).waitFor();
+    assert.equal(requests, 3);
     await page.reload();
     await page.getByLabel("Series", { exact: true }).selectOption("nyfed-sofr");
     await page.locator("#feed-summary").filter({ hasText: "3.13 %" }).waitFor();
-    assert.equal(requests, 1, "Reopening should only read the certified cached values.");
+    const timeline = page.locator("#feed-check-history");
+    await page.getByText("Provider checks", { exact: true }).click();
+    await timeline.getByText(/^Unavailable ·/).waitFor();
+    assert.equal(await timeline.locator("summary").count(), 3);
+    await timeline.getByText(/^Verified ·/).first().click();
+    await timeline.getByText("0 new or revised observations.").waitFor();
+
+    await page.getByLabel("UTC cutoff").fill(first);
+    await page.getByRole("button", { name: "View saved data" }).click();
+    await timeline.getByText(/^Unavailable ·/).waitFor({ state: "detached" });
+    assert.equal(await timeline.locator("summary").count(), 1);
+    assert.deepEqual(await receipt(first), before);
+    assert.equal(requests, 3, "Reopening should only read the certified cached values.");
   } finally {
     await browser.close();
   }
@@ -828,6 +869,14 @@ test("ECB supervision preserves revisions and refuses a wrong group on Android",
     await page.getByRole("button", { name: "View saved data" }).click();
     await june.getByRole("cell", { name: "Unavailable", exact: true }).waitFor();
     await june.getByRole("cell", { name: "1", exact: true }).waitFor();
+    const timeline = page.locator("#feed-check-history");
+    await page.getByText("Provider checks", { exact: true }).click();
+    await timeline.getByText(/^Verified ·/).click();
+    await timeline.getByText("2 reported periods · 1 without values", { exact: true }).waitFor();
+    assert.equal(await timeline.locator("summary").count(), 1);
+    assert.ok(await timeline.evaluate((panel) => panel.scrollWidth <= panel.clientWidth + 1));
+    await mkdir("dist/browser-review", { recursive: true });
+    await timeline.screenshot({ path: "dist/browser-review/provider-checks-android.png" });
   } finally {
     await browser.close();
   }

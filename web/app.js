@@ -772,6 +772,13 @@ async function registerPublicTools(context) {
       });
     },
   }, {
+    name: "beacon_inspect_monitoring",
+    description: "Read a saved official monitoring series in the current workspace by its exact UTC cutoff. Returns recent provider checks, certified values and the series checksum.",
+    inputSchema: { type: "object", properties: { id: { type: "string" }, known_by: { type: "string" } },
+      required: ["id", "known_by"], additionalProperties: false },
+    annotations: { readOnlyHint: true, untrustedContentHint: false },
+    execute: async ({ id, known_by }) => reply(await monitor.receipt(id, known_by)),
+  }, {
     name: "beacon_read_model_cards",
     description: "Read BEACON's public model cards and evaluation notes. Optionally choose a model by ID.",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, additionalProperties: false },

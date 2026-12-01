@@ -462,6 +462,7 @@ fn details(ui: &mut egui::Ui, view: &View) {
         ui.hyperlink_to("Provider series", contract.source_url);
         ui.hyperlink_to("Provider terms", contract.terms_url);
     });
+    provider_checks(ui, view);
     egui::ScrollArea::both()
         .id_salt((contract.id, "history"))
         .max_height(188.0)
@@ -501,6 +502,59 @@ fn details(ui: &mut egui::Ui, view: &View) {
                         ui.end_row();
                     }
                 });
+        });
+}
+
+fn provider_checks(ui: &mut egui::Ui, view: &View) {
+    if view.provider_checks.is_empty() {
+        return;
+    }
+    egui::CollapsingHeader::new(format!("Provider checks ({})", view.provider_checks.len()))
+        .id_salt((view.contract.id, "provider-checks"))
+        .show(ui, |ui| {
+            for check in view.provider_checks.iter().rev().take(8) {
+                let refresh = &check.refresh;
+                let (outcome, color) = match refresh.health {
+                    Health::Available => ("Verified", ACCENT),
+                    Health::CredentialsRequired => ("Credentials required", ALERT),
+                    Health::Unavailable => ("Unavailable", ALERT),
+                    Health::Rejected => ("Rejected", ALERT),
+                };
+                ui.group(|ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(color, outcome);
+                        ui.label(utc(refresh.finished_at));
+                    });
+                    ui.label(&refresh.detail);
+                    if let Some(window) = check.request_window {
+                        ui.label(format!("Checked {} to {}", window.from, window.through));
+                    }
+                    if let Some(receipt) = &check.receipt {
+                        ui.label(format!(
+                            "{} reported periods · {} without values",
+                            receipt.represented_periods, receipt.blank_periods
+                        ));
+                        egui::CollapsingHeader::new("Response evidence")
+                            .id_salt(refresh.started_at)
+                            .show(ui, |ui| {
+                                ui.label(format!("Started {}", utc(refresh.started_at)));
+                                ui.label(format!("Received {}", utc(receipt.received_at)));
+                                if let Some(at) = receipt.hosted_retrieved_at {
+                                    ui.label(format!("Hosted copy retrieved {}", utc(at)));
+                                }
+                                ui.label("Response SHA-256");
+                                ui.monospace(&receipt.response_sha256);
+                                if let Some(digest) = &receipt.metadata_sha256 {
+                                    ui.label("Metadata SHA-256");
+                                    ui.monospace(digest);
+                                }
+                            });
+                    }
+                });
+            }
+            if view.provider_checks.len() > 8 {
+                ui.label("Showing the latest eight checks by this cutoff.");
+            }
         });
 }
 

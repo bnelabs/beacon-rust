@@ -1,7 +1,8 @@
+mod checks;
 mod payload;
 mod schedule;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::str::FromStr;
 
 use chrono::{DateTime, Days, NaiveDate, Utc};
@@ -10,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use crate::model::{Cadence, Observation, Series, Unit};
 use crate::{Result, digest, invalid, valid_sha256};
 
+use checks::MAX_PROVIDER_CHECKS;
+pub use checks::{CheckReceipt, ProviderCheck};
 pub use payload::ProviderBatch;
 pub use payload::pinned::{PublicRequest, public_request};
 pub use schedule::{RefreshTicket, ScheduleView};
@@ -548,6 +551,7 @@ pub struct Alert {
 pub struct MonitorHistory {
     feed: Feed,
     observations: Vec<VerifiedObservation>,
+    // Older archives held only the most recent check here.
     refresh: Option<Refresh>,
     threshold: Option<Threshold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -558,6 +562,8 @@ pub struct MonitorHistory {
     alerts: Vec<Alert>,
     #[serde(default, skip_serializing_if = "is_false")]
     threshold_active: bool,
+    #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
+    provider_checks: VecDeque<ProviderCheck>,
 }
 
 #[derive(Debug, Serialize)]
@@ -568,6 +574,8 @@ pub struct View {
     pub freshness: Freshness,
     pub latest_available_period: Option<NaiveDate>,
     pub latest_refresh: Option<Refresh>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub provider_checks: Vec<ProviderCheck>,
     pub policy_version: &'static str,
     pub input_digest: Option<String>,
     pub observations: Vec<VerifiedObservation>,
@@ -603,6 +611,7 @@ impl MonitorHistory {
             last_scheduled: None,
             alerts: Vec::new(),
             threshold_active: false,
+            provider_checks: VecDeque::new(),
         }
     }
 
@@ -612,6 +621,7 @@ impl MonitorHistory {
 
     pub(crate) fn validate_stored(&self) -> Result<()> {
         self.validate_schedule()?;
+        self.validate_checks()?;
         if self
             .threshold
             .is_some_and(|threshold| !threshold.amount.is_finite())
@@ -763,6 +773,8 @@ impl MonitorHistory {
             ));
         }
         let latest = self.latest_by_period(None);
+        let represented_periods = batch.rows.len();
+        let blank_periods = batch.rows.iter().filter(|row| row.value.is_none()).count();
         let mut incoming = Vec::new();
         for mut row in batch.rows {
             if let Some(previous) = latest.get(&row.period) {
@@ -784,24 +796,45 @@ impl MonitorHistory {
         }
         let inserted = incoming.len();
         self.observations.extend(incoming);
-        self.refresh = Some(Refresh {
-            started_at,
-            finished_at: certified_at,
-            health: Health::Available,
-            detail: format!("{inserted} new or revised observations."),
+        self.save_check(ProviderCheck {
+            refresh: Refresh {
+                started_at,
+                finished_at: certified_at,
+                health: Health::Available,
+                detail: format!("{inserted} new or revised observations."),
+            },
+            request_window: Some(batch.evidence.request_window),
+            receipt: Some(CheckReceipt {
+                received_at,
+                response_sha256: batch.evidence.response_sha256,
+                metadata_sha256: batch.evidence.metadata_sha256,
+                hosted_retrieved_at: batch.evidence.hosted_retrieved_at,
+                represented_periods,
+                blank_periods,
+                inserted,
+            }),
         });
         self.evaluate_threshold(certified_at);
         Ok(Some(inserted))
     }
 
-    pub fn record_failure(&mut self, failure: Refresh) -> Result<bool> {
-        if failure.health == Health::Available || failure.finished_at < failure.started_at {
+    pub fn record_failure(
+        &mut self,
+        failure: Refresh,
+        request_window: Option<Window>,
+    ) -> Result<bool> {
+        let check = ProviderCheck {
+            refresh: failure,
+            request_window,
+            receipt: None,
+        };
+        if check.refresh.health == Health::Available || !check.is_consistent() {
             return Err(invalid("Invalid provider failure."));
         }
-        if self.obsolete(failure.started_at, failure.finished_at) {
+        if self.obsolete(check.refresh.started_at, check.refresh.finished_at) {
             return Ok(false);
         }
-        self.refresh = Some(failure);
+        self.save_check(check);
         Ok(true)
     }
 
@@ -830,17 +863,29 @@ impl MonitorHistory {
         let input_digest = (!observations.is_empty())
             .then(|| digest(&(POLICY, contract, cutoff, &observations)))
             .transpose()?;
+        let provider_checks: Vec<_> = self
+            .provider_checks
+            .iter()
+            .take_while(|check| check.refresh.finished_at <= cutoff)
+            .cloned()
+            .collect();
+        let latest_refresh = provider_checks
+            .last()
+            .map(|check| &check.refresh)
+            .or_else(|| {
+                self.refresh
+                    .as_ref()
+                    .filter(|refresh| refresh.finished_at <= cutoff)
+            })
+            .cloned();
         Ok(View {
             contract,
             display_title: self.feed.display_title(),
             cutoff,
             freshness,
             latest_available_period,
-            latest_refresh: self
-                .refresh
-                .as_ref()
-                .filter(|refresh| refresh.finished_at <= cutoff)
-                .cloned(),
+            latest_refresh,
+            provider_checks,
             policy_version: POLICY,
             input_digest,
             observations,
@@ -862,9 +907,50 @@ impl MonitorHistory {
     }
 
     fn obsolete(&self, started_at: DateTime<Utc>, finished_at: DateTime<Utc>) -> bool {
-        self.refresh.as_ref().is_some_and(|refresh| {
-            refresh.started_at >= started_at || refresh.finished_at > finished_at
-        })
+        self.provider_checks
+            .back()
+            .map(|check| &check.refresh)
+            .or(self.refresh.as_ref())
+            .is_some_and(|refresh| {
+                refresh.started_at >= started_at || refresh.finished_at > finished_at
+            })
+    }
+
+    fn save_check(&mut self, check: ProviderCheck) {
+        if let Some(refresh) = self.refresh.take() {
+            self.provider_checks.push_back(ProviderCheck {
+                refresh,
+                request_window: None,
+                receipt: None,
+            });
+        }
+        if self.provider_checks.len() >= MAX_PROVIDER_CHECKS {
+            self.provider_checks.pop_front();
+        }
+        self.provider_checks.push_back(check);
+    }
+
+    fn validate_checks(&self) -> Result<()> {
+        if (self.refresh.is_some() && !self.provider_checks.is_empty())
+            || self.provider_checks.len() > MAX_PROVIDER_CHECKS
+            || self
+                .provider_checks
+                .iter()
+                .any(|check| !check.is_consistent())
+            || self
+                .provider_checks
+                .iter()
+                .zip(self.provider_checks.iter().skip(1))
+                .any(|(older, newer)| {
+                    older.refresh.started_at >= newer.refresh.started_at
+                        || older.refresh.finished_at > newer.refresh.finished_at
+                })
+        {
+            return Err(invalid(
+                "The saved provider checks have inconsistent evidence or timing.",
+            ));
+        }
+        Ok(())
     }
 
     fn latest_by_period(

@@ -11,6 +11,9 @@ const unitLabels = {
   percentage_points: "percentage points", index_1982_84: "index points",
 };
 const usdBillions = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+const checkOutcomes = {
+  available: "Verified", credentials_required: "Credentials required", unavailable: "Unavailable", rejected: "Rejected",
+};
 const repoOptions = {
   "ofr-repo-overnight-open": "Preliminary · Overnight/open repo",
   "ofr-repo-over-30d": "Preliminary · Repo over 30 days",
@@ -22,6 +25,30 @@ function text(tag, value) {
   const node = document.createElement(tag);
   node.textContent = value;
   return node;
+}
+
+function checkHistory(checks) {
+  element("feed-provider-checks").hidden = checks.length === 0;
+  const recent = checks.slice(-8).reverse().map(({ refresh, request_window, receipt }) => {
+    const attempt = document.createElement("details");
+    attempt.append(
+      text("summary", checkOutcomes[refresh.health] + " · " + refresh.finished_at),
+      text("p", refresh.detail),
+    );
+    if (request_window) attempt.append(text("p", "Checked " + request_window.from + " to " + request_window.through));
+    if (receipt) {
+      attempt.append(
+        text("p", receipt.represented_periods + " reported periods · " + receipt.blank_periods + " without values"),
+        text("p", "Received " + receipt.received_at),
+      );
+      if (receipt.hosted_retrieved_at) attempt.append(text("p", "Hosted copy retrieved " + receipt.hosted_retrieved_at));
+      attempt.append(text("p", "Response SHA-256"), text("code", receipt.response_sha256));
+      if (receipt.metadata_sha256) attempt.append(text("p", "Metadata SHA-256"), text("code", receipt.metadata_sha256));
+    }
+    return attempt;
+  });
+  if (checks.length > recent.length) recent.push(text("p", "Showing the latest eight checks by this cutoff."));
+  element("feed-check-history").replaceChildren(...recent);
 }
 
 export function monitoring({ run, currentWorkspace, perform, status }) {
@@ -92,6 +119,7 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
       row.insertCell().textContent = observation.revision;
     }
     element("feed-observations").replaceChildren(observations.length ? table : "");
+    checkHistory(view.provider_checks ?? []);
     const alerts = (view.alerts ?? []).slice(-100).reverse().map((alert) => {
       const details = document.createElement("details");
       details.append(
@@ -239,6 +267,21 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
   document.addEventListener("visibilitychange", tick);
 
   return {
+    async receipt(id, cutoff) {
+      const workspace = currentWorkspace();
+      await feeds();
+      const { state } = await readWorkspace(workspace);
+      const view = await call("inspect", { id, history: historyFor(state, id), cutoff });
+      if (workspace !== currentWorkspace()) throw Error("The selected workspace changed.");
+      const checks = view.provider_checks ?? [];
+      return {
+        contract: view.contract, known_by: view.cutoff, policy_version: view.policy_version,
+        input_digest: view.input_digest, freshness: view.freshness,
+        latest_available_period: view.latest_available_period, latest_refresh: view.latest_refresh,
+        provider_check_count: checks.length, recent_provider_checks: checks.slice(-12).reverse(),
+        observation_count: view.observations.length, recent_observations: view.observations.slice(-12).reverse(),
+      };
+    },
     open: (chosenId) => perform("feed-status", "Reading saved series…", async () => {
       const items = await feeds();
       if (!select.options.length) {
