@@ -22,6 +22,7 @@ export const fundingInputs = {
     through: { type: "string", description: "Last collection date, in YYYY-MM-DD." },
     markets: { type: "array", items: { type: "string", enum: Object.keys(names) }, minItems: 1, maxItems: 3, uniqueItems: true },
     include_us_repo_balances: { type: "boolean", description: "Compare US funding forests with and without official repo balances." },
+    use_available_markets: { type: "boolean", description: "Allow a result for complete markets if another source is unavailable." },
     day: { type: "string", description: "Optional trading date to inspect. Defaults to the latest scored date." },
   },
   additionalProperties: false,
@@ -290,6 +291,87 @@ async function loadRepoBatch(run, request, signal) {
   return run({ action: "collect_repo_balances", feed: request.feed, window: request.window, payload }, [payload.buffer]);
 }
 
+class FundingCollection {
+  constructor(selection, includeRepo) {
+    this.selection = selection;
+    this.includeRepo = includeRepo;
+    this.requests = [];
+    this.repoRequests = [];
+    this.batches = new Map();
+    this.repoBatches = [];
+    this.issues = [];
+  }
+
+  get complete() {
+    return this.requests.length > 0 && this.checked === this.total;
+  }
+
+  get checked() {
+    return this.batches.size + this.repoBatches.length;
+  }
+
+  get total() {
+    return this.requests.length + this.repoRequests.length;
+  }
+
+  availableMarkets() {
+    return this.selection.markets.filter((market) => {
+      const requests = this.requests.filter((request) => request.market === market);
+      return requests.length > 0 && requests.every((request) => this.batches.has(request));
+    });
+  }
+
+  async check(run, today, signal, progress = () => {}) {
+    if (this.selection.through >= today) throw Error("Choose a date through yesterday so providers have time to publish.");
+    if (!this.requests.length) {
+      const requests = await run({ action: "liquidity_plan", selection: this.selection });
+      this.repoRequests = this.includeRepo ? await run({ action: "repo_funding_plan", selection: this.selection }) : [];
+      this.requests = requests;
+    }
+    this.issues = [];
+    const unavailable = new Set();
+    for (const request of this.requests) {
+      signal?.throwIfAborted();
+      if (this.batches.has(request) || unavailable.has(request.market)) continue;
+      progress(this.checked, this.total, request.label);
+      try {
+        this.batches.set(request, await loadBatch(run, request, signal));
+      } catch (error) {
+        signal?.throwIfAborted();
+        unavailable.add(request.market);
+        this.issues.push(request.label + " · " + request.part.from + " to " + request.part.through + ". " + error.message);
+      }
+    }
+    if (unavailable.has("us")) return;
+    for (const request of this.repoRequests.slice(this.repoBatches.length)) {
+      signal?.throwIfAborted();
+      progress(this.checked, this.total, request.label);
+      try {
+        this.repoBatches.push(await loadRepoBatch(run, request, signal));
+      } catch (error) {
+        signal?.throwIfAborted();
+        this.issues.push(request.label + " · " + request.window.from + " to " + request.window.through + ". " + error.message);
+        break;
+      }
+    }
+  }
+
+  input(useAvailable) {
+    const complete = this.complete;
+    if (!complete && !useAvailable) throw Error("Some funding requests are unavailable. " + this.issues.join(" "));
+    const markets = complete ? this.selection.markets : this.availableMarkets();
+    if (!markets.length) throw Error("No selected market has complete funding inputs. " + this.issues.join(" "));
+    return {
+      selection: { ...this.selection, markets },
+      batches: this.requests.filter(({ market }) => markets.includes(market)).map((request) => this.batches.get(request)),
+      repo_balances: this.repoBatches.length === 2 && markets.includes("us") ? this.repoBatches : undefined,
+      requested_coverage: complete ? undefined : {
+        markets: this.selection.markets, include_us_repo_balances: this.includeRepo,
+      },
+    };
+  }
+}
+
 export function liquidityWorkbench({ run, download, currentWorkspace }) {
   const form = get("form");
   const us = form.querySelector('input[name="market"][value="us"]');
@@ -300,6 +382,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       input.checked = input.value === "united_kingdom";
     }
     includeRepo.disabled = true;
+    showRecovery();
     location.hash = "liquidity";
   });
   const submit = form.querySelector("button.primary");
@@ -310,6 +393,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   const canvas = get("map");
   const view = get("view");
   const buildLabel = submit.textContent.trim();
+  const trainAvailable = get("train-available");
+  const fundingControls = [...form.querySelectorAll('input[name="market"], input[type="date"], #liquidity-repo-balances')];
   const shockForm = get("shock-form");
   const shockMarket = get("shock-market");
   const shockStatus = get("shock-status");
@@ -352,6 +437,35 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   function status(message, error = false) {
     readout.classList.toggle("error", error);
     readout.textContent = message;
+  }
+
+  function settings() {
+    const workspace = currentWorkspace();
+    const selection = {
+      from: get("from").value, through: through.value, markets: new FormData(form).getAll("market"),
+    };
+    const includeRepoBalances = us.checked && includeRepo.checked;
+    return { workspace, selection, includeRepoBalances, key: JSON.stringify([workspace, selection, includeRepoBalances]) };
+  }
+
+  function showRecovery() {
+    const collection = !running && resume?.key === settings().key ? resume.collection : undefined;
+    const hasIssues = Boolean(collection?.issues.length);
+    const ready = hasIssues ? collection.availableMarkets() : [];
+    get("recovery").hidden = !hasIssues;
+    trainAvailable.hidden = !ready.length;
+    submit.textContent = running ? "Working…" : hasIssues ? "Retry missing data" : buildLabel;
+    const readyLabel = get("ready-markets");
+    readyLabel.hidden = !ready.length;
+    readyLabel.textContent = ready.length ? "Ready to train · " + ready.map((market) => names[market]).join(", ") : "";
+    get("source-issues").replaceChildren(...(collection?.issues ?? []).map((issue) => item("li", issue)));
+  }
+
+  function enableSettings(enabled) {
+    for (const control of fundingControls) control.disabled = !enabled || (control === includeRepo && !us.checked);
+    submit.disabled = !enabled;
+    get("file").disabled = !enabled;
+    showRecovery();
   }
 
   function draw() {
@@ -441,11 +555,17 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     const { from, through, markets } = next.input.selection;
     get("from").value = from;
     get("through").value = through;
+    const requested = next.input.requested_coverage;
     for (const option of form.querySelectorAll("input[name=market]")) {
-      option.checked = markets.includes(option.value);
+      option.checked = (requested?.markets ?? markets).includes(option.value);
     }
-    includeRepo.checked = Boolean(repoComparison);
-    includeRepo.disabled = !us.checked;
+    includeRepo.checked = requested?.include_us_repo_balances ?? Boolean(repoComparison);
+    includeRepo.disabled = Boolean(running) || !us.checked;
+    const scope = get("scope");
+    scope.hidden = !requested;
+    scope.textContent = requested ? "Used in this report · " + markets.map((market) => names[market]).join(", ")
+      + ". Requested markets · " + requested.markets.map((market) => names[market]).join(", ") + "."
+      + (requested.include_us_repo_balances && !repoComparison ? " The requested US repo balance comparison was unavailable." : "") : "";
     const fields = next.markets.reduce((total, market) => total + market.source_fields, 0)
       + (repoComparison?.sources.reduce((total, source) => total + source.positions, 0) ?? 0);
     get("digest").textContent = number.format(fields) + " checked source fields in "
@@ -606,70 +726,44 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     }));
   }
 
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  async function train(useAvailable) {
     if (running) return;
-    const workspace = currentWorkspace();
-    const selection = {
-      from: get("from").value, through: through.value, markets: new FormData(form).getAll("market"),
-    };
-    const withRepo = !includeRepo.disabled && includeRepo.checked;
-    const key = JSON.stringify([workspace, selection, withRepo]);
-    if (resume?.key !== key) resume = { key, collected: [], repoBatches: [] };
-    const { collected, repoBatches } = resume;
+    const { workspace, selection, includeRepoBalances, key } = settings();
+    if (useAvailable && resume?.key !== key) return;
+    if (resume?.key !== key) resume = { key, collection: new FundingCollection(selection, includeRepoBalances) };
+    const { collection } = resume;
     const operation = new AbortController();
     running = operation;
     revision++;
-    submit.disabled = true;
-    get("file").disabled = true;
-    submit.textContent = "Working…";
-    get("stop").hidden = false;
+    enableSettings(false);
+    get("stop").hidden = useAvailable;
     indicator.hidden = false;
     indicator.removeAttribute("value");
-    status("Preparing funding sources…");
     try {
-      if (selection.through >= today) throw new Error("Choose a date through yesterday so providers have time to publish.");
-      const requests = await run({ action: "liquidity_plan", selection });
-      const repoRequests = withRepo ? await run({ action: "repo_funding_plan", selection }) : [];
-      const total = requests.length + repoRequests.length;
-      indicator.max = total;
-      indicator.value = collected.length + repoBatches.length;
-      for (const request of requests.slice(collected.length)) {
+      if (!useAvailable) {
+        status("Preparing funding sources…");
+        await collection.check(run, today, operation.signal, (checked, total, label) => {
+          indicator.max = total;
+          indicator.value = checked;
+          status("Checked " + checked + " of " + total + " batches. Collecting " + label + ".");
+        });
         operation.signal.throwIfAborted();
-        status("Checked " + collected.length + " of " + total + " batches. Collecting "
-          + request.label + " (" + request.part.from.slice(0, 4) + ").");
-        try {
-          collected.push(await loadBatch(run, request, operation.signal));
-        } catch (error) {
-          operation.signal.throwIfAborted();
-          throw new Error(request.label + " · " + request.part.from + " to " + request.part.through + ". " + error.message);
+        if (!collection.complete) {
+          status("Checked " + collection.checked + " of " + collection.total + " batches. Some sources need another check.");
+          return;
         }
-        indicator.value = collected.length;
       }
-      for (const request of repoRequests.slice(repoBatches.length)) {
-        operation.signal.throwIfAborted();
-        status("Checked " + (collected.length + repoBatches.length) + " of " + total + " batches. Collecting " + request.label + ".");
-        try {
-          repoBatches.push(await loadRepoBatch(run, request, operation.signal));
-        } catch (error) {
-          operation.signal.throwIfAborted();
-          throw new Error(request.label + ". " + error.message);
-        }
-        indicator.value = collected.length + repoBatches.length;
-      }
-      operation.signal.throwIfAborted();
       get("stop").hidden = true;
       indicator.removeAttribute("value");
       status("Training on earlier sessions and scoring later dates…");
-      const result = await run({ action: "fit_liquidity", input: {
-        selection, batches: collected, repo_balances: withRepo ? repoBatches : undefined,
-      } });
+      const result = await run({ action: "fit_liquidity", input: collection.input(useAvailable) });
       operation.signal.throwIfAborted();
       if (currentWorkspace() !== workspace) return;
       render(result);
-      resume = undefined;
+      if (collection.complete) resume = undefined;
       const scored = result.markets.some(({ isolation }) => isolation?.scores.length);
-      const message = scored ? "Funding stress map is ready." : "No forest scores. Start earlier or review missing funding signals.";
+      const message = !scored ? "No forest scores. Start earlier or review missing funding signals."
+        : useAvailable ? "Funding stress map for the available markets is ready." : "Funding stress map is ready.";
       try {
         await updateWorkspace(workspace, (_state, record) => { record.liquidity_report = result; });
         if (currentWorkspace() === workspace) status(message + " Saved in this browser workspace.");
@@ -678,20 +772,28 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       }
     } catch (error) {
       if (currentWorkspace() === workspace) {
-        status(operation.signal.aborted ? "Collection stopped. Choose " + buildLabel + " to resume."
-          : error.message + (collected.length ? " Choose " + buildLabel + " to resume." : ""), !operation.signal.aborted);
+        status(operation.signal.aborted ? "Collection stopped. Use the training button to resume." : error.message,
+          !operation.signal.aborted);
       }
     } finally {
       if (running === operation) {
         running = undefined;
-        submit.disabled = false;
-        submit.textContent = buildLabel;
-        get("file").disabled = false;
+        enableSettings(true);
         indicator.hidden = true;
         get("stop").hidden = true;
       }
     }
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void train(false);
   });
+  form.addEventListener("input", () => {
+    if (resume && resume.key !== settings().key) status("");
+    showRecovery();
+  });
+  trainAvailable.addEventListener("click", () => { void train(true); });
 
   get("file").addEventListener("change", async ({ target }) => {
     const file = target.files[0];
@@ -701,8 +803,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     const operation = new AbortController();
     running = operation;
     revision++;
-    submit.disabled = true;
-    target.disabled = true;
+    enableSettings(false);
     status("Verifying and replaying the funding report…");
     try {
       if (file.size > 32 * 1024 * 1024) throw new Error("Choose a funding report no larger than 32 MiB.");
@@ -717,9 +818,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       if (!operation.signal.aborted && currentWorkspace() === workspace) status(error.message, true);
     } finally {
       if (running === operation) {
-        target.disabled = false;
         running = undefined;
-        submit.disabled = false;
+        enableSettings(true);
       }
     }
   });
@@ -807,21 +907,17 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     }
   }
 
-  async function fitFunding({ from, through, markets, day, include_us_repo_balances }) {
-    const selection = { from, through, markets };
-    if (through >= today) throw new Error("Choose a date through yesterday so providers have time to publish.");
-    const requests = await run({ action: "liquidity_plan", selection });
-    const repoRequests = include_us_repo_balances ? await run({ action: "repo_funding_plan", selection }) : [];
-    const batches = [];
-    for (const request of requests) batches.push(await loadBatch(run, request));
-    const repoBatches = [];
-    for (const request of repoRequests) repoBatches.push(await loadRepoBatch(run, request));
-    const result = await run({ action: "fit_liquidity", input: { selection, batches, repo_balances: repoBatches.length ? repoBatches : undefined } });
+  async function fitFunding({ from, through, markets, day, include_us_repo_balances = false, use_available_markets = false }) {
+    const collection = new FundingCollection({ from, through, markets }, include_us_repo_balances);
+    await collection.check(run, today);
+    const result = await run({ action: "fit_liquidity", input: collection.input(use_available_markets) });
     return {
       recipe: result.recipe,
       input_checksum: result.input_sha256,
-      selection,
-      receipts: batches.map(({ part, retrieved_at, raw_sha256, published_copy }) =>
+      selection: result.input.selection,
+      requested_coverage: result.input.requested_coverage,
+      source_issues: collection.issues.length ? collection.issues : undefined,
+      receipts: result.input.batches.map(({ part, retrieved_at, raw_sha256, published_copy }) =>
         ({ part, retrieved_at, raw_sha256, published_copy })),
       markets: result.markets.map((market) => {
         const date = day ?? market.sessions.at(-1)?.day ?? null;
@@ -866,14 +962,10 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       view.value = "daily";
       output.hidden = true;
       status("");
-      if (running) {
-        running = undefined;
-        submit.disabled = false;
-        submit.textContent = buildLabel;
-        get("file").disabled = false;
-        indicator.hidden = true;
-        get("stop").hidden = true;
-      }
+      running = undefined;
+      enableSettings(true);
+      indicator.hidden = true;
+      get("stop").hidden = true;
       if (["#training", "#liquidity"].includes(location.hash)) void open();
     },
   };

@@ -8,6 +8,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 - Put the release type first in the repo selector. Round dollar amounts in the monitoring summary to three decimal places.
 
+## [0.29.0] - 2026-12-01
+
+### Added
+
+- Keep verified funding batches when a provider is unavailable. Retry missing requests or explicitly train on complete markets. The exported report records the coverage the user requested.
+
 ## [0.28.0] - 2026-12-01
 
 ### Changed

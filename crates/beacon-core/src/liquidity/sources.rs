@@ -17,7 +17,7 @@ pub enum Source {
 }
 
 impl Source {
-    fn market(self) -> Market {
+    pub fn market(self) -> Market {
         match self {
             Self::UsSecured | Self::UsUnsecured => Market::Us,
             Self::EuroFunding | Self::EuroPolicy => Market::EuroArea,
@@ -164,6 +164,7 @@ impl Part {
         };
         Request {
             part: *self,
+            market: self.source.market(),
             label,
             url: format!("{url}?{query}"),
             accept,
@@ -175,6 +176,7 @@ impl Part {
 #[derive(Debug, Serialize)]
 pub struct Request {
     pub part: Part,
+    pub market: Market,
     pub label: &'static str,
     pub url: String,
     pub accept: &'static str,

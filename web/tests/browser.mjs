@@ -377,6 +377,77 @@ test("the browser trains both US forests on official data and reopens the compar
   }
 });
 
+test("a failed funding source can be retried without downloading completed batches again", { timeout: 45_000 }, async () => {
+  const browser = await webkit.launch();
+  try {
+    const context = await browser.newContext(devices["iPhone 15"]);
+    const requests = [];
+    let ecbAvailable = false;
+    await mockFunding(context, requests, (endpoint) => {
+      if (!ecbAvailable && endpoint.pathname.includes("/FM/")) return { status: 503, body: "" };
+      return providerFixture(endpoint);
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(url + "#liquidity");
+    await page.getByLabel("Collect from").fill(fundingSelection.from);
+    await page.getByLabel("Collect through").fill(fundingSelection.through);
+    await page.getByRole("button", { name: "Train liquidity models" }).click();
+    const retry = page.getByRole("button", { name: "Retry missing data" });
+    await retry.waitFor();
+    await page.getByText("Ready to train · United States", { exact: true }).waitFor();
+    assert.equal(await page.locator("#liquidity-result").isVisible(), false);
+    const before = requests.map((request) => request.href);
+    assert.equal(new Set(before).size, before.length);
+    const failed = before.find((request) => request.includes("/FM/"));
+    assert.ok(failed);
+    await page.getByText("Source issues", { exact: true }).click();
+    await page.locator("#liquidity-source-issues").getByText("503", { exact: false }).waitFor();
+    await mkdir("dist/browser-review", { recursive: true });
+    await page.locator("#liquidity-form").screenshot({ path: "dist/browser-review/funding-recovery-iphone.png" });
+    await page.waitForFunction(() => navigator.serviceWorker?.controller);
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Train available markets" }).click();
+    await page.getByText("Funding stress map for the available markets is ready. Saved in this browser workspace.", { exact: true }).waitFor();
+    const scope = page.locator("#liquidity-scope");
+    await page.getByText("Used in this report · United States. Requested markets · United States, Euro area.", { exact: true }).waitFor();
+    assert.equal(requests.length, before.length);
+    assert.ok(await page.getByRole("checkbox", { name: "Euro area", exact: true }).isChecked());
+    async function exportedReport() {
+      const [file] = await Promise.all([
+        page.waitForEvent("download"), page.getByRole("button", { name: "Export result", exact: true }).click(),
+      ]);
+      return JSON.parse(await readFile(await file.path(), "utf8"));
+    }
+    const partial = await exportedReport();
+    assert.deepEqual(partial.input.selection.markets, ["us"]);
+    assert.deepEqual(partial.input.requested_coverage, {
+      markets: ["us", "euro_area"], include_us_repo_balances: false,
+    });
+    assert.ok(partial.markets[0].isolation.scores.length > 100);
+    await writeFile("dist/browser-review/funding-partial-report.json", JSON.stringify(partial));
+
+    await context.setOffline(false);
+    ecbAvailable = true;
+    await retry.click();
+    await page.getByText("Funding stress map is ready. Saved in this browser workspace.", { exact: true }).waitFor();
+    const repeated = requests.slice(before.length).map((request) => request.href);
+    assert.equal(repeated.filter((request) => request === failed).length, 1);
+    assert.ok(repeated.every((request) => request.includes("data-api.ecb.europa.eu")));
+    assert.ok(repeated.every((request) => request === failed || !before.includes(request)));
+    const complete = await exportedReport();
+    assert.deepEqual(complete.input.selection.markets, fundingSelection.markets);
+    assert.equal(complete.input.requested_coverage, undefined);
+    assert.deepEqual(complete.input.batches.filter(({ part }) => part.source.startsWith("us_")), partial.input.batches);
+    assert.equal(await scope.isVisible(), false);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("missing funding signals keep the forest view selected and show its coverage gap", { timeout: 30_000 }, async () => {
   const browser = await chromium.launch();
   try {

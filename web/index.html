@@ -810,9 +810,17 @@
             <div class="actions">
               <button class="primary">Train liquidity models</button>
               <button id="liquidity-stop" type="button" hidden>Stop collection</button>
+              <button id="liquidity-train-available" type="button" hidden>Train available markets</button>
             </div>
             <progress id="liquidity-progress" aria-label="Data collection and training" hidden></progress>
             <p id="liquidity-status" class="status" role="status"></p>
+            <div id="liquidity-recovery" hidden>
+              <p id="liquidity-ready-markets" class="quiet"></p>
+              <details>
+                <summary>Source issues</summary>
+                <ul id="liquidity-source-issues"></ul>
+              </details>
+            </div>
             <details>
               <summary>Open a saved funding report</summary>
               <label>Funding report (JSON) <input type="file" accept=".json" id="liquidity-file"></label>
@@ -831,6 +839,7 @@
               <button id="liquidity-save" type="button">Export result</button>
             </header>
             <div id="liquidity-digest" class="quiet"></div>
+            <p id="liquidity-scope" class="quiet" hidden></p>
             <ul id="liquidity-training-summary" class="liquidity-training-summary" role="list" aria-label="Training coverage"></ul>
             <details id="liquidity-sterling-note" hidden>
               <summary>UK funding scope and sources</summary>
