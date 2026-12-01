@@ -1,5 +1,6 @@
 //! Fixed chronological research study using the releases that were available at each cutoff.
 mod archive;
+pub mod bank_balance;
 pub mod monthly;
 
 use std::collections::BTreeMap;

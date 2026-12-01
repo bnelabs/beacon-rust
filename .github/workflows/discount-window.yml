@@ -1,0 +1,69 @@
+name: Review dated US bank funding forecasts
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Reuse a prior bank balance collection from this workflow
+        type: string
+        default: ''
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      STUDY_DIR: dist/discount-window
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build the research engine
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt
+          rustup override set 1.99.1
+          cargo fmt --all --check
+          cargo test --release --locked -p beacon-core outlook
+          cargo build --release --locked -p beacon
+          mkdir -p "$STUDY_DIR"
+      - name: Collect the first dated readings from official releases
+        if: inputs.source_run == ''
+        run: |
+          beacon=target/release/beacon
+          "$beacon" borrowing-outlook collect --from 2018-04-01 --through 2026-11-30 \
+            --output "$STUDY_DIR/banks.json" > "$STUDY_DIR/bank-collection.json"
+          jq '{release_count, input_sha256, expected:(.calendar.release_dates|length), unavailable}' \
+            "$STUDY_DIR/bank-collection.json"
+      - name: Reuse a previous collection
+        if: inputs.source_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.source_run }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh run download "$RUN_ID" --name discount-window-source --dir "$STUDY_DIR"
+          test -s "$STUDY_DIR/banks.json"
+      - name: Refresh the last few primary credit releases
+        run: |
+          target/release/beacon fed-borrowing collect-range --from 2026-10-29 --through 2026-11-30 \
+            --archive fixtures/primary-credit/fed-2018-2026.json --output "$STUDY_DIR/primary-credit.json" \
+            > "$STUDY_DIR/credit-collection.json"
+          jq '{releases, input_sha256, unavailable:.collection.unavailable}' "$STUDY_DIR/credit-collection.json"
+      - name: Check the historical layouts against the printed values
+        run: |
+          jq -e '.releases[] | select(.listed_on == "2018-04-06") |
+            .latest.week_ending == "2018-03-28" and .latest.cash_assets_usd_100m == 22467' "$STUDY_DIR/banks.json"
+          jq -e '.releases[] | select(.listed_on == "2023-03-10") |
+            .latest.week_ending == "2023-03-01" and .latest.cash_assets_usd_100m == 30280' "$STUDY_DIR/banks.json"
+          jq -e '.releases | length >= 420' "$STUDY_DIR/banks.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: discount-window-source
+          path: ${{ env.STUDY_DIR }}
+          if-no-files-found: warn
+          retention-days: 90

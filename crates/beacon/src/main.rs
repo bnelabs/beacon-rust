@@ -1,6 +1,7 @@
 mod assistant;
 mod backup;
 mod bea_data;
+mod borrowing_outlook;
 mod browser_companion;
 mod custom_sources;
 mod export;
@@ -159,6 +160,11 @@ enum Command {
     FedBorrowing {
         #[command(subcommand)]
         command: FedBorrowingCommand,
+    },
+    /// Reproduce the research on forecasting next Wednesday's Fed borrowing.
+    BorrowingOutlook {
+        #[command(subcommand)]
+        command: borrowing_outlook::Command,
     },
     /// Refresh official releases or read the locally saved headlines.
     News {
@@ -763,6 +769,7 @@ fn main() -> Result<()> {
         Some(Command::Liquidity { command }) => liquidity_command(command),
         Some(Command::ForecastStudy { command }) => forecast_study(command),
         Some(Command::FedBorrowing { command }) => fed_borrowing_command(command),
+        Some(Command::BorrowingOutlook { command }) => borrowing_outlook::run(command),
         Some(Command::Scenario { command }) => match command {
             ScenarioCommand::Layered {
                 input,
@@ -1123,6 +1130,7 @@ fn main() -> Result<()> {
                     | Command::Liquidity { .. }
                     | Command::ForecastStudy { .. }
                     | Command::FedBorrowing { .. }
+                    | Command::BorrowingOutlook { .. }
                     | Command::Scenario { .. }
                     | Command::Mcp { .. }
                     | Command::BrowserCompanion { .. }
