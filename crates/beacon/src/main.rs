@@ -702,6 +702,21 @@ enum ScenarioCommand {
     ReplayEstimateNetwork { result: PathBuf },
     /// Recompute and verify a layered run from exported JSON.
     ReplayLayered { result: PathBuf },
+    /// Compare holdings and flag concentrated positions.
+    PortfolioOverlap {
+        #[arg(long, value_name = "FILE")]
+        input: PathBuf,
+        #[arg(long, value_name = "NEW_CSV")]
+        csv: Option<PathBuf>,
+    },
+    /// Verify a saved portfolio overlap report.
+    ReplayPortfolioOverlap { result: PathBuf },
+    /// Prepare the June 2025 bank portfolio case from the original EBA sovereign CSV.
+    PrepareEbaPortfolios {
+        source_csv: PathBuf,
+        #[arg(long, value_name = "NEW_JSON")]
+        output: PathBuf,
+    },
 }
 
 fn main() -> Result<()> {
@@ -775,6 +790,23 @@ fn main() -> Result<()> {
             }
             ScenarioCommand::ReplayLayered { result } => {
                 print_json(&scenarios::replay_layers(&result)?)
+            }
+            ScenarioCommand::PortfolioOverlap { input, csv } => {
+                let report = scenarios::run_portfolio_overlap(&input)?;
+                if let Some(path) = csv {
+                    export::write_bytes(report.pairs_csv()?.as_bytes(), &path)?;
+                }
+                print_json(&report)
+            }
+            ScenarioCommand::ReplayPortfolioOverlap { result } => {
+                print_json(&scenarios::replay_portfolio_overlap(&result)?)
+            }
+            ScenarioCommand::PrepareEbaPortfolios { source_csv, output } => {
+                use beacon_core::portfolio::{Report, eba};
+                let bytes = store::read_bounded(&source_csv, eba::MAX_BYTES)?;
+                let report = Report::run(eba::prepare(&bytes)?)?;
+                export::write_json(&report.case, &output)?;
+                print_json(&report.quality)
             }
         },
         Some(Command::Backup { command }) => {

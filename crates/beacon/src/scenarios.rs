@@ -3,6 +3,7 @@ use std::path::Path;
 use anyhow::Result;
 use beacon_core::calibration;
 use beacon_core::layered::{LayeredInput, LayeredRun, Settings};
+use beacon_core::portfolio;
 
 use crate::store::read_bounded;
 
@@ -128,4 +129,15 @@ pub fn replay_estimate_network(path: &Path) -> Result<beacon_core::estimation::R
     let exported: beacon_core::estimation::Run =
         serde_json::from_slice(&read_bounded(path, 256 * 1024 * 1024)?)?;
     Ok(exported.replay()?)
+}
+
+pub fn run_portfolio_overlap(path: &Path) -> Result<portfolio::Report> {
+    let case = serde_json::from_slice(&read_bounded(path, portfolio::MAX_INPUT_BYTES)?)?;
+    Ok(portfolio::Report::run(case)?)
+}
+
+pub fn replay_portfolio_overlap(path: &Path) -> Result<portfolio::Report> {
+    let report: portfolio::Report =
+        serde_json::from_slice(&read_bounded(path, portfolio::MAX_REPORT_BYTES)?)?;
+    Ok(report.replay()?)
 }
