@@ -208,7 +208,7 @@
               </li>
               <li>
                 <div><h3>US consumer price history</h3><p>Monthly snapshots show what inflation data was available then. Use the workbook to test forecasts on later releases.</p><small>Federal Reserve Bank of Philadelphia · Seasonally adjusted index</small></div>
-                <div class="source-controls"><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi">Get the workbook</a><a href="#forecast">Open forecast checks</a></div>
+                <div class="source-controls"><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi">Get the workbook</a><a href="#forecast">Open research benchmarks</a></div>
               </li>
               <li>
                 <div><h3>US monetary policy releases</h3><p>Read Federal Reserve announcements with their publication date and when BEACON received them.</p><small>Federal Reserve Board · Headlines</small></div>
@@ -457,7 +457,7 @@
             </div>
             <p class="quiet">BEACON needs about 16 months of earlier sessions before it can score a day. Use the full history to check past stress episodes.</p>
             <div class="actions">
-              <button class="primary">Collect and train</button>
+              <button class="primary">Build funding stress map</button>
               <button id="liquidity-stop" type="button" hidden>Stop collection</button>
             </div>
             <progress id="liquidity-progress" aria-label="Funding data collected" hidden></progress>
@@ -468,7 +468,8 @@
             </details>
             <details>
               <summary>Method and model card</summary>
-              <p>The model compares six signals in the United States and five in the euro area with eight similar earlier trading sessions (nearest neighbors). It learns from 252 sessions and sets the alert level from a separate group of 60 sessions.</p>
+              <p>The model compares six signals in the United States and five in the euro area with eight similar earlier observations (nearest neighbors). Check individual trading sessions or three-session patterns.</p>
+              <p>Fitting and alert setting use different earlier dates. The pattern view compares both methods on the same dates.</p>
               <p>The New York Fed and European Central Bank provide the source data. The calculation runs on your device. Historical data may include later corrections.</p>
               <p>Alert levels vary by market. The map covers wholesale funding conditions and uses one point per market.</p>
             </details>
@@ -481,6 +482,12 @@
             <div id="liquidity-digest" class="quiet"></div>
             <div id="liquidity-map-content">
               <div class="map-controls">
+                <label id="liquidity-view-picker" hidden>Map view
+                  <select id="liquidity-view">
+                    <option value="daily">Single session</option>
+                    <option value="pattern">Three-session pattern</option>
+                  </select>
+                </label>
                 <label>Market date <input id="liquidity-day" type="date" aria-describedby="liquidity-calendar"></label>
                 <button id="liquidity-previous" type="button" aria-label="Previous observed date">Previous</button>
                 <button id="liquidity-next" type="button" aria-label="Next observed date">Next</button>
@@ -588,7 +595,7 @@
 
       <section id="forecast" hidden>
         <header class="section-head">
-          <h1>Test forecasts on later data</h1>
+          <h1>Monthly forecast benchmarks</h1>
           <p>Compare simple predictions on the same dates using the records available at each cutoff.</p>
         </header>
         <div class="columns">
@@ -611,7 +618,7 @@
             <section id="forecast-result" class="result" hidden>
               <header class="section-toolbar"><h2>Errors on later releases</h2><button id="forecast-save">Save replayable JSON</button></header>
               <div id="forecast-summary"></div>
-              <details><summary>Dates, exclusions and upstream evidence</summary><div id="forecast-proof"></div></details>
+              <details><summary>Technical benchmarks, dates and checksums</summary><div id="forecast-proof"></div></details>
             </section>
           </section>
           <aside aria-labelledby="forecast-source">

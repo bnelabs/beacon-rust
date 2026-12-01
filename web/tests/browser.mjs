@@ -131,13 +131,13 @@ test("the Fed borrowing archive works offline in an iPhone browser", { timeout: 
 async function collectFunding(page) {
   await page.getByLabel("Collect from").fill(fundingSelection.from);
   await page.getByLabel("Collect through").fill(fundingSelection.through);
-  await page.getByRole("button", { name: "Collect and train" }).click();
+  await page.getByRole("button", { name: "Build funding stress map" }).click();
   await page.waitForFunction(() => {
     const status = document.querySelector("#liquidity-status");
     return status?.classList.contains("error") || status?.textContent.includes("Saved in this browser workspace.");
   }, undefined, { timeout: 18_000 });
   assert.equal(await page.locator("#liquidity-status").textContent(),
-    "Collection and training complete. Saved in this browser workspace.");
+    "Funding stress map is ready. Saved in this browser workspace.");
 }
 
 test("liquidity collects both markets, trains in WebAssembly and reopens the map offline", { timeout: 45_000 }, async () => {
@@ -170,7 +170,7 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
       page.waitForEvent("download"), page.getByRole("button", { name: "Export result" }).click(),
     ]);
     const fit = JSON.parse(await readFile(await exported.path(), "utf8"));
-    assert.equal(fit.recipe, "funding-neighbors-1.0.0");
+    assert.equal(fit.recipe, "funding-neighbors-2.0.0");
     assert.equal(fit.input.batches.length, 14);
     assert.equal(fit.markets[0].features.length, 6);
     assert.equal(fit.markets[1].features.length, 5);
@@ -178,6 +178,8 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
       assert.ok(market.sessions.length > 100);
       assert.ok(market.fits.every((entry) =>
         entry.training_through < entry.calibration_from && entry.calibration_through < entry.first_score));
+      assert.ok(market.patterns.scores.length > 100);
+      assert.ok(market.patterns.scores.every(({ days, fit }) => days[0] > market.patterns.fits[fit].calibration_through));
     }
     await cards.nth(0).getByText("Show closest earlier sessions", { exact: true }).click();
     const neighbors = cards.nth(0).getByRole("table", { name: "Closest earlier trading sessions" });
@@ -185,6 +187,13 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
     assert.equal(await neighbors.locator("tbody tr").count(), 8);
     await cards.nth(0).getByText("Matched 6 funding signals.", { exact: false }).waitFor();
     await page.screenshot({ path: "dist/browser-review/liquidity-desktop.png", fullPage: true });
+    await page.getByLabel("Map view").selectOption("pattern");
+    await cards.nth(0).getByText("Sessions used · 2023-03-13, 2023-03-14, 2023-03-15").waitFor();
+    await cards.nth(0).getByText("Unusual", { exact: true }).waitFor();
+    await page.getByLabel("Market date").fill("2023-03-17");
+    await cards.nth(0).getByText("No score", { exact: true }).waitFor();
+    await page.getByLabel("Market date").fill(stressDay);
+    await page.screenshot({ path: "dist/browser-review/liquidity-patterns.png", fullPage: true });
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await context.setOffline(true);
     await page.reload();
@@ -192,6 +201,8 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
     assert.equal(await page.getByLabel("Collect through").inputValue(), fundingSelection.through);
     await page.getByLabel("Market date").fill(stressDay);
     await cards.nth(0).getByText("Unusual", { exact: true }).waitFor();
+    await page.getByLabel("Map view").selectOption("pattern");
+    await cards.nth(0).getByText("Sessions used · 2023-03-13, 2023-03-14, 2023-03-15").waitFor();
     assert.equal(requests.length, 14);
     await page.getByText("Open a saved funding report", { exact: true }).click();
     await page.getByLabel("Funding report (JSON)").setInputFiles({
@@ -236,6 +247,8 @@ for (const [phone, engine] of [["iPhone 15", webkit], ["Pixel 7", chromium]]) {
       await page.getByRole("heading", { name: "Liquidity stress", exact: true }).waitFor();
       await collectFunding(page);
       await page.getByLabel("Market date").fill(stressDay);
+      await page.locator("#liquidity-day-results article").first().getByText("Unusual", { exact: true }).waitFor();
+      await page.getByLabel("Map view").selectOption("pattern");
       await page.locator("#liquidity-day-results article").first().getByText("Unusual", { exact: true }).waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: "dist/browser-review/liquidity-" + phone.split(" ")[0].toLowerCase() + ".png", fullPage: true });

@@ -1,7 +1,9 @@
 //! Retrospective detection of unusual daily wholesale funding conditions.
+mod patterns;
 mod sources;
 pub mod weekly;
 
+pub use patterns::{PatternCounts, PatternFit, PatternReview, PatternScore};
 use sources::Signal;
 pub use sources::{Batch, Part, Request, plan};
 
@@ -10,7 +12,8 @@ use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
 
-pub const RECIPE: &str = "funding-neighbors-1.0.0";
+pub const RECIPE: &str = "funding-neighbors-2.0.0";
+const DAILY_RECIPE: &str = "funding-neighbors-1.0.0";
 const TRAIN: usize = 252;
 const CALIBRATE: usize = 60;
 const VOLUME_HISTORY: usize = 20;
@@ -99,7 +102,11 @@ pub struct Report {
 }
 
 impl Report {
-    pub fn fit(mut input: Input) -> Result<Self> {
+    pub fn fit(input: Input) -> Result<Self> {
+        Self::fit_for_recipe(input, RECIPE)
+    }
+
+    fn fit_for_recipe(mut input: Input, recipe: &str) -> Result<Self> {
         input.validate()?;
         input.selection.markets.sort_unstable();
         input.batches.sort_by_key(|batch| batch.part);
@@ -107,11 +114,11 @@ impl Report {
             .selection
             .markets
             .iter()
-            .map(|&market| fit_market(market, &input.batches))
+            .map(|&market| fit_market(market, &input.batches, recipe == RECIPE))
             .collect();
         let episodes = episodes(&markets);
         Ok(Self {
-            recipe: RECIPE.into(),
+            recipe: recipe.into(),
             input_sha256: digest(&input)?,
             input,
             markets,
@@ -120,12 +127,14 @@ impl Report {
     }
 
     pub fn replay(&self) -> Result<Self> {
-        if self.recipe != RECIPE || digest(&self.input)? != self.input_sha256 {
+        if !matches!(self.recipe.as_str(), RECIPE | DAILY_RECIPE)
+            || digest(&self.input)? != self.input_sha256
+        {
             return Err(invalid(
                 "The liquidity model version or input checksum differs from the saved report.",
             ));
         }
-        let verified = Self::fit(self.input.clone())?;
+        let verified = Self::fit_for_recipe(self.input.clone(), &self.recipe)?;
         if &verified != self {
             return Err(invalid("The saved liquidity result did not reproduce."));
         }
@@ -283,6 +292,8 @@ pub struct MarketResult {
     pub excluded: Vec<Exclusion>,
     pub fits: Vec<FitWindow>,
     pub sessions: Vec<Session>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patterns: Option<PatternReview>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -324,6 +335,7 @@ pub enum ExclusionReason {
     UnorderedRates,
 }
 
+#[derive(Clone)]
 struct SessionValues {
     day: NaiveDate,
     values: Vec<f64>,
@@ -431,7 +443,7 @@ fn prepare_market(market: Market, batches: &[Batch]) -> MarketHistory {
     }
 }
 
-fn fit_market(market: Market, batches: &[Batch]) -> MarketResult {
+fn fit_market(market: Market, batches: &[Batch], include_patterns: bool) -> MarketResult {
     let MarketHistory {
         source_fields,
         withheld_fields,
@@ -441,6 +453,7 @@ fn fit_market(market: Market, batches: &[Batch]) -> MarketResult {
     } = prepare_market(market, batches);
     let features = features(market);
     let (fits, sessions) = walk_forward(&features, &ready);
+    let patterns = include_patterns.then(|| patterns::review(&features, &ready, &excluded, &fits));
     MarketResult {
         market,
         features,
@@ -450,6 +463,7 @@ fn fit_market(market: Market, batches: &[Batch]) -> MarketResult {
         excluded,
         fits,
         sessions,
+        patterns,
     }
 }
 
@@ -503,19 +517,22 @@ impl Model {
     }
 
     fn score(&self, point: &[f64]) -> f64 {
-        let mut distances: Vec<_> = self
-            .training
-            .iter()
-            .map(|neighbor| squared_distance(neighbor, point))
-            .collect();
-        let (closest, _, _) = distances.select_nth_unstable_by(NEIGHBORS, f64::total_cmp);
-        closest.sort_unstable_by(f64::total_cmp);
-        rounded((closest.iter().sum::<f64>() / (point.len() * NEIGHBORS) as f64).sqrt())
+        nearest_score(&self.training, point)
     }
 
     fn rate_distance(&self, values: &[f64]) -> f64 {
         rounded((values[0] - self.scales[0].0).abs())
     }
+}
+
+fn nearest_score(training: &[Vec<f64>], point: &[f64]) -> f64 {
+    let mut distances: Vec<_> = training
+        .iter()
+        .map(|neighbor| squared_distance(neighbor, point))
+        .collect();
+    let (closest, _, _) = distances.select_nth_unstable_by(NEIGHBORS, f64::total_cmp);
+    closest.sort_unstable_by(f64::total_cmp);
+    rounded((closest.iter().sum::<f64>() / (point.len() * NEIGHBORS) as f64).sqrt())
 }
 
 fn squared_distance(left: &[f64], right: &[f64]) -> f64 {

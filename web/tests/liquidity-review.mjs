@@ -5,7 +5,7 @@ import { collect_liquidity, dispatch, initSync } from "../../dist/site/pkg/beaco
 
 initSync({ module: readFileSync(new URL("../../dist/site/pkg/beacon_wasm_bg.wasm", import.meta.url)) });
 const run = (request) => JSON.parse(dispatch(JSON.stringify(request)));
-const selection = { from: "2018-04-03", through: "2024-12-31", markets: ["us", "euro_area"] };
+const selection = { from: "2018-04-03", through: "2026-10-31", markets: ["us", "euro_area"] };
 const stressDay = "2019-09-17";
 const requests = run({ action: "liquidity_plan", selection });
 const collectionStarted = performance.now();
@@ -54,15 +54,54 @@ assert.equal(explanation.neighbors.length, 8);
 assert.ok(explanation.neighbors.every(({ day }) => day >= explanation.training_from && day <= explanation.training_through));
 assert.ok(explanation.training_through < explanation.threshold_from && explanation.threshold_through < explanation.day);
 assert.ok(alternativeSecured, "Expected the official secured response containing the repo shock");
-const counterfactual = run({
-  action: "explain_liquidity", input: {
-    selection,
-    batches: batches.map((batch) => batch.part.source === alternativeSecured.part.source
-      && batch.part.from === alternativeSecured.part.from ? alternativeSecured : batch),
-  }, market: "us", day: stressDay,
-});
+const alternativeInput = { selection, batches: batches.map((batch) => batch.part.source === alternativeSecured.part.source
+  && batch.part.from === alternativeSecured.part.from ? alternativeSecured : batch) };
+const counterfactual = run({ action: "explain_liquidity", input: alternativeInput, market: "us", day: stressDay });
 assert.equal(counterfactual.alert_above, explanation.alert_above);
 assert.notEqual(counterfactual.score, explanation.score, "Changing trading volume alone must change the score");
+const alternative = run({ action: "fit_liquidity", input: alternativeInput });
+const pattern = us.patterns.scores.find(({ days }) => days.at(-1) === stressDay);
+const alteredPattern = alternative.markets[0].patterns.scores.find(({ days }) => days.at(-1) === stressDay);
+assert.equal(pattern.alert, true);
+assert.notEqual(alteredPattern.score, pattern.score);
+assert.deepEqual(alternative.markets[0].patterns.fits[alteredPattern.fit], us.patterns.fits[pattern.fit]);
+for (const market of report.markets) {
+  const scores = market.patterns.scores;
+  assert.ok(scores.length > 1_000, "Expected years of matched sessions in either market");
+  for (const { days, fit, score, alert, single_day_score, single_day_alert } of scores) {
+    const window = market.patterns.fits[fit];
+    assert.ok(window.training_through < window.calibration_from && window.calibration_through < days[0]);
+    assert.ok(window.training_patterns >= 200 && window.calibration_patterns >= 45);
+    assert.ok(Number.isFinite(score) && Number.isFinite(single_day_score));
+    assert.equal(alert, score > window.alert_above);
+    assert.equal(single_day_alert, single_day_score > window.single_day_alert_above);
+  }
+}
+function compareWindow(market, { id, from, through }) {
+  const contains = (day) => from <= day && day <= through;
+  const rows = market.patterns.scores.filter(({ days }) => contains(days.at(-1)));
+  const flagged = rows.filter(({ alert }) => alert);
+  const single = rows.filter(({ single_day_alert }) => single_day_alert);
+  return {
+    id, market: market.market, from, through,
+    daily_available: market.sessions.filter(({ day }) => contains(day)).length,
+    paired_scored: rows.length, pattern_alerts: flagged.length, single_day_alerts: single.length,
+    first_pattern_alert: flagged[0]?.days.at(-1) ?? null,
+    first_single_day_alert: single[0]?.days.at(-1) ?? null,
+  };
+}
+const matched = report.markets.flatMap((market) => {
+  const windows = [
+    { id: "overall", from: selection.from, through: selection.through },
+    { id: "later_evaluation", from: "2025-01-01", through: selection.through },
+    ...report.episodes.filter(({ id, market: selected }) => id !== "comparison" && selected === market.market),
+  ];
+  if (market.market === "us") {
+    windows.push({ id: "april_2025", from: "2025-04-02", through: "2025-04-16" },
+      { id: "late_2025", from: "2025-09-24", through: "2025-12-31" });
+  }
+  return windows.map((window) => compareWindow(market, window));
+});
 const evidence = {
   recipe: report.recipe, input_sha256: report.input_sha256, selection,
   timing_ms: { collection: collection_ms, fit: fit_ms, replay: replay_ms },
@@ -77,10 +116,12 @@ const evidence = {
   })),
   episodes: report.episodes,
   repo_2019_09_17: { session: repo, fit: us.fits[repo.fit], explanation },
+  three_session_comparison: matched,
+  repo_pattern: { pattern, fit: us.patterns.fits[pattern.fit], changed_volume_score: alteredPattern.score },
 };
 mkdirSync("dist/liquidity-review", { recursive: true });
 writeFileSync("dist/liquidity-review/evidence.json", JSON.stringify(evidence, null, 2) + "\n");
 console.log(JSON.stringify({
-  markets: evidence.markets, episodes: evidence.episodes, repo_2019_09_17: explanation,
+  markets: evidence.markets, three_session_comparison: matched, repo_pattern: evidence.repo_pattern,
   timing_ms: evidence.timing_ms, volume_check: evidence.volume_check,
 }, null, 2));

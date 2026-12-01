@@ -126,6 +126,34 @@ function marketCard({ market, session, exclusion, result }, day, explain) {
   return card;
 }
 
+function patternCard({ market, pattern, result }) {
+  const card = item("article", undefined, "liquidity-market");
+  const header = item("header");
+  const label = pattern?.alert ? "Unusual" : pattern ? "Within range" : "No score";
+  header.append(item("h3", names[market]), item("strong", label, pattern?.alert ? "is-stress" : ""));
+  card.append(header);
+  if (!pattern) {
+    card.append(item("p", "This check needs three complete sessions and enough earlier matching data.", "quiet"));
+    return card;
+  }
+  card.append(item("p", "Sessions used · " + pattern.days.join(", ")));
+  card.append(item("p", pattern.single_day_alert
+    ? "The single-session comparison flagged this date."
+    : "The single-session comparison placed this date within range.", "quiet"));
+  const fit = result.patterns.fits[pattern.fit];
+  const details = item("details");
+  details.append(item("summary", "Scores and earlier fitting windows"),
+    table("Scores on the same date", ["Method", "Score", "Alert above"], [
+      ["Three sessions", pattern.score.toFixed(4), fit.alert_above.toFixed(4)],
+      ["Single session", pattern.single_day_score.toFixed(4), fit.single_day_alert_above.toFixed(4)],
+    ]),
+    item("p", "Fitted on " + fit.training_patterns + " patterns from " + fit.training_from + " to " + fit.training_through
+      + ". Set the alert level on " + fit.calibration_patterns + " patterns from " + fit.calibration_from + " to "
+      + fit.calibration_through + ".", "quiet"));
+  card.append(details);
+  return card;
+}
+
 export function liquidityWorkbench({ run, download, currentWorkspace }) {
   const form = get("form");
   const submit = form.querySelector("button.primary");
@@ -134,6 +162,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   const readout = get("status");
   const calendar = get("day");
   const canvas = get("map");
+  const view = get("view");
+  const buildLabel = "Build funding stress map";
   const today = new Date().toISOString().slice(0, 10);
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   get("from").max = yesterday;
@@ -155,7 +185,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   }
 
   function draw() {
-    if (outlines) showMap(canvas, outlines, rows);
+    if (outlines) showMap(canvas, outlines, rows.map(({ market, session, pattern }) =>
+      ({ market, session: view.value === "pattern" ? pattern : session })));
   }
 
   function setDay(value) {
@@ -168,16 +199,21 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     rows = report.markets.map((result) => ({
       market: result.market, result, session: result.sessions.find(({ day }) => day === value),
       exclusion: result.excluded.find(({ day }) => day === value),
+      pattern: result.patterns?.scores.find(({ days }) => days.at(-1) === value),
     }));
     const input = report.input;
     const explain = (market, day) => run({ action: "explain_liquidity", input, market, day });
-    get("day-results").replaceChildren(...rows.map((row) => marketCard(row, value, explain)));
+    get("day-results").replaceChildren(...rows.map((row) =>
+      view.value === "pattern" ? patternCard(row) : marketCard(row, value, explain)));
     draw();
   }
 
   function render(next) {
     report = next;
     output.hidden = false;
+    const canShowPatterns = next.markets.some(({ patterns }) => patterns);
+    get("view-picker").hidden = !canShowPatterns;
+    if (!canShowPatterns) view.value = "daily";
     const { from, through, markets } = next.input.selection;
     get("from").value = from;
     get("through").value = through;
@@ -197,27 +233,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       outlines = result;
       draw();
     }).catch(() => { if (report === current) get("calendar").textContent += " Map outlines could not load."; });
-    get("episodes").replaceChildren(...next.episodes.map((episode) => {
-      const entry = item("article", undefined, "liquidity-episode");
-      const header = item("div");
-      header.append(item("h3", episode.name), item("p", names[episode.market] + " · " + episode.from + " to " + episode.through, "quiet"));
-      const outcome = episode.sessions ? episode.alerts + " of " + episode.sessions + " sessions flagged" : "No sessions scored";
-      const button = item("button", outcome);
-      button.type = "button";
-      button.disabled = !episode.sessions;
-      button.addEventListener("click", () => {
-        const results = next.markets.find(({ market }) => market === episode.market);
-        setDay(episode.first_alert ?? results.sessions.find(({ day }) => day >= episode.from && day <= episode.through).day);
-        calendar.focus();
-      });
-      entry.append(header, button);
-      if (episode.source) {
-        const reference = item("a", "Published review");
-        reference.href = episode.source;
-        header.append(reference);
-      }
-      return entry;
-    }));
+    showEpisodes();
 
     const proof = get("proof");
     const quality = next.markets.map((market) => [
@@ -233,15 +249,55 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       [names[market.market], day, reasons[reason], missing.map((signal) => signal.replaceAll("_", " ")).join(", ") || "—"]));
     const checks = next.episodes.map((episode) =>
       [episode.name, names[episode.market], episode.sessions, episode.alerts, episode.spread_only_alerts]);
+    const patternCoverage = next.markets.filter(({ patterns }) => patterns).map(({ market, sessions, patterns }) => [
+      names[market], sessions.length, patterns.scores.length, patterns.scores.filter(({ alert }) => alert).length,
+      patterns.scores.filter(({ single_day_alert }) => single_day_alert).length,
+    ]);
     const receipts = next.input.batches.map(({ part, raw_sha256, observations, retrieved_at }) =>
       [sources[part.source], part.from + " to " + part.through, observations.length, retrieved_at, raw_sha256]);
     const checksums = item("p", "Model " + next.recipe + " · Input SHA-256 " + next.input_sha256, "quiet liquidity-hash");
     proof.replaceChildren(checksums,
       table("Data coverage", ["Market", "Source fields", "Unavailable fields", "Complete sessions before scoring", "Excluded dates"], quality),
+      ...(patternCoverage.length ? [table("Three-session comparison", ["Market", "Daily report scored",
+        "Scored by both comparison methods", "Three-session alerts", "Single-session alerts"], patternCoverage)] : []),
       table("Historical checks against a one-spread rule", ["Window", "Market", "Sessions", "Model alerts", "Rule alerts"], checks),
       table("Earlier fitting periods", ["Market", "Training", "Setting alert level", "Later sessions", "Alert above"], fitRows),
       table("Unscored dates with partial or special data", ["Market", "Date", "Reason", "Missing fields"], missing),
       table("Provider receipts", ["Source", "Period", "Fields", "Collected at (UTC)", "Response SHA-256"], receipts));
+  }
+
+  function showEpisodes() {
+    if (!report) return;
+    get("episodes").replaceChildren(...report.episodes.map((episode) => {
+      const entry = item("article", undefined, "liquidity-episode");
+      const header = item("div");
+      header.append(item("h3", episode.name), item("p", names[episode.market] + " · " + episode.from + " to " + episode.through, "quiet"));
+      const result = report.markets.find(({ market }) => market === episode.market);
+      const inEpisode = (day) => day >= episode.from && day <= episode.through;
+      const patterns = view.value === "pattern"
+        ? (result.patterns?.scores ?? []).filter(({ days }) => inEpisode(days.at(-1))) : undefined;
+      const scored = patterns?.length ?? episode.sessions;
+      const alerts = patterns?.filter(({ alert }) => alert).length ?? episode.alerts;
+      if (patterns?.length) header.append(item("p", "Single session on the same dates · "
+        + patterns.filter(({ single_day_alert }) => single_day_alert).length + " flagged", "quiet"));
+      const button = item("button", scored ? alerts + " of " + scored + " sessions flagged" : "No sessions scored");
+      button.type = "button";
+      button.disabled = !scored;
+      button.addEventListener("click", () => {
+        const date = patterns
+          ? (patterns.find(({ alert }) => alert) ?? patterns[0]).days.at(-1)
+          : episode.first_alert ?? result.sessions.find(({ day }) => inEpisode(day)).day;
+        setDay(date);
+        calendar.focus();
+      });
+      entry.append(header, button);
+      if (episode.source) {
+        const reference = item("a", "Published review");
+        reference.href = episode.source;
+        header.append(reference);
+      }
+      return entry;
+    }));
   }
 
   form.addEventListener("submit", async (event) => {
@@ -285,14 +341,14 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       }
       operation.signal.throwIfAborted();
       get("stop").hidden = true;
-      status("Training on earlier sessions and checking later dates…");
+      status("Fitting earlier funding sessions and checking later dates…");
       const result = await run({ action: "fit_liquidity", input: { selection, batches: collected } });
       operation.signal.throwIfAborted();
       if (currentWorkspace() !== workspace) return;
       render(result);
       resume = undefined;
       const noScores = result.markets.every(({ sessions }) => !sessions.length);
-      const message = noScores ? "Collect a longer range to score later dates." : "Collection and training complete.";
+      const message = noScores ? "Collect a longer range to score later dates." : "Funding stress map is ready.";
       try {
         await updateWorkspace(workspace, (_state, record) => { record.liquidity_report = result; });
         if (currentWorkspace() === workspace) status(message + " Saved in this browser workspace.");
@@ -301,14 +357,14 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       }
     } catch (error) {
       if (currentWorkspace() === workspace) {
-        status(operation.signal.aborted ? "Collection stopped. Choose Collect and train to resume."
-          : error.message + (collected.length ? " Choose Collect and train to resume." : ""), !operation.signal.aborted);
+        status(operation.signal.aborted ? "Collection stopped. Choose " + buildLabel + " to resume."
+          : error.message + (collected.length ? " Choose " + buildLabel + " to resume." : ""), !operation.signal.aborted);
       }
     } finally {
       if (running === operation) {
         running = undefined;
         submit.disabled = false;
-        submit.textContent = "Collect and train";
+        submit.textContent = buildLabel;
         get("file").disabled = false;
         indicator.hidden = true;
         get("stop").hidden = true;
@@ -348,6 +404,10 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   });
 
   get("stop").addEventListener("click", () => running?.abort());
+  view.addEventListener("change", () => {
+    setDay(calendar.value);
+    showEpisodes();
+  });
   calendar.addEventListener("change", () => setDay(calendar.value));
   calendar.addEventListener("input", () => setDay(calendar.value));
   get("next").addEventListener("click", () => setDay(dates.find((date) => date > calendar.value)));
@@ -381,12 +441,13 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       report = undefined;
       dates = [];
       rows = [];
+      view.value = "daily";
       output.hidden = true;
       status("");
       if (running) {
         running = undefined;
         submit.disabled = false;
-        submit.textContent = "Collect and train";
+        submit.textContent = buildLabel;
         get("file").disabled = false;
         indicator.hidden = true;
         get("stop").hidden = true;

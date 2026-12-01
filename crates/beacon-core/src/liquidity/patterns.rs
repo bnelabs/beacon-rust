@@ -1,0 +1,176 @@
+use super::{Exclusion, Feature, FitWindow, Model, SessionValues, alert_quantile, deviations};
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+use std::ops::RangeInclusive;
+
+const LENGTH: usize = 3;
+const MIN_TRAINING: usize = 200;
+const MIN_CALIBRATION: usize = 45;
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatternReview {
+    pub fits: Vec<PatternFit>,
+    pub scores: Vec<PatternScore>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatternFit {
+    pub training_from: NaiveDate,
+    pub training_through: NaiveDate,
+    pub training_patterns: usize,
+    pub calibration_from: NaiveDate,
+    pub calibration_through: NaiveDate,
+    pub calibration_patterns: usize,
+    pub alert_above: f64,
+    pub single_day_alert_above: f64,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatternScore {
+    pub days: [NaiveDate; LENGTH],
+    pub fit: usize,
+    pub score: f64,
+    pub alert: bool,
+    pub single_day_score: f64,
+    pub single_day_alert: bool,
+}
+
+#[derive(Default, Serialize)]
+pub struct PatternCounts {
+    pub scored: usize,
+    pub pattern_alerts: usize,
+    pub single_day_alerts: usize,
+    pub first_pattern_alert: Option<NaiveDate>,
+    pub first_single_day_alert: Option<NaiveDate>,
+}
+
+impl PatternScore {
+    pub fn day(&self) -> NaiveDate {
+        self.days[LENGTH - 1]
+    }
+}
+
+impl PatternReview {
+    pub fn on(&self, day: NaiveDate) -> Option<&PatternScore> {
+        self.scores
+            .binary_search_by_key(&day, PatternScore::day)
+            .ok()
+            .map(|index| &self.scores[index])
+    }
+
+    pub fn count(&self, dates: RangeInclusive<NaiveDate>) -> PatternCounts {
+        let mut counts = PatternCounts::default();
+        for score in self
+            .scores
+            .iter()
+            .filter(|score| dates.contains(&score.day()))
+        {
+            counts.scored += 1;
+            if score.alert {
+                counts.pattern_alerts += 1;
+                counts.first_pattern_alert.get_or_insert(score.day());
+            }
+            if score.single_day_alert {
+                counts.single_day_alerts += 1;
+                counts.first_single_day_alert.get_or_insert(score.day());
+            }
+        }
+        counts
+    }
+}
+
+pub(super) fn review(
+    features: &[Feature],
+    sessions: &[SessionValues],
+    excluded: &[Exclusion],
+    daily_fits: &[FitWindow],
+) -> PatternReview {
+    let mut result = PatternReview {
+        fits: Vec::new(),
+        scores: Vec::new(),
+    };
+    for daily in daily_fits {
+        let training_start = sessions.partition_point(|session| session.day < daily.training_from);
+        let calibration_start =
+            sessions.partition_point(|session| session.day < daily.calibration_from);
+        let test_start = sessions.partition_point(|session| session.day < daily.first_score);
+        let test_end = sessions.partition_point(|session| session.day <= daily.last_score);
+
+        let training = complete_patterns(&sessions[training_start..calibration_start], excluded);
+        // Working backwards from the first scored day still uses two earlier sessions.
+        // Keep them out of threshold fitting, and keep its patterns outside the training block.
+        let calibration = complete_patterns(
+            &sessions[calibration_start..test_start - (LENGTH - 1)],
+            excluded,
+        );
+        if training.len() < MIN_TRAINING || calibration.len() < MIN_CALIBRATION {
+            continue;
+        }
+
+        let endpoints: Vec<_> = training
+            .iter()
+            .map(|path| path[LENGTH - 1].clone())
+            .collect();
+        let model = Model::from_training(features, &endpoints);
+        let patterns: Vec<_> = training.iter().map(|path| vector(&model, path)).collect();
+        let score_pattern = |path| super::nearest_score(&patterns, &vector(&model, path));
+        let score_day = |path: &[SessionValues]| {
+            model.score(&deviations(&model.scales, &path[LENGTH - 1].values))
+        };
+        let alert_above = alert_quantile(calibration.iter().copied().map(score_pattern));
+        let single_day_alert_above = alert_quantile(calibration.iter().copied().map(score_day));
+
+        let fit = result.fits.len();
+        result.fits.push(PatternFit {
+            training_from: training[0][0].day,
+            training_through: training[training.len() - 1][LENGTH - 1].day,
+            training_patterns: training.len(),
+            calibration_from: calibration[0][0].day,
+            calibration_through: calibration[calibration.len() - 1][LENGTH - 1].day,
+            calibration_patterns: calibration.len(),
+            alert_above,
+            single_day_alert_above,
+        });
+        for path in complete_patterns(&sessions[test_start - (LENGTH - 1)..test_end], excluded) {
+            let score = score_pattern(path);
+            let single_day_score = score_day(path);
+            result.scores.push(PatternScore {
+                days: std::array::from_fn(|index| path[index].day),
+                fit,
+                score,
+                alert: score > alert_above,
+                single_day_score,
+                single_day_alert: single_day_score > single_day_alert_above,
+            });
+        }
+    }
+    result
+}
+
+fn complete_patterns<'a>(
+    sessions: &'a [SessionValues],
+    excluded: &[Exclusion],
+) -> Vec<&'a [SessionValues]> {
+    sessions
+        .windows(LENGTH)
+        .filter(|path| {
+            let first = path[0].day;
+            let last = path[LENGTH - 1].day;
+            let next_exclusion =
+                excluded.get(excluded.partition_point(|exclusion| exclusion.day < first));
+            next_exclusion.is_none_or(|exclusion| exclusion.day > last)
+                && path
+                    .windows(2)
+                    .all(|pair| (pair[1].day - pair[0].day).num_days() <= 4)
+        })
+        .collect()
+}
+
+fn vector(model: &Model, path: &[SessionValues]) -> Vec<f64> {
+    path.iter()
+        .flat_map(|day| deviations(&model.scales, &day.values))
+        .collect()
+}

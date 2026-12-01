@@ -51,17 +51,20 @@ export function forecastChecks({ run, perform, download }) {
     const evidence = (interval) => interval
       ? decimal(interval.mean_difference) + " [" + decimal(interval.lower_95) + ", " + decimal(interval.upper_95) + "]"
       : "Reference";
+    const columns = ["Method", "Average error (" + unit + ")", "Inside its range", "Range width"];
+    const display = (row) => [labels[row.method], decimal(row.mean_absolute_error),
+      decimal(row.range_coverage * 100) + "%", decimal(row.mean_range_width)];
     get("summary").replaceChildren(
       text("p", result.evaluation_cases.length + " later months checked · " + result.calibration_cases.length
         + " earlier months used to set ranges · " + result.exclusions.length + " excluded."),
-      table("Prediction error and range coverage", ["Method", "Average error (" + unit + ")", "Inside its range", "Range width"],
-        result.metrics.map((row) => [labels[row.method], decimal(row.mean_absolute_error),
-          decimal(row.range_coverage * 100) + "%", decimal(row.mean_range_width)])),
+      table("Prediction error and range coverage", columns,
+        result.metrics.filter(({ method }) => method !== "previous_value_fit").map(display)),
     );
     get("proof").replaceChildren(
       text("p", series.provider + " · " + series.series_key + " · archived file received " + collected_at),
       text("p", "Source checksum " + source_sha256),
       text("p", "Comparison checksum " + result.input_sha256),
+      table("All monthly benchmark results", columns, result.metrics.map(display)),
       table("Difference in absolute error (95% interval)", ["Method", "Compared with last value", "Compared with AR(1)"],
         result.metrics.map((row) => [labels[row.method], evidence(row.difference_vs_last_value),
           evidence(row.difference_vs_previous_value)])),
