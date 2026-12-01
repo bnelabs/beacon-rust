@@ -205,7 +205,7 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
       const id = select.value;
       const workspaceId = currentWorkspace();
       const threshold = direction.value ? { direction: direction.value, amount: amount.valueAsNumber } : null;
-      const hours = !interval.disabled && interval.value ? Number(interval.value) : null;
+      const hours = interval.value ? Number(interval.value) : null;
       await updateWorkspace(workspaceId, async (state) => {
         const updated = await call("configure", { id, history: historyFor(state, id), threshold, interval: hours });
         replaceHistory(state, updated.history);
@@ -216,18 +216,17 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
       return "Rules saved for this workspace.";
     }, event.submitter);
   });
-  const today = new Date();
-  element("feed-through").value = today.toISOString().slice(0, 10);
-  today.setUTCDate(today.getUTCDate() - 45);
-  element("feed-from").value = today.toISOString().slice(0, 10);
   setInterval(tick, 30_000);
   document.addEventListener("visibilitychange", tick);
 
   return {
     open: (chosenId) => perform("feed-status", "Reading saved series…", async () => {
       const items = await feeds();
-      if (!select.options.length) select.replaceChildren(...items.map(({ contract }) =>
-        new Option(contract.title + " · " + contract.provider, contract.id)));
+      if (!select.options.length) {
+        select.replaceChildren(...items.map(({ contract }) =>
+          new Option(contract.title + " · " + contract.provider, contract.id)));
+        select.value = "nyfed-overnight-rrp";
+      }
       if (chosenId && items.some(({ contract }) => contract.id === chosenId)) select.value = chosenId;
       await inspect();
       void tick();
