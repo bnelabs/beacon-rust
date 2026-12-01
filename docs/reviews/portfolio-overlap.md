@@ -9,7 +9,7 @@ The study uses the EBA disclosure for 30 June 2025, published on 4 December 2025
 | Result | June 2025 case |
 | --- | ---: |
 | Gross positions among the retained institutions | €785.86 billion |
-| Concentration score after accounting for the number of institutions | 45.77% |
+| Shared holdings score after accounting for the number of institutions | 45.77% |
 | Institution pairs | 15 |
 | French positions held by institutions meeting the 25% cutoff | €61.30 billion |
 | Share of included French positions held by those institutions | 40.79% |

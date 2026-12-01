@@ -107,7 +107,7 @@ impl Panel {
                 ui.strong(format!("{:.2} {unit}", report.system.gross_exposure));
             });
             ui.group(|ui| {
-                ui.label(RichText::new("Concentration score").small().color(MUTED));
+                ui.label(RichText::new("Shared holdings score").small().color(MUTED));
                 ui.colored_label(
                     ACCENT,
                     format!("{:.1} / 100", report.system.normalized_crowding * 100.0),
@@ -124,6 +124,13 @@ impl Panel {
                 ));
             });
         });
+        ui.label(
+            RichText::new(
+                "The score rises when positions are spread more evenly across institutions.",
+            )
+            .small()
+            .color(MUTED),
+        );
         if report.quality.missing_positions > 0 {
             ui.label(
                 RichText::new(format!(

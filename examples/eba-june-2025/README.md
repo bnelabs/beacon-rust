@@ -14,4 +14,6 @@ beacon scenario replay-portfolio-overlap report.json
 beacon scenario prepare-eba-portfolios tr_sov.csv --output rebuilt-case.json
 ```
 
+The original CSV has SHA-256 `33e85cba051fac4d42c76272fb00b830cf26d9cab26398db32cc100135a0956c`. [Independent extraction and calculation check](https://github.com/bnelabs/beacon-rust/actions/runs/46561498393)
+
 The JSON retains the reported positions, explicit gaps, calculation settings and results for replay. The CSV lists every institution pair.
