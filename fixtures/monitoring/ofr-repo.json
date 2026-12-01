@@ -1,0 +1,27 @@
+{
+  "REPO-DVP_OV_OO-P": {
+    "metadata": {
+      "mnemonic": "REPO-DVP_OV_OO-P",
+      "description": {
+        "vintage": "Preliminary",
+        "subsetting": "Tenor",
+        "subtype": "Outstanding Volume"
+      },
+      "unit": { "name": "USD", "magnitude": 0 },
+      "schedule": {
+        "observation_frequency": "Daily",
+        "observation_period": "Single Day",
+        "seasonal_adjustment": "None"
+      }
+    },
+    "timeseries": {
+      "aggregation": [
+        ["2025-01-07", 1250000000000.25],
+        ["2025-01-08", 0],
+        ["2025-01-09", 550000000000],
+        ["2025-01-10", null]
+      ],
+      "disclosure_edits": [["2023-01-01", null], ["2025-01-09", null]]
+    }
+  }
+}

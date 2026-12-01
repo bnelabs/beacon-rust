@@ -258,7 +258,11 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
         Feed::FdicChaseDeposits
         | Feed::WorldBankUsBankCredit
         | Feed::CftcTreasuryNetShort
-        | Feed::NyFedOvernightRrp => {
+        | Feed::NyFedOvernightRrp
+        | Feed::OfrDvpOvernight
+        | Feed::OfrDvpOver30
+        | Feed::OfrDvpOvernightFinal
+        | Feed::OfrDvpOver30Final => {
             let request = public_request(feed, window).expect("bounded public feed");
             let call = agent
                 .get(request.url)

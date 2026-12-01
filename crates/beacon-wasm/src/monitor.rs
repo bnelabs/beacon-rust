@@ -48,7 +48,7 @@ pub(super) fn run(request: Request) -> Result<Value> {
     Ok(match request {
         Request::List => json!(Feed::ALL.map(|feed| json!({
             "feed": feed, "contract": feed.contract(), "display_title": feed.display_title(),
-            "description": feed.supervision_description(),
+            "description": feed.measure_description(),
             "direct": direct(feed), "snapshot": snapshot_feed(feed),
         }))),
         Request::Inspect {
@@ -191,6 +191,10 @@ fn direct(feed: Feed) -> bool {
             | Feed::FdicChaseDeposits
             | Feed::WorldBankUsBankCredit
             | Feed::CftcTreasuryNetShort
+            | Feed::OfrDvpOvernight
+            | Feed::OfrDvpOver30
+            | Feed::OfrDvpOvernightFinal
+            | Feed::OfrDvpOver30Final
     )
 }
 
@@ -251,7 +255,11 @@ fn provider_request(feed: Feed, window: Window) -> Option<Value> {
         | Feed::EcbBankLcr
         | Feed::EcbBankCet1
         | Feed::EcbBankNpl
-        | Feed::NyFedOvernightRrp => {
+        | Feed::NyFedOvernightRrp
+        | Feed::OfrDvpOvernight
+        | Feed::OfrDvpOver30
+        | Feed::OfrDvpOvernightFinal
+        | Feed::OfrDvpOver30Final => {
             json!(public_request(feed, window)?)
         }
         Feed::FredRrp => return None,

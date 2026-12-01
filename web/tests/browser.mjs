@@ -711,6 +711,86 @@ test("ECB supervision collects all three official histories and reopens offline 
   }
 });
 
+for (const [phone, engine] of [["iPhone 15", webkit], ["Pixel 7", chromium]]) {
+  test(phone + " follows all four official repo histories and opens them offline", {
+    timeout: 85_000, skip: process.env.REVIEW_OFR_REPO !== "true",
+  }, async () => {
+    const browser = await engine.launch();
+    try {
+      const context = await browser.newContext(devices[phone]);
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const feeds = [
+        ["ofr-repo-overnight-open", "US overnight and open repo (preliminary)", "REPO-DVP_OV_OO-P"],
+        ["ofr-repo-over-30d", "US repo over 30 days (preliminary)", "REPO-DVP_OV_G30-P"],
+        ["ofr-repo-overnight-open-final", "US overnight and open repo (final)", "REPO-DVP_OV_OO-F"],
+        ["ofr-repo-over-30d-final", "US repo over 30 days (final)", "REPO-DVP_OV_G30-F"],
+      ];
+      await page.goto(url + "#sources");
+      await page.locator("#sources-filter").fill("OFR");
+      const cards = page.locator("#sources-official li");
+      for (const [, title] of feeds) await cards.getByRole("heading", { name: title, exact: true }).waitFor();
+      const [firstId, firstTitle] = feeds[0];
+      await cards.filter({ has: page.getByRole("heading", { name: firstTitle, exact: true }) })
+        .getByRole("button", { name: "Open series" }).click();
+      await page.waitForURL("**/#monitoring");
+      const monitor = page.locator("#monitoring");
+      const selection = monitor.locator("#feed-select");
+      const status = monitor.locator("#feed-status");
+      const observations = monitor.locator("#feed-observations tbody tr");
+      await monitor.getByRole("heading", { name: firstTitle, exact: true }).waitFor();
+      assert.equal(await selection.inputValue(), firstId);
+
+      const latest = new Map();
+      async function checkVisible(id, title) {
+        if (await selection.inputValue() !== id) await selection.selectOption(id);
+        await monitor.getByRole("heading", { name: title, exact: true }).waitFor();
+        const [date, amount] = latest.get(id);
+        const row = observations.filter({ has: page.getByRole("cell", { name: date, exact: true }) });
+        await row.waitFor();
+        assert.ok(Math.abs(Number(await row.locator("td").nth(1).textContent()) - amount / 1e9) <= 1e-9);
+      }
+
+      for (const [id, title, mnemonic] of feeds) {
+        if (await selection.inputValue() !== id) await selection.selectOption(id);
+        await monitor.getByRole("heading", { name: title, exact: true }).waitFor();
+        const [reply] = await Promise.all([
+          page.waitForResponse((response) => {
+            const address = new URL(response.url());
+            return address.origin === "https://data.financialresearch.gov" && address.searchParams.get("mnemonic") === mnemonic;
+          }),
+          monitor.getByRole("button", { name: "Refresh from source", exact: true }).click(),
+        ]);
+        assert.ok(reply.ok(), "OFR " + mnemonic + " HTTP " + reply.status());
+        const data = (await reply.json())[mnemonic].timeseries;
+        assert.ok(data.aggregation.length > 1700);
+        const withdrawn = new Set(data.disclosure_edits.map(([date]) => date));
+        latest.set(id, data.aggregation.findLast(([date, amount]) => amount != null && !withdrawn.has(date)));
+        await status.filter({ hasText: /new or revised observations[.]/ }).waitFor();
+        await checkVisible(id, title);
+        assert.match(await monitor.locator("#feed-description").innerText(),
+          mnemonic.endsWith("-P") ? /one trading day later/ : /quarterly review/);
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+      await context.setOffline(true);
+      await page.reload();
+      for (const [id, title] of [...feeds].reverse()) await checkVisible(id, title);
+      await monitor.getByRole("heading", { name: firstTitle, exact: true }).scrollIntoViewIfNeeded();
+      await mkdir("dist/browser-review", { recursive: true });
+      await page.screenshot({ path: "dist/browser-review/ofr-repo-" + phone.split(" ")[0].toLowerCase() + ".png" });
+      await monitor.locator("#feed-cutoff").fill("2023-03-17");
+      await monitor.getByRole("button", { name: "View saved data", exact: true }).click();
+      await monitor.getByText("No certified value is available by this cutoff.", { exact: true }).waitFor();
+      assert.equal(await observations.count(), 0);
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
 test("Hugging Face catalogue and scoped assistant tools call the WebAssembly engine", { timeout: 60_000 }, async () => {
   const browser = await chromium.launch();
   try {

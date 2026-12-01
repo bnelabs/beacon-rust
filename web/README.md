@@ -59,6 +59,10 @@ In **Liquidity stress**, **Single session → Show closest earlier sessions** li
 
 Open **Data sources → U.S. bank failures** and refresh both FDIC sources, or import their original files. Choose a year and headquarters state to inspect the recorded closures and export them as CSV or JSON. The saved edition opens offline and keeps its original receipt time. [Coverage and reconciliation rules](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/fdic-bank-failures.md)
 
+## US repo balances
+
+Search for **OFR** in **Data sources**. Open one of the four official series and choose **Refresh from source**. The balances cover centrally cleared overnight and open repo and repo longer than 30 days. Preliminary and final amounts have their own series and receipts. Open the verification details for the receipt, or choose an earlier cutoff in the saved workspace. [Source review](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/ofr-repo.md)
+
 ## Weekly US funding comparison
 
 Collect a US daily funding report and add the 2018–2026 releases under **Fed borrowing archive**. Open **Compare weekly US funding** and run all four methods on the same weeks. You can also choose either input from a JSON file. Select a scored Wednesday to see the US map, each method's alert and when the borrowing balance became public. Export the result for replay in the browser, Mac app or command line. [Methods and evaluation dates](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/weekly-funding-protocol.md)

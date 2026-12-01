@@ -45,6 +45,10 @@ on:
         description: Verify both live FDIC sources and the mobile closure map
         type: boolean
         default: false
+      review_ofr_repo:
+        description: Verify official US repo feeds and offline history on phones
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       refresh_public_feeds:
@@ -163,6 +167,7 @@ jobs:
           REVIEW_CUSTOM_SOURCES: ${{ inputs.review_custom_sources }}
           REVIEW_ECB_SUPERVISION: ${{ inputs.review_ecb_supervision }}
           REVIEW_FDIC_FAILURES: ${{ inputs.review_fdic_failures }}
+          REVIEW_OFR_REPO: ${{ inputs.review_ofr_repo }}
         run: |
           npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1
           npx --no-install playwright install --with-deps chromium webkit

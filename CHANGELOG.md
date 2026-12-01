@@ -4,6 +4,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-01
+
+### Added
+
+- Follow preliminary and final US repo balances from the Office of Financial Research. Find the four series in Data sources, check the receipts, and reopen the same histories offline.
+
 ## [0.23.0] - 2026-12-01
 
 ### Browser preview

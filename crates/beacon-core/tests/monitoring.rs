@@ -14,6 +14,7 @@ const BIS_RATIO: &str = include_str!("../../../fixtures/monitoring/bis-credit-ra
 const BIS_GAP: &str = include_str!("../../../fixtures/monitoring/bis-credit-gap.csv");
 const FDIC_DEPOSITS: &str = include_str!("../../../fixtures/monitoring/fdic-deposits.json");
 const WORLD_BANK_CREDIT: &str = include_str!("../../../fixtures/monitoring/world-bank-credit.json");
+const OFR_REPO: &str = include_str!("../../../fixtures/monitoring/ofr-repo.json");
 const NYFED_SOFR: &str = r#"{"refRates":[
   {"effectiveDate":"2025-01-07","type":"SOFR","percentRate":3.12,"percentPercentile99":3.21},
   {"effectiveDate":"2025-01-08","type":"SOFR","percentRate":3.13,"percentPercentile99":3.24}
@@ -46,6 +47,110 @@ fn batch(feed: Feed, raw: &str) -> ProviderBatch {
 fn record(history: &mut MonitorHistory, batch: ProviderBatch, day: &str) -> Option<usize> {
     let time = date(day);
     history.accept(batch, time, time, time).unwrap()
+}
+
+#[test]
+fn ofr_repo_preserves_disclosure_gaps_and_receipts() {
+    let feed = Feed::OfrDvpOvernight;
+    let mut history = MonitorHistory::new(feed);
+    assert_eq!(
+        record(&mut history, batch(feed, OFR_REPO), "2025-01-13"),
+        Some(4)
+    );
+    assert_eq!(
+        record(&mut history, batch(feed, OFR_REPO), "2025-01-14"),
+        Some(0)
+    );
+    assert!(
+        history
+            .as_of(date("2025-01-12"))
+            .unwrap()
+            .observations
+            .is_empty()
+    );
+    let original = history.as_of(date("2025-01-14")).unwrap();
+    assert_eq!(original.contract.unit, Unit::UsdBillions);
+    assert_eq!(original.contract.series_key, "REPO-DVP_OV_OO-P");
+    assert_eq!(
+        original
+            .observations
+            .iter()
+            .map(|row| row.observation.value)
+            .collect::<Vec<_>>(),
+        [Some(1250.00000000025), Some(0.0), None, None]
+    );
+    assert!(original.observations.iter().all(|row| {
+        row.observation.published_at.is_none() && row.first_seen_at == date("2025-01-13")
+    }));
+
+    let revised = OFR_REPO.replace(r#"["2025-01-10", null]"#, r#"["2025-01-10", 180000000000]"#);
+    assert_eq!(
+        record(&mut history, batch(feed, &revised), "2025-01-15"),
+        Some(1)
+    );
+    assert_eq!(
+        history.as_of(date("2025-01-14")).unwrap().input_digest,
+        original.input_digest
+    );
+    let later = history.as_of(date("2025-01-15")).unwrap();
+    assert_eq!(later.observations[3].observation.value, Some(180.0));
+    assert_eq!(later.observations[3].observation.revision, 2);
+
+    let final_source = OFR_REPO
+        .replace("REPO-DVP_OV_OO-P", "REPO-DVP_OV_OO-F")
+        .replace("Preliminary", "Final");
+    let mut final_history = MonitorHistory::new(Feed::OfrDvpOvernightFinal);
+    assert_eq!(
+        record(
+            &mut final_history,
+            batch(Feed::OfrDvpOvernightFinal, &final_source),
+            "2025-02-01"
+        ),
+        Some(4)
+    );
+    assert!(
+        final_history
+            .as_of(date("2025-01-31"))
+            .unwrap()
+            .observations
+            .is_empty()
+    );
+    assert_eq!(
+        final_history.as_of(date("2025-02-01")).unwrap().freshness,
+        Freshness::Fresh
+    );
+}
+
+#[test]
+fn ofr_repo_checks_the_exact_market_term_release_and_units() {
+    let feed = Feed::OfrDvpOvernight;
+    for changed in [
+        OFR_REPO.replace("OV_OO-P", "OV_G30-P"),
+        OFR_REPO.replace("OV_OO-P", "OV_OO-F"),
+        OFR_REPO.replace("Preliminary", "Final"),
+        OFR_REPO.replace("Outstanding Volume", "Transaction Volume"),
+        OFR_REPO.replace(r#""name": "USD""#, r#""name": "EUR""#),
+        OFR_REPO.replace(r#""magnitude": 0"#, r#""magnitude": 3"#),
+        OFR_REPO.replace("1250000000000.25", "-1"),
+        OFR_REPO.replace("Daily", "Monthly"),
+        OFR_REPO.replace("2025-01-08", "2025-01-07"),
+        OFR_REPO.replace("2025-01-08", "2025-01-14"),
+        OFR_REPO.replace(r#"["2025-01-09", null]"#, r#"["2025-01-09", 42]"#),
+    ] {
+        assert!(ProviderBatch::parse(feed, window(), changed.as_bytes(), None).is_err());
+    }
+    for feed in [
+        feed,
+        Feed::OfrDvpOver30,
+        Feed::OfrDvpOvernightFinal,
+        Feed::OfrDvpOver30Final,
+    ] {
+        let request = public_request(feed, window()).unwrap();
+        assert_eq!(request.parameters["mnemonic"], feed.contract().series_key);
+        assert_eq!(request.parameters["start_date"], "2024-07-01");
+        assert_eq!(request.parameters["end_date"], "2025-01-12");
+        assert_eq!(request.parameters["remove_nulls"], "false");
+    }
 }
 
 #[test]

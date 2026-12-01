@@ -1,6 +1,7 @@
 mod cftc;
 mod ecb_supervision;
 mod imf;
+mod ofr_repo;
 pub(super) mod pinned;
 mod reverse_repo;
 
@@ -49,6 +50,10 @@ impl ProviderBatch {
             Feed::CftcTreasuryNetShort => cftc::parse_treasury(body)?,
             Feed::ImfUsHouseholdDebt => imf::parse_household_debt(window, body)?,
             Feed::NyFedOvernightRrp => reverse_repo::parse(window, body)?,
+            Feed::OfrDvpOvernight
+            | Feed::OfrDvpOver30
+            | Feed::OfrDvpOvernightFinal
+            | Feed::OfrDvpOver30Final => ofr_repo::parse(feed, window, body)?,
         };
         if raw.is_empty() {
             return Err(invalid("The provider response contains no observations."));
