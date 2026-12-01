@@ -1,7 +1,7 @@
 const cacheName = "beacon-rust-__ASSET_VERSION__";
 const appFiles = [
   "./", "./index.html", "./app.webmanifest", "./styles.css", "./app.js", "./engine.js", "./workspace.js",
-  "./monitor.js", "./client.js", "./jobs.js", "./legacy.js", "./network.js", "./assistant.js", "./scenario-results.js", "./provider.js", "./releases.js", "./filings.js", "./assets/jpm-filings-excerpt.json", "./table.js", "./records.js", "./calculation-tools.js", "./mcp-client.js", "./mcp-panel.js", "./sources.js",
+  "./monitor.js", "./client.js", "./jobs.js", "./legacy.js", "./network.js", "./assistant.js", "./scenario-results.js", "./provider.js", "./releases.js", "./filings.js", "./bea.js", "./assets/jpm-filings-excerpt.json", "./table.js", "./records.js", "./calculation-tools.js", "./mcp-client.js", "./mcp-panel.js", "./sources.js",
   "./companion.js",
   "./liquidity.js",
   "./fed-borrowing.js", "./assets/fed-march-2023.json", "./assets/fed-2018-2026.json",

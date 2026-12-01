@@ -1,4 +1,4 @@
-import init, { backtest_pcpi, collect_liquidity, collect_training, dispatch, finish_monitor, finish_releases, import_archive, import_csv, import_fed_borrowing, import_filings, render_report } from "./pkg/beacon_wasm.js";
+import init, { backtest_pcpi, collect_liquidity, collect_training, dispatch, finish_monitor, finish_releases, import_archive, import_csv, import_fed_borrowing, import_filings, parse_bea_workbook, render_report } from "./pkg/beacon_wasm.js";
 
 const ready = init();
 self.addEventListener("message", async ({ data: { id, request } }) => {
@@ -19,6 +19,8 @@ self.addEventListener("message", async ({ data: { id, request } }) => {
       self.postMessage({ id, result: JSON.parse(finish_monitor(JSON.stringify(request.check), request.payload)) });
     } else if (request.action === "finish_releases") {
       self.postMessage({ id, result: JSON.parse(finish_releases(JSON.stringify(request.history), request.payload, request.published)) });
+    } else if (request.action === "parse_bea_workbook") {
+      self.postMessage({ id, result: JSON.parse(parse_bea_workbook(request.workbook)) });
     } else if (request.action === "import_filings") {
       self.postMessage({ id, result: JSON.parse(import_filings(JSON.stringify(request.options), request.payload)) });
     } else if (request.action === "import_csv") {

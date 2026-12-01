@@ -21,6 +21,10 @@ on:
         description: Check archived Fed primary credit balances and publication times
         type: boolean
         default: false
+      review_bea:
+        description: Check the original BEA workbook and phone workflow
+        type: boolean
+        default: false
       review_reverse_repos:
         description: Verify recent and historical New York Fed reverse repo results
         type: boolean
@@ -111,6 +115,10 @@ jobs:
             --output "$workbook"
           printf '%s  %s\n' fb53489950fd362a4f23174d3ccd338c29552cf31f978608ed81997656032f79 "$workbook" | sha256sum -c
           node web/tests/pcpi.mjs "$workbook"
+      - name: Check and publish the official BEA workbook copy
+        env:
+          REVIEW_BEA: ${{ inputs.review_bea }}
+        run: bash scripts/publish-bea.sh dist/site/public-feeds/bea-gdp-gdi.json
       - name: Test browser workflows online and offline
         run: |
           npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1

@@ -958,3 +958,78 @@ test("the source catalogue opens a certified dataset and reloads saved HTTPS sou
     await browser.close();
   }
 });
+
+test("BEA GDP revisions stay distinct on an iPhone and reopen offline", {
+  timeout: 60_000, skip: !process.env.BEACON_TEST_BEA_XLSX,
+}, async () => {
+  const browser = await webkit.launch();
+  try {
+    const context = await browser.newContext(devices["iPhone 15"]);
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(url + "#sources");
+    await page.getByRole("link", { name: "Open GDP release history" }).click();
+    await page.getByRole("heading", { name: "US output and income", exact: true }).waitFor();
+    const estimates = page.locator("#gdp-list");
+    async function ask(cutoff, text) {
+      await page.getByLabel("Quarter").fill("2024Q1");
+      await page.getByLabel("Known by (UTC)").fill(cutoff);
+      await page.getByRole("button", { name: "Show estimates" }).click();
+      await estimates.getByText(text, { exact: true }).waitFor();
+    }
+    await page.getByRole("button", { name: "Refresh official history" }).click();
+    await page.locator("#gdp-status").getByText(/estimates added to the workspace/).waitFor();
+    await ask("2024-05-30T12:29:59Z", "Real GDP growth 1.6% annualized");
+    assert.equal(await estimates.locator("li").count(), 1);
+    await estimates.getByText("Release and receipt details").click();
+    const original = await estimates.getByText(/^First seen in this workspace /).innerText();
+    await ask("2024-05-30T12:30:00Z", "Real GDP growth 1.3% annualized");
+    assert.equal(await estimates.locator("li").count(), 2);
+    assert.ok(await estimates.getByText("Real GDI growth 1.5% annualized").isVisible());
+
+    await page.getByLabel("Or choose a file").setInputFiles(process.env.BEACON_TEST_BEA_XLSX);
+    await page.getByRole("button", { name: "Check and import" }).click();
+    await page.getByText("Workbook checked. Every estimate was already saved.").waitFor();
+    await ask("2024-05-30T12:29:59Z", "Real GDP growth 1.6% annualized");
+    await estimates.getByText("Release and receipt details").click();
+    assert.equal(await estimates.getByText(/^First seen in this workspace /).innerText(), original);
+    const [csv] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Save CSV" }).click(),
+    ]);
+    assert.match(await readFile(await csv.path(), "utf8"), /2024Q1,2024-04-25,advance,28284\.5,,1\.6/);
+    const [exported] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Save JSON" }).click(),
+    ]);
+    const view = JSON.parse(await readFile(await exported.path(), "utf8"));
+    assert.equal(view.releases[0].release.real_gdp_growth_annualized_pct, 1.6);
+    await page.getByLabel("Use this clock").selectOption("local");
+    await page.getByRole("button", { name: "Show estimates" }).click();
+    await page.getByText("No estimates were available for that selection.").waitFor();
+
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    await page.reload();
+    await ask("2024-05-30T12:30:00Z", "Real GDP growth 1.3% annualized");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await mkdir("dist/browser-review", { recursive: true });
+    await page.screenshot({ path: "dist/browser-review/bea-iphone.png", fullPage: true });
+
+    await page.getByRole("link", { name: "Workspaces", exact: true }).click();
+    const [backup] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Save workspace backup" }).click(),
+    ]);
+    const envelope = JSON.parse(await readFile(await backup.path(), "utf8"));
+    assert.ok(envelope.state.bea.releases.length >= 1079);
+    assert.match(envelope.state.bea.content_sha256, /^[a-f0-9]{64}$/);
+    await page.getByLabel("Backup file").setInputFiles(await backup.path());
+    await page.getByRole("button", { name: "Verify and open as a new workspace" }).click();
+    await page.getByText("Backup verified and opened as a separate workspace.").waitFor();
+    await page.goto(url + "#gdp-history");
+    await ask("2024-05-30T12:29:59Z", "Real GDP growth 1.6% annualized");
+    assert.equal(await estimates.locator("li").count(), 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});

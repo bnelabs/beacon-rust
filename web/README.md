@@ -61,6 +61,10 @@ Switch the map to **Isolation forest** to compare three-session combinations aga
 
 Collect a US daily funding report and add the 2018–2026 releases under **Fed borrowing archive**. Open **Compare weekly US funding** and run all four methods on the same weeks. You can also choose either input from a JSON file. Select a scored Wednesday to see the US map, each method's alert and when the borrowing balance became public. Export the result for replay in the browser, Mac app or command line. [Methods and evaluation dates](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/weekly-funding-protocol.md)
 
+## US output and income
+
+Open **Data sources → GDP release history** and refresh the official workbook copy or import the original XLSX. Select a quarter and UTC cutoff to see each estimate available at that time. Leave the quarter blank for the latest known estimate per quarter. The receipt clock uses when this workspace first obtained each release. CSV and JSON exports include the source checksum and release and receipt times. The archive travels in a workspace backup. [BEA workbook and methods](https://www.bea.gov/data/gdp/gross-domestic-product)
+
 ## Archived monthly results
 
 Open **Workspaces → Verify a saved result** to replay a monthly research report. The data catalogue links to the original Philadelphia Fed workbook. [Research methods and evidence](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/forecast-evidence.md)

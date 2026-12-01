@@ -1,9 +1,9 @@
 use anyhow::{Context, Result};
 use beacon_core::forecast::training;
 use beacon_core::{
-    Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, calibration, estimation,
-    filings, fire_sale, forecast, funding, layered, liquidity, parse_cutoff, primary_credit,
-    regulatory, study,
+    Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, bea, calibration,
+    estimation, filings, fire_sale, forecast, funding, layered, liquidity, parse_cutoff,
+    primary_credit, regulatory, study,
 };
 use chrono::{Datelike, NaiveDate, Utc};
 use serde::Deserialize;
@@ -129,6 +129,17 @@ enum Request {
         company: Option<String>,
         cutoff: Option<String>,
     },
+    AcceptBea {
+        archive: Option<Box<bea::Archive>>,
+        workbook: Box<bea::Workbook>,
+    },
+    InspectBea {
+        archive: Option<Box<bea::Archive>>,
+        quarter: Option<String>,
+        cutoff: Option<String>,
+        clock: bea::Clock,
+        csv: bool,
+    },
     Queue(Box<queue::Command>),
     InspectLegacy {
         snapshot: Box<beacon_core::legacy::ImportedSnapshot>,
@@ -246,6 +257,15 @@ struct FilingImport {
     history: Option<filings::History>,
     company: Option<String>,
     older_file: Option<String>,
+}
+
+#[wasm_bindgen]
+pub fn parse_bea_workbook(bytes: &[u8]) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let workbook = bea::Workbook::parse(bytes, Utc::now())?;
+        Ok(serde_json::to_string(&workbook)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }
 
 #[wasm_bindgen]
@@ -453,6 +473,31 @@ fn run(request: Request) -> Result<Value> {
                 .transpose()?
                 .unwrap_or_else(Utc::now);
             serde_json::to_value(history.unwrap_or_default().as_of(company, at))?
+        }
+        Request::AcceptBea { archive, workbook } => {
+            let mut archive = archive.unwrap_or_default();
+            let added = archive.accept(*workbook, Utc::now())?;
+            json!({"archive": archive, "added": added})
+        }
+        Request::InspectBea {
+            archive,
+            quarter,
+            cutoff,
+            clock,
+            csv,
+        } => {
+            let archive = archive.unwrap_or_default();
+            let at = cutoff
+                .as_deref()
+                .map(parse_cutoff)
+                .transpose()?
+                .unwrap_or_else(Utc::now);
+            let view = archive.as_of(at, clock, quarter.as_deref())?;
+            if csv {
+                json!({"csv": view.csv()?, "input_sha256": view.input_sha256})
+            } else {
+                serde_json::to_value(view)?
+            }
         }
         Request::Queue(command) => queue::run(*command)?,
         Request::InspectLegacy { snapshot, cutoff } => {

@@ -207,6 +207,10 @@
                 <div class="source-controls"><a href="https://data.bis.org/topics/CBS">Source details</a><button id="sources-use-bis" class="primary" type="button">Use BIS dataset</button></div>
               </li>
               <li>
+                <div><h3>US output and income</h3><p>Compare earlier GDP and income estimates and the dates they changed.</p><small>US Bureau of Economic Analysis · Quarterly · No key required</small></div>
+                <div class="source-controls"><a href="#gdp-history">Open GDP release history</a></div>
+              </li>
+              <li>
                 <div><h3>US consumer price history</h3><p>Monthly snapshots show the consumer price index as published at the time.</p><small>Federal Reserve Bank of Philadelphia · Seasonally adjusted index</small></div>
                 <div class="source-controls"><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi">Get the workbook</a></div>
               </li>
@@ -328,6 +332,50 @@
           </aside>
         </div>
       </section>
+      <section id="gdp-history" hidden>
+        <header class="section-head">
+          <h1>US output and income</h1>
+          <p>See how the Bureau of Economic Analysis revised gross domestic product (GDP) and gross domestic income (GDI).</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="gdp-title">
+            <h2 id="gdp-title">Release history</h2>
+            <form id="gdp-query">
+              <label>Quarter <input id="gdp-quarter" placeholder="All quarters or 2024Q1" maxlength="6" autocomplete="off"></label>
+              <label>Known by (UTC) <input id="gdp-cutoff" placeholder="Now or YYYY-MM-DD" autocomplete="off"></label>
+              <label>Use this clock <select id="gdp-clock"><option value="public">BEA publication</option><option value="local">Workspace receipt</option></select></label>
+              <button>Show estimates</button>
+            </form>
+            <p id="gdp-status" class="status" role="status"></p>
+            <p id="gdp-summary" class="quiet" aria-live="polite"></p>
+            <div class="actions" id="gdp-export" hidden>
+              <button id="gdp-csv" type="button">Save CSV</button>
+              <button id="gdp-json" type="button">Save JSON</button>
+              <details><summary>View checksum</summary><code id="gdp-checksum" class="liquidity-hash"></code></details>
+            </div>
+            <ul id="gdp-list" class="release-list"></ul>
+            <button id="gdp-more" type="button" hidden>Show more estimates</button>
+          </section>
+          <aside aria-labelledby="gdp-source-title">
+            <h2 id="gdp-source-title">BEA workbook</h2>
+            <p>Get the checked workbook copy for this browser. It records when it was read and when you added it to this workspace.</p>
+            <button id="gdp-refresh" class="primary" type="button">Refresh official history</button>
+            <form id="gdp-import">
+              <label>Or choose a file <input id="gdp-file" type="file" accept=".xlsx,.json" required></label>
+              <button>Check and import</button>
+            </form>
+            <p><a href="https://apps.bea.gov/national/xls/gdp-gdi-vintage-history.xlsx">Download the original workbook</a></p>
+            <p><a href="https://www.bea.gov/data/gdp/gross-domestic-product">BEA GDP series and methods</a></p>
+            <details>
+              <summary>How dates and units work</summary>
+              <p>Use a quarter to see every estimate available by your cutoff. Leave it blank to see one estimate per quarter.</p>
+              <p>A date by itself means the end of the UTC day. When the workbook gives only a release date, the estimate appears from the next midnight in New York. Use the workspace receipt clock to see when your saved copy became available.</p>
+              <a href="https://www.bea.gov/about/policies-and-information/linking">BEA reuse policy</a>
+            </details>
+          </aside>
+        </div>
+      </section>
+
       <section id="filings" hidden>
         <header class="section-head">
           <h1>SEC company filings</h1>
