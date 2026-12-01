@@ -746,8 +746,13 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
             "boe-bank-rate", "boe-sonia", "bls-cpi",
             "fdic-chase-deposits", "world-bank-us-bank-credit",
             "cftc-treasury-net-short", "imf-us-household-debt",
+            "nyfed-overnight-rrp",
         ]
         assert all(feed["freshness"] == "unavailable" for feed in monitored)
+        reverse_repo = command("monitor", "status", "--feed", "nyfed-overnight-rrp")[0]
+        assert reverse_repo["contract"]["unit"] == "usd_billions"
+        assert reverse_repo["contract"]["provider"] == "NYFed"
+        command("monitor", "refresh", "--feed", "fred-rrp", error="available as saved history")
         command("monitor", "threshold", "ecb-estr", "--above", "3")
         cached = command("monitor", "status", "--feed", "ecb-estr")[0]
         assert cached["threshold"] == {"direction": "at_or_above", "amount": 3}
