@@ -9,3 +9,7 @@ result.json
 result.csv
 .env
 .env.*
+*.p8
+*.p12
+*.pfx
+*.keychain-db

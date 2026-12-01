@@ -55,27 +55,11 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns -o "$app/Contents/Resources/BEACON.icns" "$icon_set"
 if [[ -n "$sign_identity" ]]; then
-    codesign --force --options runtime --timestamp --sign "$sign_identity" "$app"
+    "$script_dir/notarize-macos-app.sh" "$app" "$sign_identity" "$notary_profile"
 else
     codesign --force --sign - "$app"
 fi
 codesign --verify --strict "$app"
-if [[ -n "$notary_profile" ]]; then
-    submission="$icon_workspace/notarization.zip"
-    reply="$icon_workspace/notarization.json"
-    ditto -c -k --sequesterRsrc --keepParent "$app" "$submission"
-    xcrun notarytool submit "$submission" --keychain-profile "$notary_profile" \
-        --wait --timeout 20m --output-format json > "$reply"
-    status="$(plutil -extract status raw -o - "$reply")"
-    if [[ "$status" != Accepted ]]; then
-        printf '%s\n' "Apple notarization returned $status." >&2
-        exit 1
-    fi
-    xcrun stapler staple "$app"
-    xcrun stapler validate "$app"
-    codesign --verify --strict "$app"
-    spctl --assess --type execute "$app"
-fi
 (
     cd "$output_dir"
     ditto -c -k --sequesterRsrc --keepParent BEACON.app "$zip"

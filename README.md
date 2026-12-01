@@ -90,7 +90,7 @@ Open **US output and income** from **Data sources** in the browser or **Monitori
 ## Get started on Apple Silicon
 
 1. Download the app for a Mac with an Apple chip (M series) and macOS 15 or later. [Download the app](https://github.com/bnelabs/beacon-rust/releases/latest/download/BEACON-macos-arm64.zip) · [All release assets](https://github.com/bnelabs/beacon-rust/releases/latest)
-2. Unzip the download and open **BEACON.app**. To verify the zip, save `SHA256SUMS.txt` in the same folder and run `shasum -a 256 -c SHA256SUMS.txt`. Apple notarization is pending. macOS may ask you to review the app in Privacy & Security. [Apple's guidance](https://support.apple.com/en-us/102445)
+2. Unzip the download and open **BEACON.app**. For checksum verification, save `SHA256SUMS.txt` and the files it lists in the same folder, then run `shasum -a 256 -c SHA256SUMS.txt`. The release notes give the signing status. Development previews may prompt you to review the app in Privacy & Security. [Apple's guidance](https://support.apple.com/en-us/102445)
 3. In **Guide**, select **Open March 2023 study**. Run the baseline, then the France funding freeze. The same 90 publicly reported BIS claims settle in full in the baseline and leave USD 154.72 billion unpaid under the simulated freeze. [Source data and assumptions](examples/bis-march-2023/README.md) · [Download the study files](https://github.com/bnelabs/beacon-rust/releases/latest/download/BIS-March-2023-study.zip)
 4. Open **Verification details** to inspect the cutoff, records and checksum. Select **Save report** to export a PDF, spreadsheet, JSON and CSV. The JSON can replay the calculation offline. [First-run walkthrough](docs/reviews/first-run.md)
 
@@ -171,4 +171,4 @@ Use `--help` to find the remaining commands. Without `--db`, the desktop and CLI
 
 ## About this migration
 
-The desktop and command line use the same Rust models. Python supports the test comparison with BEACON 6.2.4. GitHub's Apple Silicon runners build the app, test it and measure key calculations. [Migration plan](docs/rust-migration-plan.md) · [Hosted checks](https://github.com/bnelabs/beacon-rust/actions/workflows/macos.yml) · [Pinned original source](https://github.com/bnelabs/beacon/tree/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8)
+The desktop and command line use the same Rust models. Python supports the test comparison with BEACON 6.2.4. GitHub's Apple Silicon runners build the app, test it and measure key calculations. [Migration plan](docs/rust-migration-plan.md) · [Hosted checks](https://github.com/bnelabs/beacon-rust/actions/workflows/macos.yml) · [Apple Silicon distribution](docs/macos-distribution.md) · [Pinned original source](https://github.com/bnelabs/beacon/tree/2a7c4896cbcb3d2a79b79118d3e76038d3ae51e8)

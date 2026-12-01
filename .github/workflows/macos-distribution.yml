@@ -1,0 +1,149 @@
+name: Notarize a verified Mac release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version in the verified build, for example 0.23.0
+        type: string
+        required: true
+      verified_run:
+        description: Successful Apple Silicon workflow run on main
+        type: string
+        required: true
+      publish:
+        description: Publish a new GitHub release after the independent Mac check
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: macos-distribution-${{ inputs.version }}
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    environment: macos-distribution
+    runs-on: macos-15
+    timeout-minutes: 28
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Select the tested build from main
+        id: source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_RUN: ${{ inputs.verified_run }}
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          test "$(uname -m)" = arm64
+          commit="$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" | jq -er --arg repo "$GH_REPO" '
+            select(.path == ".github/workflows/macos.yml" and .conclusion == "success" and
+              .head_branch == "main" and .head_repository.full_name == $repo and
+              (.event == "push" or .event == "workflow_dispatch")) | .head_sha')"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          ancestry="$(gh api "repos/$GH_REPO/compare/$commit...$GITHUB_SHA" --jq .status)"
+          [[ "$ancestry" == ahead || "$ancestry" == identical ]]
+          if [[ "$PUBLISH" == true ]] && gh release view "v$VERSION" >/dev/null 2>&1; then
+            printf '%s\n' 'This version already has a release. Choose an unpublished version.' >&2
+            exit 1
+          fi
+          gh run download "$BUILD_RUN" --name BEACON-macos-arm64 --dir "$RUNNER_TEMP/verified-build"
+          printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
+      - name: Sign and notarize the tested app
+        env:
+          VERSION: ${{ inputs.version }}
+          APPLE_SIGNING_CERTIFICATE: ${{ secrets.APPLE_SIGNING_CERTIFICATE }}
+          APPLE_SIGNING_PASSWORD: ${{ secrets.APPLE_SIGNING_PASSWORD }}
+          APPLE_SIGNING_ORGANIZATION: ${{ secrets.APPLE_SIGNING_ORGANIZATION }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: scripts/sign-macos-archive.sh "$RUNNER_TEMP/verified-build" "$RUNNER_TEMP/distribution" "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: BEACON-macos-distribution
+          path: ${{ runner.temp }}/distribution
+          if-no-files-found: error
+
+  verify:
+    needs: sign
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Download the newly signed archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --name BEACON-macos-distribution --dir "$RUNNER_TEMP/distribution"
+      - name: Verify the download and run an offline first launch
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          files="$RUNNER_TEMP/distribution"
+          (cd "$files" && shasum -a 256 -c SHA256SUMS.txt && unzip -tq BIS-March-2023-study.zip)
+          ditto -x -k "$files/BEACON-macos-arm64.zip" "$RUNNER_TEMP/gatekeeper-check"
+          scripts/verify-macos-app.sh "$RUNNER_TEMP/gatekeeper-check/BEACON.app" "$VERSION" distribution
+          ditto -x -k "$files/BEACON-macos-arm64.zip" "$RUNNER_TEMP/first-launch"
+          bundle="$RUNNER_TEMP/first-launch/BEACON.app"
+          test "$("$bundle/Contents/MacOS/beacon" --version)" = "beacon $VERSION"
+          scripts/check-macos-first-launch.sh "$bundle" "$RUNNER_TEMP/offline-clearing"
+
+  publish:
+    if: inputs.publish
+    needs: [sign, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      COMMIT: ${{ needs.sign.outputs.commit }}
+      BUILD_RUN: ${{ inputs.verified_run }}
+    steps:
+      - name: Publish the verified download as a new version
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name BEACON-macos-distribution --dir release
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            printf '%s\n' 'This version already has a release.' >&2
+            exit 1
+          fi
+          if ! gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+            gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$COMMIT" >/dev/null
+          fi
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$COMMIT"
+          cat > release-notes.md <<EOF
+          **For Macs with an Apple chip (M series) and macOS 15 or later.**
+
+          Download **BEACON-macos-arm64.zip**, unzip it and open **BEACON.app**. The download is Developer ID signed and notarized by Apple. **BIS-March-2023-study.zip** contains the public study inputs.
+
+          BEACON is a work in progress. Expect bugs and incomplete workflows.
+
+          [Changelog]($GITHUB_SERVER_URL/$GH_REPO/blob/$tag/CHANGELOG.md) · [Apple Silicon build]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$BUILD_RUN) · [Distribution checks]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)
+          EOF
+          gh release create "$tag" --verify-tag --title "BEACON Rust $VERSION" --notes-file release-notes.md \
+            'BEACON-macos-arm64.zip#Notarized app for Apple Silicon' \
+            'SHA256SUMS.txt#Download checksums' \
+            'BIS-March-2023-study.zip#March 2023 study files'
