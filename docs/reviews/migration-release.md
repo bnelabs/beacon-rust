@@ -225,4 +225,8 @@ The full hosted suite passed on the commit tagged `v0.23.0`. A fresh arm64 extra
 
 The release added four dated US repo feeds. The Apple Silicon suite passed on the tagged source, and the OFR source review checked all 8,342 observations. A fresh M1 Air extraction verified the two longer-term histories and transferred their backup through the deployed WebAssembly engine. The independent public-download check matched the archive checksum, opened BEACON in a fresh macOS account, and replayed clearing offline. The archive SHA-256 is `bc5c497d8fa609b4f8b2b22dd63c82fbe97ae77b72fe7c68c06605415424c6da`. [OFR source and portability review](ofr-repo.md) · [Public download and launch](https://github.com/bnelabs/beacon-rust/actions/runs/46615189257) · [Release](https://github.com/bnelabs/beacon-rust/releases/tag/v0.24.0)
 
+## 0.25.0 preview
+
+The tagged build passed the Apple Silicon suite, checks against BEACON 6.2.4 and hosted benchmarks. A fresh extraction on an M1 Air reproduced the new funding model results from the Linux CLI and the public browser. The separate public-download job verified the published zip, launched it in a fresh macOS account and replayed the offline clearing check. The archive SHA-256 is `e093031858288ef620c8d3e904fb41b056c9b4f19c8876f2aea8301d342ff0d1`. Developer ID signing and notarization remain open. [Funding model and replay](repo-funding-model.md) · [Public download and launch](https://github.com/bnelabs/beacon-rust/actions/runs/46625522398) · [Release](https://github.com/bnelabs/beacon-rust/releases/tag/v0.25.0)
+
 **Release decision.** The preview passed. Developer ID distribution still needs the organization’s signing credentials. [Distribution setup](../macos-distribution.md)

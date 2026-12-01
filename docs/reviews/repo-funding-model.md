@@ -44,3 +44,7 @@ The rates-and-trades forest flagged 13 March 2023 after the first bank closures.
 ## Browser verification
 
 The browser collected and checked the same official source values, trained both forests in WebAssembly, and reproduced all 1,222 matched scores from the Linux CLI run. Each collector retained its own receipt times. Hosted Chromium verified a live collection, and iPhone WebKit and Android Chromium profiles reopened the same report offline. The phone checks opened all eight signal effects and confirmed that their values fitted within the card. The deployed WebAssembly module replayed both saved reports exactly with networking denied on an M1 Air. [Public workbench](https://bnelabs.github.io/beacon-rust/#training) · [Hosted checks and screenshots](https://github.com/bnelabs/beacon-rust/actions/runs/46623613525)
+
+## Apple Silicon verification
+
+The fresh 0.25.0 bundle reproduced the original Linux report byte for byte on the M1 Air and also replayed the report exported by the browser. The M1 Air replay of the Linux report took 0.78 seconds with networking denied. Its local assistant returned the same observed scores and input checksum for 13 March 2023. The public archive passed a separate fresh-account launch. [Apple Silicon build](https://github.com/bnelabs/beacon-rust/actions/runs/46623363425) · [Public download and launch](https://github.com/bnelabs/beacon-rust/actions/runs/46625522398)
