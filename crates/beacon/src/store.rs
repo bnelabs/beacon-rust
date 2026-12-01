@@ -9,12 +9,12 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use beacon_core::backup::{Archive, State};
-use beacon_core::filings;
 use beacon_core::legacy::ImportedSnapshot;
 use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::monitoring::{Feed, MonitorHistory};
 use beacon_core::news::{self, History as NewsHistory};
 use beacon_core::{Batch, Dataset, ImportSummary, Manifest};
+use beacon_core::{bea, filings};
 use chrono::{DateTime, Utc};
 pub use legacy_jobs::Summary as ArchivedJobSummary;
 pub(crate) use queue::Finish as JobFinish;
@@ -30,6 +30,8 @@ const VINTAGES: TableDefinition<&str, &[u8]> = TableDefinition::new("dataset_vin
 const MONITOR: TableDefinition<&str, &[u8]> = TableDefinition::new("monitoring_v1");
 const NEWS: TableDefinition<&str, &[u8]> = TableDefinition::new("release_history_v1");
 const FILINGS: TableDefinition<&str, &[u8]> = TableDefinition::new("sec_filings_v1");
+const BEA: TableDefinition<&str, &[u8]> = TableDefinition::new("bea_vintages_v1");
+const BEA_ARCHIVE: &str = "gdp_gdi";
 const FILING_HISTORY: &str = "history";
 const LEGACY: TableDefinition<&str, &[u8]> = TableDefinition::new("legacy_snapshots_v1");
 type ExposureKey<'a> = (&'a str, i64, u32);
@@ -172,6 +174,7 @@ impl Store {
                 clearing_jobs: queue::archive_all(&txn)?,
                 news: read_news(&txn)?,
                 filings: read_filings(&txn)?,
+                bea: read_bea(&txn)?,
             },
             Utc::now(),
         )?)
@@ -185,6 +188,7 @@ impl Store {
             let mut monitoring = txn.open_table(MONITOR)?;
             let mut news_table = txn.open_table(NEWS)?;
             let mut filings_table = txn.open_table(FILINGS)?;
+            let mut bea_table = txn.open_table(BEA)?;
             let mut legacy = txn.open_table(LEGACY)?;
             let mut legacy_exposures = txn.open_table(LEGACY_EXPOSURES)?;
             if catalogue.iter()?.next().is_some()
@@ -192,6 +196,7 @@ impl Store {
                 || monitoring.iter()?.next().is_some()
                 || news_table.iter()?.next().is_some()
                 || filings_table.iter()?.next().is_some()
+                || bea_table.iter()?.next().is_some()
                 || legacy.iter()?.next().is_some()
                 || legacy_exposures.iter()?.next().is_some()
             {
@@ -214,6 +219,10 @@ impl Store {
             if !state.filings.is_empty() {
                 let encoded = serde_json::to_vec(&state.filings)?;
                 filings_table.insert(FILING_HISTORY, encoded.as_slice())?;
+            }
+            if !state.bea.is_empty() {
+                let encoded = serde_json::to_vec(&state.bea)?;
+                bea_table.insert(BEA_ARCHIVE, encoded.as_slice())?;
             }
             for snapshot in &state.legacy {
                 let encoded = serde_json::to_vec(snapshot)?;
@@ -610,6 +619,21 @@ fn read_monitor_history(txn: &ReadTransaction, feed: Feed) -> Result<MonitorHist
         .map(|stored| serde_json::from_slice(stored.value()))
         .transpose()?;
     Ok(history.unwrap_or_else(|| MonitorHistory::new(feed)))
+}
+
+fn read_bea(txn: &ReadTransaction) -> Result<bea::Archive> {
+    let table = match txn.open_table(BEA) {
+        Ok(table) => table,
+        Err(TableError::TableDoesNotExist(_)) => return Ok(bea::Archive::default()),
+        Err(error) => return Err(error.into()),
+    };
+    let archive: bea::Archive = table
+        .get(BEA_ARCHIVE)?
+        .map(|stored| serde_json::from_slice(stored.value()))
+        .transpose()?
+        .unwrap_or_default();
+    archive.verify()?;
+    Ok(archive)
 }
 
 pub fn read_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {
