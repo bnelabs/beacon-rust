@@ -98,7 +98,7 @@ test("monitoring certifies exact provider bytes and stores a scheduled alert", (
   const call = (operation, args = {}) => run({ action: "monitor", operation, ...args });
   const id = "nyfed-sofr";
   const direct = call("list").filter((feed) => feed.direct);
-  assert.equal(direct.length, 15);
+  assert.equal(direct.length, 19);
   assert.ok(direct.some(({ contract }) => contract.id === "nyfed-overnight-rrp"));
   for (const [id, item] of [["ecb-bank-lcr", "I3017"], ["ecb-bank-cet1", "I4008"], ["ecb-bank-npl", "I7005"]]) {
     const configured = direct.find(({ contract }) => contract.id === id);
@@ -108,6 +108,19 @@ test("monitoring certifies exact provider bytes and stores a scheduled alert", (
     assert.equal(request.url, "https://data-api.ecb.europa.eu/service/data/SUP/" + configured.contract.series_key.slice(4));
     assert.ok(request.url.includes("." + item + "."));
     assert.match(request.parameters.startPeriod, /^\d{4}-Q[1-4]$/);
+  }
+  for (const [id, mnemonic] of [
+    ["ofr-repo-overnight-open", "REPO-DVP_OV_OO-P"],
+    ["ofr-repo-over-30d", "REPO-DVP_OV_G30-P"],
+    ["ofr-repo-overnight-open-final", "REPO-DVP_OV_OO-F"],
+    ["ofr-repo-over-30d-final", "REPO-DVP_OV_G30-F"],
+  ]) {
+    const entry = direct.find(({ contract }) => contract.id === id);
+    assert.equal(entry.contract.unit, "usd_billions");
+    assert.equal(entry.contract.series_key, mnemonic);
+    const { request } = call("prepare", { id, scheduled: false });
+    assert.equal(request.parameters.mnemonic, mnemonic);
+    assert.equal(request.url, "https://data.financialresearch.gov/v1/series/full");
   }
   const treasury = call("prepare", { id: "cftc-treasury-net-short", scheduled: false });
   assert.ok(treasury.request.url.endsWith("/resource/gpe5-46if.json"));
