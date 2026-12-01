@@ -1370,8 +1370,18 @@ test("the monthly workbench fits the public archives on iPhone and replays offli
     await page.getByText("Observed -14.531 · Boosted trees 0.077", { exact: true }).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     for (const name of ["Results on the same later months", "Signals used by the trees"]) {
-      assert.ok(await page.getByRole("region", { name, exact: true })
-        .evaluate((region) => region.scrollWidth <= region.clientWidth + 1));
+      const width = await page.getByRole("region", { name, exact: true }).evaluate((region) => {
+        const range = document.createRange();
+        const numericCells = [...region.querySelectorAll("tbody td:not(:first-child), th:last-child")];
+        return {
+          fits: region.scrollWidth <= region.clientWidth + 1,
+          wrapped: numericCells.filter((cell) => {
+            range.selectNodeContents(cell);
+            return range.getClientRects().length > 1;
+          }).map((cell) => cell.textContent),
+        };
+      });
+      assert.deepEqual(width, { fits: true, wrapped: [] }, name);
     }
     await mkdir("dist/browser-review", { recursive: true });
     await page.screenshot({ path: "dist/browser-review/monthly-forecast-iphone.png", fullPage: true });

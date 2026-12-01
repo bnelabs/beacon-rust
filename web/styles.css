@@ -260,5 +260,4 @@ canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(-
   #monthly-summary .table-wrap th, #monthly-summary .table-wrap td {
     white-space: normal; padding: .4rem .38rem;
   }
-  #monthly-summary .table-wrap { overflow-wrap: anywhere; }
 }

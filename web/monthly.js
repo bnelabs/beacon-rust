@@ -72,7 +72,7 @@ export function monthlyWorkbench({ run, perform, download, currentWorkspace }) {
         : "Below the preset standard for this historical comparison."),
       canvas, legend, table("Results on the same later months", ["Method", "Avg. error", "Inside range", "Width"],
         result.metrics.map((row) => [methods[row.method], number(row.mean_absolute_error),
-          row.covered + " / " + result.evaluation.length, number(2 * row.range_half_width)])));
+          row.covered + "\u00a0/\u00a0" + result.evaluation.length, number(2 * row.range_half_width)])));
       observer.observe(canvas);
     } else {
       section.append(text("p", "The selected history did not supply 24 range setting months and 48 evaluation months with enough earlier examples."));
