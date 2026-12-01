@@ -479,6 +479,7 @@ const scenarioDrafts = new Map();
 let scenarioKind = get("method").value;
 const draft = (id) => get(id).value.trim();
 let scenarioRun = 0;
+let queuedScenarioFiles;
 get("sources-use-eba-portfolio").addEventListener("click", () => {
   const method = get("method");
   method.value = "portfolio_overlap";
@@ -557,7 +558,7 @@ get("scenario-run-case").addEventListener("click", ({ currentTarget }) => {
 get("scenario-queue-case").addEventListener("click", ({ currentTarget }) => {
   const workspace = workspaceId;
   void perform("scenario-status", "Saving the exact scenario inputs…", async () => {
-    const saved = await fileJson("scenario-open-case");
+    const saved = await fileText("scenario-open-case");
     const id = await queue.addScenario(workspace, saved);
     if (workspaceId !== workspace) return;
     location.hash = "jobs";
@@ -566,33 +567,36 @@ get("scenario-queue-case").addEventListener("click", ({ currentTarget }) => {
   }, currentTarget);
 });
 
-async function showJobResult({ method, report }, workspace) {
+async function showJobResult(result, workspace) {
+  const { method } = result;
   if (!method) {
-    showDataResult(report);
+    showDataResult(result.report);
     location.hash = "data";
     requestAnimationFrame(() => get("data-result").scrollIntoView());
     return;
   }
   const revision = ++scenarioRun;
+  const report = JSON.parse(result.report_json);
   const fitCheck = method === "price_fit" ? await run({ action: "check_price_fit", report }) : undefined;
   if (workspaceId !== workspace || revision !== scenarioRun) return;
-  openScenarioResult(method, report, fitCheck);
+  openScenarioResult(method, report, fitCheck, result);
   location.hash = "scenarios";
   requestAnimationFrame(() => get("scenario-result").scrollIntoView());
 }
 
-function openScenarioResult(kind, report, fitCheck) {
+function openScenarioResult(kind, report, fitCheck, files) {
   if (scenarioKind !== kind) {
     const method = get("method");
     method.value = kind;
     method.dispatchEvent(new Event("change"));
   }
-  showScenario(kind, report, fitCheck);
+  showScenario(kind, report, fitCheck, files);
 }
 
-function showScenario(kind, report, fitCheck) {
+function showScenario(kind, report, fitCheck, files) {
   reports.set("scenario", report);
-  get("scenario-details").textContent = JSON.stringify(report, null, 2);
+  queuedScenarioFiles = files;
+  get("scenario-details").textContent = files?.report_json ?? JSON.stringify(report, null, 2);
   const view = get("scenario-summary");
   if (kind === "portfolio_overlap") {
     portfolioResult(view, report, async (unwind, control) => {
@@ -634,10 +638,17 @@ function updateEstimatedMap() {
 get("estimated-map-kind").addEventListener("change", updateEstimatedMap);
 
 get("scenario-download").addEventListener("click", () => {
-  if (reports.has("scenario")) download("beacon-scenario.json", JSON.stringify(reports.get("scenario"), null, 2), "application/json");
+  if (reports.has("scenario")) {
+    const content = queuedScenarioFiles?.report_json ?? JSON.stringify(reports.get("scenario"), null, 2);
+    download("beacon-scenario.json", content, "application/json");
+  }
 });
 
 get("scenario-save-case").addEventListener("click", ({ currentTarget }) => {
+  if (queuedScenarioFiles?.case_json) {
+    download("beacon-scenario-inputs.json", queuedScenarioFiles.case_json, "application/json");
+    return;
+  }
   const report = reports.get("scenario");
   if (!report) return;
   const kind = scenarioKind;

@@ -186,7 +186,9 @@ jobs:
         if: always() && inputs.review_repo_model
         with:
           name: repo-model-browser-evidence
-          path: dist/browser-review/repo-model-*
+          path: |
+            dist/browser-review/repo-model-*
+            dist/browser-review/funding-shock.json
           if-no-files-found: ignore
           retention-days: 30
       - name: Reopen a live reverse repo refresh in the mobile browser

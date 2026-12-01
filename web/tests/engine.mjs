@@ -186,7 +186,7 @@ test("saved jobs keep exact inputs and fence results from canceled attempts", ()
 test("a saved EBA scenario uses the same queue and opens the original calculation", () => {
   const method = "portfolio_overlap";
   const report = run({ action: "scenario", kind: method });
-  const saved = run({ action: "scenario_inputs", kind: method, report });
+  const saved = JSON.stringify(run({ action: "scenario_inputs", kind: method, report }));
   const queue = (operation, args) => run({ action: "queue", operation, ...args });
   const { job } = queue("add_scenario", { entries: [], case: saved });
   assert.equal(job.entry.scenario_method, method);
@@ -195,7 +195,7 @@ test("a saved EBA scenario uses the same queue and opens the original calculatio
   const started = queue("start", { job });
   const canceled = queue("cancel", { job: started });
   const result = queue("calculate", { request: job.request });
-  assert.deepEqual(result.report, report);
+  assert.deepEqual(JSON.parse(result.report), report);
   assert.equal(queue("finish", { job: canceled, started: started.entry.state.started_at, result }), null);
   const copy = queue("retry", { entries: [canceled.entry], original: canceled }).job;
   const retried = queue("start", { job: copy });
@@ -204,7 +204,18 @@ test("a saved EBA scenario uses the same queue and opens the original calculatio
   const completed = queue("finish", { job: retried, started: retried.entry.state.started_at, result });
   const archive = run({ action: "backup", state: { datasets: [], monitoring: [], clearing_jobs: [canceled, completed] } });
   const restored = run({ action: "verify_backup", archive }).state.clearing_jobs.at(-1);
-  assert.deepEqual(queue("result", { job: restored }), { method, report });
+  const opened = queue("result", { job: restored });
+  assert.equal(opened.method, method);
+  assert.deepEqual(JSON.parse(opened.report_json), report);
+  assert.deepEqual(JSON.parse(opened.case_json), JSON.parse(saved));
+
+  const estimate = run({ action: "scenario_template", kind: "estimated_links" });
+  const caseText = JSON.stringify({ schema_version: 1, method: "estimated_links", ...estimate })
+    .replace(/"seed":\d+/, '"seed":18446744073709551615');
+  const next = queue("add_scenario", { entries: [], case: caseText }).job;
+  assert.match(next.request.scenario, /"seed":18446744073709551615/);
+  const calculation = queue("calculate", { request: next.request });
+  assert.match(calculation.report, /"seed":18446744073709551615/);
 });
 
 test("the browser imports portable snapshots, exposures and job attachments", () => {

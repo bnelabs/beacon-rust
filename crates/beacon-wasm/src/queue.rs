@@ -2,7 +2,6 @@ use anyhow::{Context, Result, ensure};
 use beacon_core::{
     Assumptions, Dataset, EndowmentOverride, parse_cutoff,
     queue::{Entry, Job, Output, Replayed, Request, State},
-    scenario::Case,
 };
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -19,7 +18,7 @@ pub(super) enum Command {
     },
     AddScenario {
         entries: Vec<Entry>,
-        case: Box<Case>,
+        case: String,
     },
     Retry {
         entries: Vec<Entry>,
@@ -66,7 +65,11 @@ pub(super) fn run(command: Command) -> Result<Value> {
             add(&entries, key, request, None)?
         }
         Command::AddScenario { entries, case } => {
-            let request = Request::scenario(*case)?;
+            ensure!(
+                case.len() <= 16 * 1024 * 1024,
+                "Choose scenario inputs smaller than 16 MiB."
+            );
+            let request = Request::scenario(serde_json::from_str(&case)?)?;
             let key = format!("request:{}", request.sha256()?);
             add(&entries, key, request, None)?
         }
@@ -151,10 +154,18 @@ pub(super) fn run(command: Command) -> Result<Value> {
             job.verify()?;
             serde_json::to_value(job)?
         }
-        Command::Result { job } => match job.replay()? {
-            Replayed::Clearing(report) => json!({"report": report}),
-            Replayed::Scenario { method, report } => json!({"method": method, "report": report}),
-        },
+        Command::Result { job } => {
+            let case_json = match &job.request {
+                Request::Scenario(request) => Some(serde_json::to_string(&request.scenario)?),
+                Request::Clearing(_) => None,
+            };
+            match job.replay()? {
+                Replayed::Clearing(report) => json!({"report": report}),
+                Replayed::Scenario { method, report } => json!({
+                    "method": method, "report_json": serde_json::to_string(&report)?, "case_json": case_json,
+                }),
+            }
+        }
     })
 }
 
