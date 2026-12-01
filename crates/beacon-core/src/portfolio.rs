@@ -261,11 +261,12 @@ impl Report {
                     })
                     .collect();
                 holders.sort_unstable_by(|left, right| left.institution.cmp(&right.institution));
-                let long: f64 = holders.iter().map(|holder| holder.position.max(0.0)).sum();
-                let short: f64 = holders
-                    .iter()
-                    .map(|holder| (-holder.position).max(0.0))
-                    .sum();
+                let (long, short) = holders.iter().fold((0.0, 0.0), |(long, short), holder| {
+                    (
+                        long + holder.position.max(0.0),
+                        short + (-holder.position).max(0.0),
+                    )
+                });
                 Ok(Unwind {
                     instrument: request.instrument.clone(),
                     minimum_share: request.minimum_share,
@@ -663,6 +664,29 @@ mod tests {
         assert_eq!(report.unwind.as_ref().unwrap().holders.len(), 2);
         assert_eq!(report.instruments[0].short_exposure, 5.0);
         assert_eq!(report.instruments[0].net_exposure, 5.0);
+    }
+
+    #[test]
+    fn checking_a_threshold_with_no_matching_positions_returns_positive_zero() {
+        let mut input = case(vec![
+            vec![Some(40.0), Some(60.0)],
+            vec![Some(-20.0), Some(80.0)],
+        ]);
+        input.settings.unwind = Some(UnwindRequest {
+            instrument: "Asset0".into(),
+            minimum_share: 1.0,
+        });
+        let check = Report::run(input).unwrap().unwind.unwrap();
+        assert!(check.holders.is_empty());
+        for amount in [
+            check.gross_exposure,
+            check.long_exposure,
+            check.short_exposure,
+            check.share_of_instrument,
+            check.share_of_system,
+        ] {
+            assert_eq!(amount.to_bits(), 0.0_f64.to_bits());
+        }
     }
 
     #[test]

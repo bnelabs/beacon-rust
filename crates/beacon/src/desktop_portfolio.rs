@@ -149,9 +149,13 @@ impl Panel {
                 .expect("verified instrument");
             ui.add_space(12.0);
             ui.heading(format!("{} · Concentrated positions", issue.name));
+            let holders = match check.holders.len() {
+                0 => "No institution holds".into(),
+                1 => "One institution holds".into(),
+                count => format!("{count} institutions hold"),
+            };
             ui.label(format!(
-                "{} institutions hold at least {:.1}% of their positions in this group.",
-                check.holders.len(),
+                "{holders} at least {:.1}% of their positions in this group.",
                 check.minimum_share * 100.0
             ));
             ui.label(format!(
