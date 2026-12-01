@@ -25,6 +25,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![The March 16, 2023 Fed release showing the publication time, USD 152,853 million balance and the change from the prior Wednesday](assets/screenshots/browser-fed-borrowing.jpg)
 
+**ECB bank supervision**
+
+![The phone browser shows the ECB's 154.91% liquidity coverage ratio for June 2026 and explains which banks it covers](assets/screenshots/browser-ecb-supervision-iphone.jpg)
+
 **US output and income**
 
 ![The iPhone browser shows both the 1.3% second estimate and 1.6% advance estimate for first-quarter 2024 GDP](assets/screenshots/browser-bea-iphone.jpg)
@@ -113,6 +117,8 @@ BEACON checks the declared identity, units, dates, revisions and amounts before 
 For a CSV download or JSON feed, open **Monitoring → Your data sources** on Mac or **Data sources → Connect a CSV or JSON feed** in the browser. Choose **Use Treasury Bills settings** to see how the preview works with official data. Use **Set up a different source** to map your own dates, values and units. Saved sources and revisions reopen offline and travel in workspace backups. [Open in the browser](https://bnelabs.github.io/beacon-rust/#custom-sources) · [Source setup and checks](docs/reviews/custom-sources.md)
 
 To see an official feed, open **Monitoring → Overnight reverse repos** and refresh. The result shows how much cash the New York Fed accepted against Treasury securities each day. Open the verification details for the exact series, receipt time and source. [Open monitoring](https://bnelabs.github.io/beacon-rust/#monitoring) · [Source review](docs/reviews/monitoring.md#overnight-treasury-reverse-repo-operations)
+
+Search for **ECB bank** in **Monitoring** on Mac or **Data sources** in the browser to follow quarterly liquidity coverage, core capital and problem loans. Each figure covers the aggregate for banks directly supervised by the ECB. [Browser source catalogue](https://bnelabs.github.io/beacon-rust/#sources) · [Series and verification](docs/reviews/ecb-supervision.md)
 
 Moving files from BEACON 6.2.4? Use `beacon legacy export` to prepare a portable folder from an original snapshot, exposure manifest or job response. Then open the folder's `export.json` in **Workspace** or **Jobs**. Keep private data and its exports outside the checkout or in the ignored `local/` folder. [Migration and backups](docs/reviews/migration-release.md#prepare-an-export-from-beacon-624)
 
