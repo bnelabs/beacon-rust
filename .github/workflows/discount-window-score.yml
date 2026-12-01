@@ -45,7 +45,7 @@ jobs:
             sha256sum -c <<'SHA'
           1f1ae5dba3baaf8bded2b1978e32e3631f5d78f930eb22a70cdca380504dc846  forecast-receipt.json
           abd2d2861443162471ad939492717f005adfcf60879fc48feee5b0f351399308  primary-credit.json
-          ceccf4ccc45826720125c0e60726e0c67b211e22f0301d4d1d737b1ebf8ded94  banks.json
+          cecff4ccc45826720125c0e60726e0c67b211e22f0301d4d1d737b1ebf8ded94  banks.json
           SHA
           )
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ISSUANCE_RUN" \
