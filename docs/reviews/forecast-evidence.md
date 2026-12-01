@@ -50,7 +50,7 @@ The published November 2026 workbook was downloaded on 30 November 2026. It cont
 
 These fixed rules establish a starting comparison for one indicator. A model can advance only if it improves on both the last-value and AR(1) comparisons on the matched holdout, and its uncertainty and runtime are reported. Broader claims need a separate family of indicators and the stress-warning checks above.
 
-The hosted WebAssembly run used all 36 months in each window and reproduced the exported report on replay. The workbook read and comparison took 249 milliseconds on that GitHub runner. The comparison digest is `47bf7cd2709cb80ffadefb729ad6ece404db188c3fc9d55ffc436a6b85c0e917`. The public app also opened the original workbook and replayed the exported comparison in Chrome on an M1 Air. [Hosted forecast check](https://github.com/bnelabs/beacon-rust/actions/runs/46478029805) · [Forecast checks in the browser](https://bnelabs.github.io/beacon-rust/#forecast)
+The hosted WebAssembly run used all 36 months in each window and reproduced the exported report on replay. The workbook read and comparison took 249 milliseconds on that GitHub runner. The comparison digest is `47bf7cd2709cb80ffadefb729ad6ece404db188c3fc9d55ffc436a6b85c0e917`. The public app also opened the original workbook and replayed the exported comparison in Chrome on an M1 Air. Use **Workspaces → Verify a saved result** to open saved reports from this version of the study. [Hosted forecast check](https://github.com/bnelabs/beacon-rust/actions/runs/46478029805) · [Browser workspaces](https://bnelabs.github.io/beacon-rust/#workspace)
 
 | Method | Average absolute error (index points) | Months inside the forecast range | Average range width (index points) |
 | --- | ---: | ---: | ---: |

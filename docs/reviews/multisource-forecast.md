@@ -55,3 +55,11 @@ beacon forecast-study replay research.json
 ```
 
 The connected assistant accepts the JSON `input` object attached to a study report. It returns the coverage, method errors, uncertainty and source receipts. Local agents use `fit_forecast_study` and browser agents use `beacon_fit_forecast_study`. The browser's **Save input JSON** button makes a file with that exact input object.
+
+## Verified on Mac and mobile browsers
+
+The new 0.18.0 bundle opened on an M1 Air with an empty review workspace. **Run official study** collected the three original workbooks. The three-month payroll view showed 50 of 81 results inside its range. Saving from the app preserved the same workbook hashes and all six sections as the independent command-line run. The Mac replay reproduced the saved bytes with networking denied. The local assistant returned identical summaries with the same input checksum. [Apple Silicon build, reference checks and benchmarks](https://github.com/bnelabs/beacon-rust/actions/runs/46573755422)
+
+Hosted iPhone WebKit and Android Chromium profiles selected the three official workbooks, ran the study in WebAssembly, verified the assistant's summary and reopened the export offline. The published WebAssembly build reproduced every section and training receipt from the Mac. The Mac in turn replayed the public browser export offline. [Hosted browser checks and deployment](https://github.com/bnelabs/beacon-rust/actions/runs/46574550851) · [Open the forecast study](https://bnelabs.github.io/beacon-rust/#forecast)
+
+A separate Apple Silicon runner downloaded the public app, verified the signature and archive SHA-256, opened it in an empty account and closed it. The public archive checksum is `ad9ef3358fe1367a770171fa6476b557e67c625fa152db89418df999b79bfa96`. [Clean-account verification](https://github.com/bnelabs/beacon-rust/actions/runs/46575252993) · [Mac release](https://github.com/bnelabs/beacon-rust/releases/tag/v0.18.0)

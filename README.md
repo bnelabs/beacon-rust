@@ -37,6 +37,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![The phone browser shows the UK map on 28 September 2022 and the effect of each of the five sterling signals on the forest score](assets/screenshots/browser-sterling-iphone.jpg)
 
+**Three-indicator forecast study**
+
+![An iPhone view compares five payroll forecasts over 81 later dates and shows that the selected range covered 50 outcomes](assets/screenshots/browser-forecast-iphone.jpg)
+
 **European bank holdings**
 
 ![The portfolio calculation on a phone showing six retained banks, seven missing positions, and which bank meets the French holdings threshold](assets/screenshots/browser-portfolio-iphone.jpg)
