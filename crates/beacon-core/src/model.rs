@@ -114,7 +114,7 @@ pub enum Cadence {
 }
 
 impl Cadence {
-    fn permits(self, period: NaiveDate) -> bool {
+    pub(crate) fn permits(self, period: NaiveDate) -> bool {
         let is_month_end = period
             .succ_opt()
             .is_some_and(|next| next.month() != period.month());

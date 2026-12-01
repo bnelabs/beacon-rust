@@ -4,6 +4,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-01
+
+### Added
+
+- Preview and save a CSV or JSON data source using fields you choose. See the units, missing values and date coverage before saving. Run the same checks on a downloaded response.
+- Use the public US Treasury bills feed as a starting point. Retain revisions and receipt times for offline inspection, export and workspace backup. A connected local assistant can read sources and refresh a previously approved source with monitoring permissions.
+
 ## [0.18.0] - 2026-12-01
 
 ### Added

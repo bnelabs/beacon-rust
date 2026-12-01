@@ -87,9 +87,11 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
                 "monitor_threshold",
                 "monitor_gdp_history", "monitor_refresh_gdp_history",
                 "run_portfolio_overlap", "fit_forecast_study",
+                "monitor_list_sources", "monitor_source_as_of", "monitor_refresh_source",
             }
             assert {tool["name"] for tool in listed if not tool["annotations"]["readOnlyHint"]} == {
                 "monitor_refresh", "monitor_schedule", "monitor_threshold", "monitor_refresh_gdp_history",
+                "monitor_refresh_source",
             }
             def call(name, arguments, request_id):
                 return send("tools/call", {"name": name, "arguments": arguments}, request_id)["result"]
@@ -101,6 +103,12 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
                 assert gdp["isError"]
             if not manage:
                 assert call("monitor_refresh_gdp_history", {}, 36)["isError"]
+                assert call("monitor_refresh_source", {"source": "treasury-bills-average-rate"}, 40)["isError"]
+            saved_sources = call("monitor_list_sources", {}, 41)
+            if monitoring_db:
+                assert saved_sources["structuredContent"]["sources"] == []
+            else:
+                assert saved_sources["isError"]
             overlap = call("run_portfolio_overlap", {}, 37)["structuredContent"]
             assert overlap["recipe"] == "portfolio-overlap-1.0.0"
             assert overlap["currency"] == "EUR" and overlap["observed_on"] == "2025-06-30"
@@ -777,6 +785,35 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         assert cached["threshold"] == {"direction": "at_or_above", "amount": 3}
         assert cached["threshold_met"] is None
         command("monitor", "threshold", "ecb-estr", "--clear")
+
+        source_id = "treasury-bills-average-rate"
+        source_settings = root / "treasury-source.json"
+        source_settings.write_text(json.dumps(command("source", "treasury-template")))
+        response = root / "source-response.json"
+        rows = [
+            {"record_date": "2024-01-31", "security_desc": "Treasury Bills", "avg_interest_rate_amt": "5.411"},
+            {"record_date": "2024-02-29", "security_desc": "Treasury Bills", "avg_interest_rate_amt": None},
+            {"record_date": "2024-01-31", "security_desc": "Treasury Notes", "avg_interest_rate_amt": "2.880"},
+        ]
+        response.write_text(json.dumps({"data": rows}))
+        preview = command("source", "preview", source_settings, "--file", response)
+        assert (preview["checked_rows"], preview["selected_rows"], preview["missing_values"]) == (3, 2, 1)
+        assert command("source", "list") == []
+        added = command("source", "add", source_settings, "--file", response)
+        seen = added["view"]["cutoff"]
+        history = command("source", "show", source_id, "--cutoff", seen)
+        assert added["inserted"] == 2 and history == added["view"]
+        assert command("source", "add", source_settings, "--file", response)["inserted"] == 0
+        assert command("source", "show", source_id, "--cutoff", "2024-03-01")["observations"] == []
+        rows[1]["avg_interest_rate_amt"] = "5.402"
+        response.write_text(json.dumps({"data": rows}))
+        revised = command("source", "add", source_settings, "--file", response)
+        assert revised["inserted"] == 1
+        assert revised["view"]["observations"][-1]["observation"]["revision"] == 2
+        assert command("source", "show", source_id, "--cutoff", seen)["input_digest"] == history["input_digest"]
+        rows.append(rows[0])
+        response.write_text(json.dumps({"data": rows}))
+        command("source", "add", source_settings, "--file", response, error="More than one selected row")
 
         # The fixed replay cutoff is in the future of this actual local import.
         args = ("as-of", dataset, "--cutoff", "2099-12-31")

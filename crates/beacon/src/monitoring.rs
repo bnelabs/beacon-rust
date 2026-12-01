@@ -7,6 +7,7 @@ use beacon_core::monitoring::{
     public_request,
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use ureq::config::Config;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::{Agent, Body, http::Response};
 
@@ -147,7 +148,11 @@ fn refresh_feed(
 }
 
 pub(crate) fn provider_agent() -> Agent {
-    Agent::config_builder()
+    provider_config(false).new_agent()
+}
+
+pub(crate) fn provider_config(direct: bool) -> Config {
+    let config = Agent::config_builder()
         .https_only(true)
         .max_redirects(0)
         .timeout_global(Some(REQUEST_TIMEOUT))
@@ -157,9 +162,12 @@ pub(crate) fn provider_agent() -> Agent {
                 .provider(TlsProvider::NativeTls)
                 .root_certs(RootCerts::PlatformVerifier)
                 .build(),
-        )
-        .build()
-        .new_agent()
+        );
+    if direct {
+        config.proxy(None).build()
+    } else {
+        config.build()
+    }
 }
 
 pub(crate) type FetchResult<T> = std::result::Result<T, (Health, String)>;

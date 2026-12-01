@@ -108,6 +108,7 @@ enum MonitorTab {
     News,
     Filings,
     Bea,
+    Custom,
 }
 
 struct Desktop {
@@ -122,6 +123,7 @@ struct Desktop {
     news: desktop_news::Panel,
     filings: desktop_filings::Panel,
     bea: desktop_bea::Panel,
+    custom_sources: crate::desktop_sources::Panel,
     scenarios: desktop_scenarios::Panel,
     models: desktop_models::Panel,
     liquidity: desktop_liquidity::Panel,
@@ -170,6 +172,13 @@ enum Update {
         imported: Option<usize>,
     },
     Bea(beacon_core::bea::Archive, usize),
+    CustomSources(Vec<beacon_core::custom_source::Source>),
+    CustomPreview(Box<beacon_core::custom_source::Checked>),
+    CustomView(
+        Arc<beacon_core::custom_source::View>,
+        Option<usize>,
+        Option<String>,
+    ),
     Scenario(desktop_scenarios::Report),
     Notice(String),
     Imported {
@@ -243,6 +252,7 @@ impl Desktop {
             page: Page::Guide,
             monitor: desktop_monitor::Panel::default(),
             monitor_tab: MonitorTab::Rates,
+            custom_sources: crate::desktop_sources::Panel::default(),
             refresh_worker: None,
             refresh_retry: None,
             monitor_poll_at: Instant::now(),
@@ -797,6 +807,52 @@ impl Desktop {
         });
     }
 
+    fn custom_source_action(
+        &mut self,
+        ctx: &egui::Context,
+        action: crate::desktop_sources::Action,
+    ) {
+        use crate::desktop_sources::Action;
+        let db = self.db.clone();
+        self.work(ctx, "Checking your data source…", move || {
+            let update = match action {
+                Action::List => Update::CustomSources(crate::custom_sources::list(&db)?),
+                Action::Show(id, cutoff) => {
+                    let at = if cutoff.trim().is_empty() {
+                        Utc::now()
+                    } else {
+                        beacon_core::parse_cutoff(&cutoff)?
+                    };
+                    let view = crate::custom_sources::show(&db, &id, at)?;
+                    Update::CustomView(Arc::new(view), None, None)
+                }
+                Action::Preview(source, file, auth) => Update::CustomPreview(Box::new(
+                    crate::custom_sources::check(*source, file.as_deref(), auth)?,
+                )),
+                Action::Save(checked) => {
+                    let (view, added) = crate::custom_sources::save(&db, *checked)?;
+                    Update::CustomView(Arc::new(view), Some(added), None)
+                }
+                Action::Refresh(id, auth) => match crate::custom_sources::refresh(&db, &id, auth) {
+                    Ok((view, added)) => Update::CustomView(Arc::new(view), Some(added), None),
+                    Err(error) => {
+                        let view = crate::custom_sources::show(&db, &id, Utc::now())?;
+                        Update::CustomView(Arc::new(view), None, Some(error.to_string()))
+                    }
+                },
+                Action::Export(view, path, csv) => {
+                    if csv {
+                        export::write_bytes(view.csv()?.as_bytes(), &path)?;
+                    } else {
+                        export::write_json(view.as_ref(), &path)?;
+                    }
+                    Update::Exported(path)
+                }
+            };
+            Ok(update)
+        });
+    }
+
     fn monitor_sidebar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         ui.selectable_value(
@@ -816,6 +872,16 @@ impl Desktop {
             MonitorTab::Filings,
             "Company filings",
         );
+        if ui
+            .selectable_value(
+                &mut self.monitor_tab,
+                MonitorTab::Custom,
+                "Your data sources",
+            )
+            .changed()
+        {
+            self.custom_source_action(&ctx, crate::desktop_sources::Action::List);
+        }
         if let Some(worker) = &self.refresh_worker
             && worker.workspace == self.db
         {
@@ -849,6 +915,7 @@ impl Desktop {
                     self.bea_action(&ctx, action);
                 }
             }
+            MonitorTab::Custom => {}
         }
     }
 
@@ -1763,6 +1830,10 @@ impl eframe::App for Desktop {
                 self.monitor_modified = None;
                 self.catalogue = catalogue;
                 self.monitor = desktop_monitor::Panel::default();
+                self.custom_sources = crate::desktop_sources::Panel::default();
+                if self.monitor_tab == MonitorTab::Custom {
+                    self.monitor_tab = MonitorTab::Rates;
+                }
                 self.monitor.update(monitoring);
                 self.news = desktop_news::Panel::default();
                 self.news.update(news, true);
@@ -1947,6 +2018,24 @@ impl eframe::App for Desktop {
             Ok(Update::ForecastStudy(report)) => {
                 self.models.forecast.report = Some(report);
                 self.status = Some((false, "Forecast study is ready.".to_owned()));
+            }
+            Ok(Update::CustomSources(sources)) => {
+                self.custom_sources.sources(sources);
+                self.status = None;
+            }
+            Ok(Update::CustomPreview(checked)) => {
+                self.status = Some((
+                    false,
+                    "Preview ready. Review the dates and values, then save the source.".into(),
+                ));
+                self.custom_sources.preview = Some(checked);
+            }
+            Ok(Update::CustomView(view, added, problem)) => {
+                self.custom_sources.saved(view);
+                self.status = problem.map(|error| (true, error)).or_else(|| {
+                    added
+                        .map(|count| (false, format!("{count} new or revised observations saved.")))
+                });
             }
             Ok(Update::SavedModel(report)) => {
                 self.models.saved_fit = Some(report);
@@ -2137,6 +2226,11 @@ impl eframe::App for Desktop {
                                 MonitorTab::Filings => {
                                     if let Some(action) = self.filings.workspace(ui) {
                                         self.filing_action(&ui.ctx().clone(), action);
+                                    }
+                                }
+                                MonitorTab::Custom => {
+                                    if let Some(action) = self.custom_sources.show(ui) {
+                                        self.custom_source_action(&ui.ctx().clone(), action);
                                     }
                                 }
                             },

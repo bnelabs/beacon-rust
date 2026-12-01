@@ -13,8 +13,9 @@ use tokio::sync::Semaphore;
 
 use crate::model_tools::{
     self, ClearingArgs, CompareWeeklyLiquidity, FitLiquidity, ForecastStudyArgs,
-    InspectFedBorrowing, InspectFeed, InspectGdpHistory, InspectLiquidity, ModelArgs,
-    PortfolioArgs, RefreshFeed, SalesArgs, ScheduleFeed, ThresholdFeed, Tools,
+    InspectFedBorrowing, InspectFeed, InspectGdpHistory, InspectLiquidity, InspectSource,
+    ModelArgs, PortfolioArgs, RefreshFeed, RefreshSource, SalesArgs, ScheduleFeed, ThresholdFeed,
+    Tools,
 };
 
 #[derive(Clone)]
@@ -102,6 +103,42 @@ impl Server {
     )]
     async fn monitor_list(&self) -> Result<CallToolResult, ErrorData> {
         Ok(CallToolResult::structured(model_tools::list_monitoring()))
+    }
+
+    #[tool(
+        description = "List user-approved sources in the authorized local monitoring workspace.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn monitor_list_sources(&self) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.list_custom_sources()).await
+    }
+
+    #[tool(
+        description = "Inspect a saved custom source at a UTC cutoff. Uses the authorized local monitoring workspace.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn monitor_source_as_of(
+        &self,
+        Parameters(args): Parameters<InspectSource>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.inspect_custom_source(args))
+            .await
+    }
+
+    #[tool(
+        description = "Refresh a previously approved custom source by ID. This uses its saved settings and the monitoring changes grant.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = true
+        )
+    )]
+    async fn monitor_refresh_source(
+        &self,
+        Parameters(args): Parameters<RefreshSource>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.refresh_custom_source(args))
+            .await
     }
 
     #[tool(

@@ -37,6 +37,22 @@ pub(crate) struct RefreshFeed {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct InspectSource {
+    /// Exact ID from monitor_list_sources.
+    pub source: String,
+    /// Exact UTC cutoff. Defaults to now.
+    pub known_by: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RefreshSource {
+    /// Exact ID from monitor_list_sources.
+    pub source: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct InspectGdpHistory {
     /// Quarter to inspect, for example 2024Q1.
     pub quarter: String,
@@ -77,6 +93,36 @@ pub(crate) fn list_monitoring() -> Value {
 }
 
 impl Tools {
+    pub(crate) fn list_custom_sources(&self) -> Result<Value> {
+        let workspace = self.monitoring_workspace(false)?;
+        let sources = Store::readonly_custom_sources(workspace)?;
+        Ok(json!({ "sources": sources.iter().map(|history| {
+            let source = history.source();
+            json!({ "id": source.id, "name": source.title, "series_key": source.series_key, "unit": source.unit })
+        }).collect::<Vec<_>>() }))
+    }
+
+    pub(crate) fn inspect_custom_source(&self, ask: InspectSource) -> Result<Value> {
+        let workspace = self.monitoring_workspace(false)?;
+        let cutoff = ask
+            .known_by
+            .as_deref()
+            .map(parse_cutoff)
+            .transpose()?
+            .unwrap_or_else(Utc::now);
+        Ok(source_receipt(&crate::custom_sources::show(
+            workspace,
+            &ask.source,
+            cutoff,
+        )?))
+    }
+
+    pub(crate) fn refresh_custom_source(&self, ask: RefreshSource) -> Result<Value> {
+        let workspace = self.monitoring_workspace(true)?;
+        let (view, inserted) = crate::custom_sources::refresh(workspace, &ask.source, None)?;
+        Ok(json!({ "inserted": inserted, "receipt": source_receipt(&view) }))
+    }
+
     pub(crate) fn inspect_gdp_history(&self, args: InspectGdpHistory) -> Result<Value> {
         let path = self.monitoring_workspace(false)?;
         let cutoff = args
@@ -187,5 +233,17 @@ fn receipt(view: &View) -> Value {
         "threshold_met": view.threshold_met,
         "alert_count": view.alerts.len(),
         "recent_alerts": view.alerts.iter().rev().take(12).collect::<Vec<_>>(),
+    })
+}
+
+fn source_receipt(view: &beacon_core::custom_source::View) -> Value {
+    json!({
+        "source": view.source.id, "provider": view.source.provider,
+        "series_key": view.source.series_key, "unit": view.source.unit,
+        "known_by": view.cutoff, "input_digest": view.input_digest,
+        "policy": view.policy, "freshness": view.freshness,
+        "observation_count": view.observations.len(), "missing_values": view.missing_values,
+        "unreported_periods": view.unreported_periods,
+        "recent_observations": view.observations.iter().rev().take(12).collect::<Vec<_>>(),
     })
 }

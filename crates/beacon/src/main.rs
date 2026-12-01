@@ -2,6 +2,7 @@ mod assistant;
 mod backup;
 mod bea_data;
 mod browser_companion;
+mod custom_sources;
 mod export;
 mod fed_borrowing;
 mod filings;
@@ -50,6 +51,8 @@ mod desktop_portfolio;
 mod desktop_probe;
 #[cfg(target_os = "macos")]
 mod desktop_scenarios;
+#[cfg(target_os = "macos")]
+mod desktop_sources;
 #[cfg(target_os = "macos")]
 mod desktop_storage;
 
@@ -128,6 +131,11 @@ enum Command {
     Monitor {
         #[command(subcommand)]
         command: MonitorCommand,
+    },
+    /// Check and save your own CSV and JSON data sources.
+    Source {
+        #[command(subcommand)]
+        command: custom_sources::Command,
     },
     /// Collect, train, or replay the wholesale funding detector.
     Liquidity {
@@ -1040,6 +1048,7 @@ fn main() -> Result<()> {
                     output.as_deref(),
                 ),
                 Some(Command::Monitor { command }) => monitor(&db, command),
+                Some(Command::Source { command }) => custom_sources::command(&db, command),
                 Some(Command::GdpHistory { command }) => match command {
                     GdpHistoryCommand::Refresh => {
                         print_json(&bea_data::summary(&bea_data::refresh(&db)?))

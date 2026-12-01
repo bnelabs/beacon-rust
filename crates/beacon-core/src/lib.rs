@@ -2,6 +2,7 @@ pub mod backup;
 pub mod bea;
 pub mod calibration;
 mod clearing;
+pub mod custom_source;
 pub mod estimation;
 pub mod filings;
 pub mod fire_sale;
@@ -27,7 +28,7 @@ pub use clearing::{
     Assumptions, ClearingResult, EndowmentOverride, InstitutionResult, Run, Solver,
 };
 pub use ingest::Batch;
-pub use model::{DataKind, Endowment, Liability, Manifest, Orientation, Unit};
+pub use model::{Cadence, DataKind, Endowment, Liability, Manifest, Orientation, Unit};
 pub use vintage::{
     Certificate, Clock, Dataset, EXAMPLE_AFTER, EXAMPLE_BEFORE, ImportSummary, Vintage,
 };
