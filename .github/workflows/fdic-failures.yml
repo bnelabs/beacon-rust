@@ -11,7 +11,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
-      RAW: ${{ runner.temp }}/fdic-source
       EVIDENCE: dist/fdic-failures
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -27,6 +26,8 @@ jobs:
           cargo build --locked --release -p beacon
       - name: Download both original responses
         run: |
+          RAW="$RUNNER_TEMP/fdic-source"
+          printf 'RAW=%s\n' "$RAW" >> "$GITHUB_ENV"
           mkdir -p "$RAW" "$EVIDENCE"
           curl -fsSL --compressed --max-time 25 --max-filesize 524288 \
             https://www.fdic.gov/bank-failures/download-data.csv -o "$RAW/closures.csv"
