@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
 
-const LENGTH: usize = 3;
+pub(super) const LENGTH: usize = 3;
 const MIN_TRAINING: usize = 200;
 const MIN_CALIBRATION: usize = 45;
 
@@ -46,6 +46,37 @@ pub struct PatternCounts {
     pub single_day_alerts: usize,
     pub first_pattern_alert: Option<NaiveDate>,
     pub first_single_day_alert: Option<NaiveDate>,
+}
+
+pub(super) struct Windows<'a> {
+    pub training: Vec<&'a [SessionValues]>,
+    pub calibration: Vec<&'a [SessionValues]>,
+    pub later: Vec<&'a [SessionValues]>,
+}
+
+impl Windows<'_> {
+    pub fn can_fit(&self) -> bool {
+        self.training.len() >= MIN_TRAINING && self.calibration.len() >= MIN_CALIBRATION
+    }
+}
+
+pub(super) fn windows<'a>(
+    sessions: &'a [SessionValues],
+    excluded: &[Exclusion],
+    daily: &FitWindow,
+    prior_sessions: usize,
+) -> Windows<'a> {
+    let training = sessions.partition_point(|session| session.day < daily.training_from);
+    let calibration = sessions.partition_point(|session| session.day < daily.calibration_from);
+    let later = sessions.partition_point(|session| session.day < daily.first_score);
+    let end = sessions.partition_point(|session| session.day <= daily.last_score);
+    // Keep the two sessions used for scoring out of the alert-setting block.
+    let boundary = later - (LENGTH - 1);
+    Windows {
+        training: complete_patterns(&sessions[training..calibration - prior_sessions], excluded),
+        calibration: complete_patterns(&sessions[calibration..boundary - prior_sessions], excluded),
+        later: complete_patterns(&sessions[boundary..end], excluded),
+    }
 }
 
 impl PatternScore {
@@ -96,22 +127,15 @@ pub(super) fn review(
     };
     let mut isolation = include_forest.then(isolation::Review::default);
     for daily in daily_fits {
-        let training_start = sessions.partition_point(|session| session.day < daily.training_from);
-        let calibration_start =
-            sessions.partition_point(|session| session.day < daily.calibration_from);
-        let test_start = sessions.partition_point(|session| session.day < daily.first_score);
-        let test_end = sessions.partition_point(|session| session.day <= daily.last_score);
-
-        let training = complete_patterns(&sessions[training_start..calibration_start], excluded);
-        // Working backwards from the first scored day still uses two earlier sessions.
-        // Keep them out of threshold fitting, and keep its patterns outside the training block.
-        let calibration = complete_patterns(
-            &sessions[calibration_start..test_start - (LENGTH - 1)],
-            excluded,
-        );
-        if training.len() < MIN_TRAINING || calibration.len() < MIN_CALIBRATION {
+        let windows = windows(sessions, excluded, daily, 0);
+        if !windows.can_fit() {
             continue;
         }
+        let Windows {
+            training,
+            calibration,
+            later,
+        } = windows;
 
         let endpoints: Vec<_> = training
             .iter()
@@ -147,7 +171,7 @@ pub(super) fn review(
             alert_above,
             single_day_alert_above,
         });
-        for path in complete_patterns(&sessions[test_start - (LENGTH - 1)..test_end], excluded) {
+        for path in later {
             let point = vector(&model, path);
             let score = super::nearest_score(&patterns, &point);
             let single_day_score = score_day(path);
@@ -193,7 +217,7 @@ fn complete_patterns<'a>(
         .collect()
 }
 
-fn vector(model: &Model, path: &[SessionValues]) -> Vec<f64> {
+pub(super) fn vector(model: &Model, path: &[SessionValues]) -> Vec<f64> {
     path.iter()
         .flat_map(|day| deviations(&model.scales, &day.values))
         .collect()

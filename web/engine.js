@@ -1,4 +1,4 @@
-import init, { accept_bank_failures, backtest_pcpi, check_custom_source, collect_liquidity, collect_sterling_copy, collect_training, dispatch, finish_monitor, finish_releases, import_archive, import_csv, import_fed_borrowing, import_filings, parse_bea_workbook, read_outlook_archive, render_report } from "./pkg/beacon_wasm.js";
+import init, { accept_bank_failures, backtest_pcpi, check_custom_source, collect_liquidity, collect_repo_balances, collect_sterling_copy, collect_training, dispatch, finish_monitor, finish_releases, import_archive, import_csv, import_fed_borrowing, import_filings, parse_bea_workbook, read_outlook_archive, render_report } from "./pkg/beacon_wasm.js";
 
 const ready = init();
 self.addEventListener("message", async ({ data: { id, request } }) => {
@@ -18,6 +18,9 @@ self.addEventListener("message", async ({ data: { id, request } }) => {
     } else if (request.action === "collect_liquidity") {
       const collect = request.published ? collect_sterling_copy : collect_liquidity;
       self.postMessage({ id, result: JSON.parse(collect(JSON.stringify(request.part), request.payload)) });
+    } else if (request.action === "collect_repo_balances") {
+      const result = collect_repo_balances(JSON.stringify(request.feed), JSON.stringify(request.window), request.payload);
+      self.postMessage({ id, result: JSON.parse(result) });
     } else if (request.action === "import_fed_borrowing") {
       self.postMessage({ id, result: JSON.parse(import_fed_borrowing(JSON.stringify(request.archive), request.isArchive, request.payload)) });
     } else if (request.action === "collect_training") {

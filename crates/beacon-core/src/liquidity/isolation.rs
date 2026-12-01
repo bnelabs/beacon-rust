@@ -214,7 +214,7 @@ impl Forest {
 }
 
 fn choose_cut(patterns: &[Vec<f64>], indices: &[usize], rng: &mut Seeded) -> Option<(usize, f64)> {
-    // Funding patterns have at most 18 coordinates. Draw without replacement so
+    // Funding patterns have at most 24 coordinates. Draw without replacement so
     // constant coordinates do not bias the choice among the remaining coordinates.
     let mut choices = (1_u32 << patterns[0].len()) - 1;
     while choices != 0 {

@@ -95,6 +95,9 @@ enum Request {
     LiquidityPlan {
         selection: liquidity::Selection,
     },
+    RepoFundingPlan {
+        selection: liquidity::Selection,
+    },
     FitLiquidity {
         input: Box<liquidity::Input>,
     },
@@ -428,6 +431,24 @@ pub fn collect_liquidity(part: &str, raw: &[u8]) -> std::result::Result<String, 
 }
 
 #[wasm_bindgen]
+pub fn collect_repo_balances(
+    feed: &str,
+    window: &str,
+    raw: &[u8],
+) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let batch = liquidity::repo::Batch::collect(
+            serde_json::from_str(feed)?,
+            serde_json::from_str(window)?,
+            raw.to_vec(),
+            Utc::now(),
+        )?;
+        Ok(serde_json::to_string(&batch)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
+#[wasm_bindgen]
 pub fn import_fed_borrowing(
     existing: &str,
     is_archive: bool,
@@ -527,6 +548,9 @@ fn run(request: Request) -> Result<Value> {
         Request::MonthlySummary { input } => outlook::monthly::Report::fit(*input)?.summary(),
         Request::ReplayMonthlyForecast { report } => serde_json::to_value(report.replay()?)?,
         Request::LiquidityPlan { selection } => serde_json::to_value(liquidity::plan(&selection)?)?,
+        Request::RepoFundingPlan { selection } => {
+            serde_json::to_value(liquidity::repo::plan(&selection)?)?
+        }
         Request::FitLiquidity { input } => serde_json::to_value(liquidity::Report::fit(*input)?)?,
         Request::ReplayLiquidity { report } => serde_json::to_value(report.replay()?)?,
         Request::ExplainLiquidity { input, market, day } => {

@@ -118,7 +118,8 @@ fn provider_parts_pin_period_and_identity() {
     assert!(
         Report::fit(Input {
             selection,
-            batches: vec![batch]
+            batches: vec![batch],
+            repo_balances: None,
         })
         .is_err()
     );
@@ -142,6 +143,7 @@ fn ecb_policy_units_are_checked_and_missing_fields_are_visible() {
     let report = Report::fit(Input {
         selection,
         batches: vec![funding, policy],
+        repo_balances: None,
     })
     .unwrap();
     let market = &report.markets[0];

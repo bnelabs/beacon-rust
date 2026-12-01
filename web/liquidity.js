@@ -21,6 +21,7 @@ export const fundingInputs = {
     from: { type: "string", description: "First collection date, in YYYY-MM-DD." },
     through: { type: "string", description: "Last collection date, in YYYY-MM-DD." },
     markets: { type: "array", items: { type: "string", enum: Object.keys(names) }, minItems: 1, maxItems: 3, uniqueItems: true },
+    include_us_repo_balances: { type: "boolean", description: "Compare US funding forests with and without official repo balances." },
     day: { type: "string", description: "Optional trading date to inspect. Defaults to the latest scored date." },
   },
   additionalProperties: false,
@@ -218,6 +219,44 @@ function isolationCard({ market, isolation, pattern, result }) {
   return card;
 }
 
+function repoCard(comparison, score) {
+  const card = item("article", undefined, "liquidity-market");
+  const header = item("header");
+  const alert = score?.with_repo_balances_alert;
+  header.append(item("h3", names.us), item("strong", alert ? "Unusual" : score ? "Within range" : "No score", alert ? "is-stress" : ""));
+  card.append(header);
+  if (!score) {
+    card.append(item("p", "This check needs three complete funding sessions, valid balances for each day, and enough earlier history.", "quiet"));
+    return card;
+  }
+  const fit = comparison.fits[score.fit];
+  card.append(item("p", "Both forests scored " + score.days.join(", ") + "."));
+  const comparisonList = item("dl", undefined, "liquidity-signals");
+  comparisonList.append(
+    item("dt", "With repo balances"), item("dd", score.with_repo_balances_alert ? "Unusual" : "Within range"),
+    item("dt", "Rates and trading only"), item("dd", score.rates_and_trades_alert ? "Unusual" : "Within range"),
+  );
+  const details = item("details");
+  details.append(item("summary", "Compare scores and fitting dates"),
+    table("Matched scores", ["Forest", "Score", "Alert above"], [
+      ["With balances", score.with_repo_balances_score.toFixed(4), fit.with_repo_balances_alert_above.toFixed(4)],
+      ["Rates and trading only", score.rates_and_trades_score.toFixed(4), fit.rates_and_trades_alert_above.toFixed(4)],
+    ]),
+    item("p", "Fitted on " + fit.training_windows + " shared windows from " + fit.training_from + " to " + fit.training_through
+      + ". Set alert levels on " + fit.calibration_windows + " shared windows through " + fit.calibration_through + ".", "quiet"));
+  const signals = item("details");
+  const effects = item("dl", undefined, "liquidity-signals");
+  effects.setAttribute("aria-label", "Score changes by funding signal");
+  for (const [index, feature] of comparison.features.entries()) {
+    const change = -score.signal_effects[index];
+    effects.append(item("dt", feature.label), item("dd", (change > 0 ? "+" : "") + change.toFixed(4)));
+  }
+  signals.append(item("summary", "Signals behind this score"),
+    item("p", "Hold one signal at its earlier typical level across all three days and recalculate the score.", "quiet"), effects);
+  card.append(comparisonList, details, signals);
+  return card;
+}
+
 async function loadBatch(run, request, signal) {
   const published = request.part.source === "sterling";
   const url = published ? new URL(sterlingCopy, document.baseURI).href : request.url;
@@ -230,12 +269,24 @@ async function loadBatch(run, request, signal) {
   return run({ action: "collect_liquidity", part: request.part, payload, published }, [payload.buffer]);
 }
 
+async function loadRepoBatch(run, request, signal) {
+  const url = new URL(request.source.url);
+  url.search = new URLSearchParams(request.source.parameters);
+  const payload = await providerBytes(url.href, { accept: "application/json", limit: request.max_bytes, signal });
+  signal?.throwIfAborted();
+  return run({ action: "collect_repo_balances", feed: request.feed, window: request.window, payload }, [payload.buffer]);
+}
+
 export function liquidityWorkbench({ run, download, currentWorkspace }) {
   const form = get("form");
+  const us = form.querySelector('input[name="market"][value="us"]');
+  const includeRepo = get("repo-balances");
+  us.addEventListener("change", () => { includeRepo.disabled = !us.checked; });
   document.getElementById("sources-open-sterling").addEventListener("click", () => {
     for (const input of form.querySelectorAll("input[name=market]")) {
       input.checked = input.value === "united_kingdom";
     }
+    includeRepo.disabled = true;
     location.hash = "liquidity";
   });
   const submit = form.querySelector("button.primary");
@@ -254,6 +305,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   through.min = get("from").min;
   through.value = yesterday;
   let report;
+  let repoComparison;
+  let repoDates = [];
   let dates = [];
   let rows = [];
   let outlines;
@@ -261,23 +314,42 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   let resume;
   let revision = 0;
 
+  const mapDates = () => view.value === "repo" ? repoDates : dates;
+
   function status(message, error = false) {
     readout.classList.toggle("error", error);
     readout.textContent = message;
   }
 
   function draw() {
-    if (outlines) showMap(canvas, outlines, rows.map(({ market, session, pattern, isolation }) =>
+    if (!outlines) return;
+    if (view.value === "repo") {
+      const score = repoComparison?.scores.find(({ days }) => days.at(-1) === calendar.value);
+      showMap(canvas, outlines, [{ market: "us", session: score && { alert: score.with_repo_balances_alert } }]);
+      return;
+    }
+    showMap(canvas, outlines, rows.map(({ market, session, pattern, isolation }) =>
       ({ market, session: { daily: session, pattern, isolation }[view.value] })));
   }
 
   function setDay(value) {
     calendar.value = value;
     if (!report) return;
-    get("previous").disabled = !dates.some((date) => date < value);
-    get("next").disabled = !dates.some((date) => date > value);
+    get("previous").disabled = !mapDates().some((date) => date < value);
+    get("next").disabled = !mapDates().some((date) => date > value);
     get("calendar").textContent = value ? "Trading date " + value + ". Map locations represent whole markets."
       : "Choose a trading date.";
+    const modelNote = get("model-note");
+    modelNote.hidden = !["isolation", "repo"].includes(view.value);
+    modelNote.textContent = view.value === "repo"
+      ? "US research comparison. Both forests train and score on the same dates. Map scores describe conditions after the data are released."
+      : "Research comparison · Each forest learns from earlier funding patterns. Another earlier period sets its alert level before it scores later sessions.";
+    if (view.value === "repo") {
+      const score = repoComparison.scores.find(({ days }) => days.at(-1) === value);
+      get("day-results").replaceChildren(repoCard(repoComparison, score));
+      draw();
+      return;
+    }
     rows = report.markets.map((result) => ({
       market: result.market, result, session: result.sessions.find(({ day }) => day === value),
       exclusion: result.excluded.find(({ day }) => day === value),
@@ -286,7 +358,6 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     }));
     const input = report.input;
     const explain = (market, day) => run({ action: "explain_liquidity", input, market, day });
-    get("model-note").hidden = view.value !== "isolation";
     get("day-results").replaceChildren(...rows.map((row) =>
       view.value === "isolation" ? isolationCard(row)
         : view.value === "pattern" ? patternCard(row) : marketCard(row, value, explain)));
@@ -295,22 +366,30 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
 
   function render(next) {
     report = next;
+    repoComparison = next.markets.find(({ repo_comparison }) => repo_comparison)?.repo_comparison;
+    repoDates = repoComparison?.scores.map(({ days }) => days.at(-1)) ?? [];
     output.hidden = false;
     const canShowPatterns = next.markets.some(({ patterns }) => patterns?.scores.length);
-    get("view-picker").hidden = !canShowPatterns;
+    get("view-picker").hidden = !canShowPatterns && !repoComparison;
     const canShowIsolation = next.markets.some(({ isolation }) => isolation?.scores.length);
     view.querySelector('[value="isolation"]').disabled = !canShowIsolation;
     view.querySelector('[value="isolation"]').hidden = !canShowIsolation;
-    view.value = canShowIsolation ? "isolation" : "daily";
+    const repoOption = view.querySelector('[value="repo"]');
+    repoOption.hidden = !repoComparison;
+    repoOption.disabled = !repoComparison;
+    view.value = repoComparison ? "repo" : canShowIsolation ? "isolation" : "daily";
     const { from, through, markets } = next.input.selection;
     get("from").value = from;
     get("through").value = through;
     for (const option of form.querySelectorAll("input[name=market]")) {
       option.checked = markets.includes(option.value);
     }
-    const fields = next.markets.reduce((total, market) => total + market.source_fields, 0);
+    includeRepo.checked = Boolean(repoComparison);
+    includeRepo.disabled = !us.checked;
+    const fields = next.markets.reduce((total, market) => total + market.source_fields, 0)
+      + (repoComparison?.sources.reduce((total, source) => total + source.positions, 0) ?? 0);
     get("digest").textContent = number.format(fields) + " checked source fields in "
-      + next.input.batches.length + " batches · " + from + " to " + through;
+      + (next.input.batches.length + (repoComparison?.sources.length ?? 0)) + " batches · " + from + " to " + through;
     get("training-summary").replaceChildren(...next.markets.map(({ market, features, isolation, sessions }) => {
       const detail = isolation?.scores.length
         ? number.format(isolation.alert_levels.length) + " forest fits · " + number.format(isolation.scores.length) + " later sessions compared"
@@ -319,13 +398,20 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       row.append(item("strong", names[market]), " · " + features.length + " signals · " + detail);
       return row;
     }));
+    if (repoComparison) {
+      const row = item("li");
+      row.append(item("strong", "US with repo balances"), " · " + repoComparison.features.length + " signals · "
+        + number.format(repoComparison.fits.length) + " forest fits · "
+        + number.format(repoComparison.scores.length) + " later sessions compared");
+      get("training-summary").append(row);
+    }
     dates = [...new Set(next.markets.flatMap(({ sessions, excluded }) => [...sessions, ...excluded].map(({ day }) => day)))].sort();
     calendar.min = next.input.selection.from;
     calendar.max = next.input.selection.through;
     const lastScores = next.markets.map(({ sessions, isolation }) => (
       view.value === "isolation" ? isolation?.scores : sessions
     )?.at(-1)?.day).filter(Boolean);
-    setDay(lastScores.sort().at(-1) ?? dates.at(-1) ?? calendar.max);
+    setDay((view.value === "repo" ? repoDates.at(-1) : lastScores.sort().at(-1)) ?? dates.at(-1) ?? calendar.max);
     const current = next;
     void landOutlines().then((result) => {
       if (report !== current) return;
@@ -359,7 +445,14 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     const receipts = next.input.batches.map(({ part, raw_sha256, observations, retrieved_at, published_copy }) =>
       [sources[part.source], part.from + " to " + part.through, observations.length, published_copy?.retrieved_at ?? retrieved_at, retrieved_at, raw_sha256]);
     const checksums = item("p", "Model " + next.recipe + " · Input SHA-256 " + next.input_sha256, "quiet liquidity-hash");
-    proof.replaceChildren(checksums,
+    const repoEvidence = repoComparison ? [
+      item("p", number.format(repoComparison.matched_sessions) + " eligible US sessions had both balances. "
+        + number.format(repoComparison.sessions_missing_balances) + " lacked a valid current or prior balance.", "quiet"),
+      table("OFR source receipts", ["Series", "Positions", "Unavailable", "Zero balance", "Received (UTC)", "Response SHA-256"],
+        repoComparison.sources.map((source) => [source.series_key, source.positions, source.unavailable,
+          source.zero, source.retrieved_at, source.response_sha256])),
+    ] : [];
+    proof.replaceChildren(checksums, ...repoEvidence,
       table("Data coverage", ["Market", "Source fields", "Unavailable fields", "Complete sessions before scoring", "Excluded dates"], quality),
       ...(patternCoverage.length ? [table("Three-session comparison", ["Market", "Daily report scored",
         "Matched dates", "Isolation forest flags", "Three-session matching flags", "Single-session matching flags"], patternCoverage)] : []),
@@ -371,6 +464,27 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
 
   function showEpisodes() {
     if (!report) return;
+    if (view.value === "repo") {
+      get("episodes").replaceChildren(...repoComparison.review_windows.map((window) => {
+        const entry = item("article", undefined, "liquidity-episode");
+        const info = item("div");
+        info.append(item("h3", window.name),
+          item("p", number.format(window.compared) + " shared dates · " + window.with_repo_balances_flags
+            + " flags with balances · " + window.rates_and_trades_flags + " flags using rates and trading only", "quiet"));
+        const date = window.first_with_repo_balances_flag ?? window.first_rates_and_trades_flag
+          ?? repoDates.find((day) => window.from <= day && day <= window.through);
+        const button = item("button", date ? "Open " + date : "No sessions scored");
+        button.type = "button";
+        button.disabled = !date;
+        button.addEventListener("click", () => {
+          setDay(date);
+          calendar.focus();
+        });
+        entry.append(info, button);
+        return entry;
+      }));
+      return;
+    }
     get("episodes").replaceChildren(...report.episodes.map((episode) => {
       const entry = item("article", undefined, "liquidity-episode");
       const header = item("div");
@@ -417,9 +531,10 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     const selection = {
       from: get("from").value, through: through.value, markets: new FormData(form).getAll("market"),
     };
-    const key = JSON.stringify([workspace, selection]);
-    if (resume?.key !== key) resume = { key, collected: [] };
-    const collected = resume.collected;
+    const withRepo = !includeRepo.disabled && includeRepo.checked;
+    const key = JSON.stringify([workspace, selection, withRepo]);
+    if (resume?.key !== key) resume = { key, collected: [], repoBatches: [] };
+    const { collected, repoBatches } = resume;
     const operation = new AbortController();
     running = operation;
     revision++;
@@ -433,11 +548,13 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     try {
       if (selection.through >= today) throw new Error("Choose a date through yesterday so providers have time to publish.");
       const requests = await run({ action: "liquidity_plan", selection });
-      indicator.max = requests.length;
-      indicator.value = collected.length;
+      const repoRequests = withRepo ? await run({ action: "repo_funding_plan", selection }) : [];
+      const total = requests.length + repoRequests.length;
+      indicator.max = total;
+      indicator.value = collected.length + repoBatches.length;
       for (const request of requests.slice(collected.length)) {
         operation.signal.throwIfAborted();
-        status("Checked " + collected.length + " of " + requests.length + " batches. Collecting "
+        status("Checked " + collected.length + " of " + total + " batches. Collecting "
           + request.label + " (" + request.part.from.slice(0, 4) + ").");
         try {
           collected.push(await loadBatch(run, request, operation.signal));
@@ -447,11 +564,24 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
         }
         indicator.value = collected.length;
       }
+      for (const request of repoRequests.slice(repoBatches.length)) {
+        operation.signal.throwIfAborted();
+        status("Checked " + (collected.length + repoBatches.length) + " of " + total + " batches. Collecting " + request.label + ".");
+        try {
+          repoBatches.push(await loadRepoBatch(run, request, operation.signal));
+        } catch (error) {
+          operation.signal.throwIfAborted();
+          throw new Error(request.label + ". " + error.message);
+        }
+        indicator.value = collected.length + repoBatches.length;
+      }
       operation.signal.throwIfAborted();
       get("stop").hidden = true;
       indicator.removeAttribute("value");
       status("Training on earlier sessions and scoring later dates…");
-      const result = await run({ action: "fit_liquidity", input: { selection, batches: collected } });
+      const result = await run({ action: "fit_liquidity", input: {
+        selection, batches: collected, repo_balances: withRepo ? repoBatches : undefined,
+      } });
       operation.signal.throwIfAborted();
       if (currentWorkspace() !== workspace) return;
       render(result);
@@ -514,13 +644,13 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
 
   get("stop").addEventListener("click", () => running?.abort());
   view.addEventListener("change", () => {
-    setDay(calendar.value);
+    setDay(view.value === "repo" && !repoDates.includes(calendar.value) ? repoDates.at(-1) ?? calendar.value : calendar.value);
     showEpisodes();
   });
   calendar.addEventListener("change", () => setDay(calendar.value));
   calendar.addEventListener("input", () => setDay(calendar.value));
-  get("next").addEventListener("click", () => setDay(dates.find((date) => date > calendar.value)));
-  get("previous").addEventListener("click", () => setDay(dates.findLast((date) => date < calendar.value)));
+  get("next").addEventListener("click", () => setDay(mapDates().find((date) => date > calendar.value)));
+  get("previous").addEventListener("click", () => setDay(mapDates().findLast((date) => date < calendar.value)));
   get("save").addEventListener("click", () => {
     if (report) download("beacon-liquidity-stress.json", JSON.stringify(report), "application/json");
   });
@@ -541,13 +671,16 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     }
   }
 
-  async function fitFunding({ from, through, markets, day }) {
+  async function fitFunding({ from, through, markets, day, include_us_repo_balances }) {
     const selection = { from, through, markets };
     if (through >= today) throw new Error("Choose a date through yesterday so providers have time to publish.");
     const requests = await run({ action: "liquidity_plan", selection });
+    const repoRequests = include_us_repo_balances ? await run({ action: "repo_funding_plan", selection }) : [];
     const batches = [];
     for (const request of requests) batches.push(await loadBatch(run, request));
-    const result = await run({ action: "fit_liquidity", input: { selection, batches } });
+    const repoBatches = [];
+    for (const request of repoRequests) repoBatches.push(await loadRepoBatch(run, request));
+    const result = await run({ action: "fit_liquidity", input: { selection, batches, repo_balances: repoBatches.length ? repoBatches : undefined } });
     return {
       recipe: result.recipe,
       input_checksum: result.input_sha256,
@@ -567,6 +700,14 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
             signals: market.features.map((feature, i) =>
               ({ label: feature.label, unit: feature.unit, value: session.values[i] })) } : null,
           isolation: market.isolation?.scores.find((row) => row.day === date) ?? null,
+          repo_comparison: market.repo_comparison && {
+            recipe: market.repo_comparison.recipe,
+            sources: market.repo_comparison.sources,
+            funding_signals: market.repo_comparison.features.length,
+            fit_windows: market.repo_comparison.fits.length,
+            review_windows: market.repo_comparison.review_windows,
+            selected: market.repo_comparison.scores.find(({ days }) => days.at(-1) === date) ?? null,
+          },
         };
       }),
     };
@@ -580,6 +721,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       running?.abort();
       resume = undefined;
       report = undefined;
+      repoComparison = undefined;
+      repoDates = [];
       dates = [];
       rows = [];
       view.value = "daily";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import test, { after } from "node:test";
 import { chromium, devices, webkit } from "playwright";
@@ -208,6 +208,102 @@ async function collectFunding(page) {
   assert.equal(await page.locator("#liquidity-status").textContent(),
     "Funding stress map is ready. Saved in this browser workspace.");
 }
+
+test("the browser trains both US forests on official data and reopens the comparison on phones", {
+  timeout: 220_000, skip: process.env.REVIEW_REPO_MODEL !== "true",
+}, async () => {
+  const browser = await chromium.launch();
+  await mkdir("dist/browser-review", { recursive: true });
+  let buffer;
+  const day = "2023-03-15";
+  let expected;
+  let limits;
+  async function checkDate(page) {
+    await page.getByRole("heading", { name: "Funding stress map", exact: true }).waitFor();
+    assert.equal(await page.getByLabel("Map view").inputValue(), "repo");
+    await page.getByLabel("Market date").fill(day);
+    const card = page.locator("#liquidity-day-results article");
+    const verdict = expected.with_repo_balances_alert ? "Unusual" : "Within range";
+    await card.locator("header strong").filter({ hasText: verdict }).waitFor();
+    await card.getByText("Compare scores and fitting dates", { exact: true }).click();
+    const values = card.getByRole("table", { name: "Matched scores" });
+    assert.deepEqual(await values.locator("tbody td").allTextContents(), [
+      "With balances", expected.with_repo_balances_score.toFixed(4), limits.with_repo_balances_alert_above.toFixed(4),
+      "Rates and trading only", expected.rates_and_trades_score.toFixed(4), limits.rates_and_trades_alert_above.toFixed(4),
+    ]);
+    await card.getByText("Signals behind this score", { exact: true }).click();
+    const effects = card.locator('[aria-label="Score changes by funding signal"]');
+    assert.equal(await effects.locator("dd").count(), 8);
+    assert.ok(await effects.evaluate((list) => [...list.querySelectorAll("dd")]
+      .every((entry) => entry.getBoundingClientRect().right <= list.getBoundingClientRect().right + 1)));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    return card;
+  }
+  try {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 930 } });
+    const page = await context.newPage();
+    const errors = [];
+    const series = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("request", (request) => {
+      const source = new URL(request.url());
+      if (source.hostname === "data.financialresearch.gov") series.push(source.searchParams.get("mnemonic"));
+    });
+    await page.goto(url);
+    await page.getByRole("link", { name: "Train liquidity models", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Euro area", exact: true }).uncheck();
+    await page.getByRole("checkbox", { name: "Compare with US repo balances", exact: true }).check();
+    await page.getByLabel("Collect through").fill("2026-10-31");
+    await page.getByRole("button", { name: "Train liquidity models" }).click();
+    await page.waitForFunction(() => {
+      const status = document.querySelector("#liquidity-status");
+      return status.classList.contains("error") || status.textContent.includes("Saved in this browser workspace.");
+    }, undefined, { timeout: 135_000 });
+    assert.equal(await page.locator("#liquidity-status").textContent(),
+      "Funding stress map is ready. Saved in this browser workspace.");
+    assert.deepEqual(series.sort(), ["REPO-DVP_OV_G30-P", "REPO-DVP_OV_OO-P"]);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Export result", exact: true }).click(),
+    ]);
+    buffer = await readFile(await download.path());
+    const result = JSON.parse(buffer);
+    const review = result.markets[0].repo_comparison;
+    assert.equal(review.features.length, 8);
+    assert.ok(review.scores.length > 1000);
+    expected = review.scores.find(({ days }) => days.at(-1) === day);
+    assert.ok(expected);
+    limits = review.fits[expected.fit];
+    await page.getByLabel("Market date").fill("2019-09-17");
+    await page.locator("#liquidity-day-results").getByText("No score", { exact: true }).waitFor();
+    await checkDate(page);
+    await page.screenshot({ path: "dist/browser-review/repo-model-desktop.png", fullPage: true });
+    assert.deepEqual(errors, []);
+    await writeFile("dist/browser-review/repo-model-report.json", buffer);
+  } finally {
+    await browser.close();
+  }
+  for (const [engine, phone, file] of [[webkit, "iPhone 15", "iphone"], [chromium, "Pixel 7", "android"]]) {
+    const mobile = await engine.launch();
+    try {
+      const context = await mobile.newContext(devices[phone]);
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.goto(url + "#training");
+      await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+      await context.setOffline(true);
+      await page.getByText("Open a saved funding report", { exact: true }).click();
+      await page.locator("#liquidity-file").setInputFiles({ name: "funding.json", mimeType: "application/json", buffer });
+      await page.getByRole("status").filter({ hasText: "Verified. The report reproduced on this device." }).waitFor();
+      await page.reload();
+      const card = await checkDate(page);
+      await card.screenshot({ path: "dist/browser-review/repo-model-" + file + ".png" });
+      assert.deepEqual(errors, []);
+    } finally {
+      await mobile.close();
+    }
+  }
+});
 
 test("liquidity collects both markets, trains in WebAssembly and reopens the map offline", { timeout: 45_000 }, async () => {
   const browser = await chromium.launch();

@@ -784,6 +784,9 @@
               <label>Collect from <input id="liquidity-from" type="date" value="2018-04-03" min="2018-04-03" required></label>
               <label>Collect through <input id="liquidity-through" type="date" required></label>
             </div>
+            <label class="liquidity-option"><input id="liquidity-repo-balances" type="checkbox"
+              aria-describedby="liquidity-repo-help"> Compare with US repo balances</label>
+            <p class="quiet liquidity-option-help" id="liquidity-repo-help">Fetch two more official series and check whether they improve the US funding model.</p>
             <p class="quiet">BEACON collects official data for the markets you choose and trains on this device. Include about 16 months of earlier data before the first day you want to check.</p>
             <div class="actions">
               <button class="primary">Train liquidity models</button>
@@ -822,6 +825,7 @@
                     <option value="daily">Single session</option>
                     <option value="pattern">Three-session matching</option>
                     <option value="isolation" hidden>Isolation forest</option>
+                    <option value="repo" hidden>Forest with US repo balances</option>
                   </select>
                 </label>
                 <label>Market date <input id="liquidity-day" type="date" aria-describedby="liquidity-calendar"></label>

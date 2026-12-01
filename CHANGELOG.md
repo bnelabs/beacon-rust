@@ -8,6 +8,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 - Put the release type first in the repo selector. Round dollar amounts in the monitoring summary to three decimal places.
 
+## [0.25.0] - 2026-12-01
+
+### Added
+
+- Train and compare US funding forests using New York Fed rates and trades and two additional repo balance signals from the Office of Financial Research. Read the matches on the map and reopen the saved comparison offline.
+
 ## [0.24.0] - 2026-12-01
 
 ### Added

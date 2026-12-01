@@ -49,6 +49,10 @@ on:
         description: Verify official US repo feeds and offline history on phones
         type: boolean
         default: false
+      review_repo_model:
+        description: Train a second US forest with official repo balances and check phone replay
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       refresh_public_feeds:
@@ -168,10 +172,23 @@ jobs:
           REVIEW_ECB_SUPERVISION: ${{ inputs.review_ecb_supervision }}
           REVIEW_FDIC_FAILURES: ${{ inputs.review_fdic_failures }}
           REVIEW_OFR_REPO: ${{ inputs.review_ofr_repo }}
+          REVIEW_REPO_MODEL: ${{ inputs.review_repo_model }}
         run: |
           npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1
           npx --no-install playwright install --with-deps chromium webkit
           node --test web/tests/browser.mjs
+      - name: Check both US forests against the browser's saved source data
+        if: inputs.review_repo_model
+        run: |
+          node tests/verify_repo_funding_model.mjs dist/browser-review/repo-model-report.json > dist/browser-review/repo-model-summary.json
+          cat dist/browser-review/repo-model-summary.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && inputs.review_repo_model
+        with:
+          name: repo-model-browser-evidence
+          path: dist/browser-review/repo-model-*
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Reopen a live reverse repo refresh in the mobile browser
         if: inputs.review_reverse_repos
         env:

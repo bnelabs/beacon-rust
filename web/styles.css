@@ -192,6 +192,8 @@ canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(-
 .liquidity-controls { border: 1px solid var(--rule); padding: clamp(.9rem, 2vw, 1.5rem); }
 .liquidity-controls fieldset { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; border: 0; padding: 0; margin: 0; }
 .liquidity-controls fieldset label { display: flex; align-items: center; gap: .46rem; margin: .4rem 0 .7rem; }
+.liquidity-option { display: flex; align-items: center; gap: .46rem; margin: .9rem 0 .2rem; }
+.liquidity-option-help { font-size: .85rem; margin-top: 0; }
 .liquidity-controls input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: #175754; }
 .liquidity-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 12rem)); gap: .65rem; }
 .liquidity-dates input, #liquidity-day { max-width: 100%; min-width: 0; }

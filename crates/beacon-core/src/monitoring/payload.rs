@@ -93,6 +93,11 @@ impl ProviderBatch {
             },
         })
     }
+
+    pub(crate) fn observations(&self) -> &[Observation] {
+        &self.rows
+    }
+
     pub fn with_hosted_receipt(
         mut self,
         retrieved_at: DateTime<Utc>,
