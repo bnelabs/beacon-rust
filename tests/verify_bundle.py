@@ -155,7 +155,10 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
             details = call("inspect_cutoff", {"public_study": True}, 13)["structuredContent"]
             assert details["network_links"] == 90 and "Bank for International Settlements" in details["network_source"]
             series = call("monitor_list", {}, 14)["structuredContent"]["feeds"]
-            assert {feed["id"] for feed in series} >= {"ecb-estr", "nyfed-sofr", "bls-cpi"}
+            assert {feed["id"] for feed in series} >= {
+                "ecb-estr", "nyfed-sofr", "bls-cpi",
+                "ecb-bank-lcr", "ecb-bank-cet1", "ecb-bank-npl",
+            }
             scope = {"feed": "ecb-estr"}
             inspection = call("monitor_inspect", scope, 15)
             if monitoring_db is None:
@@ -779,6 +782,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
             "fdic-chase-deposits", "world-bank-us-bank-credit",
             "cftc-treasury-net-short", "imf-us-household-debt",
             "nyfed-overnight-rrp",
+            "ecb-bank-lcr", "ecb-bank-cet1", "ecb-bank-npl",
         ]
         assert all(feed["freshness"] == "unavailable" for feed in monitored)
         reverse_repo = command("monitor", "status", "--feed", "nyfed-overnight-rrp")[0]
