@@ -11,7 +11,6 @@ use crate::model::{Cadence, Observation, Series, Unit};
 use crate::{Result, digest, invalid, valid_sha256};
 
 pub use payload::ProviderBatch;
-pub use payload::fred::{FRED_GRAPH_LIMIT, fred_graph_request};
 pub use payload::pinned::{PublicRequest, public_request};
 pub use schedule::{RefreshTicket, ScheduleView};
 use schedule::{Schedule, ScheduledCheck};
@@ -36,6 +35,7 @@ pub enum Feed {
     WorldBankUsBankCredit,
     CftcTreasuryNetShort,
     ImfUsHouseholdDebt,
+    NyFedOvernightRrp,
 }
 
 #[derive(Debug, Serialize)]
@@ -70,7 +70,7 @@ impl Contract {
 const CONTRACTS: [Contract; Feed::ALL.len()] = [
     Contract {
         id: "fred-rrp",
-        title: "Overnight reverse repos",
+        title: "FRED reverse repos (saved history)",
         provider: "FRED",
         series_key: "RRPONTSYD",
         unit: Unit::UsdBillions,
@@ -232,6 +232,20 @@ const CONTRACTS: [Contract; Feed::ALL.len()] = [
         initial_days: 3660,
         overlap_days: 730,
     },
+    Contract {
+        id: "nyfed-overnight-rrp",
+        title: "Overnight reverse repos",
+        provider: "NYFed",
+        series_key: "RP:REVERSE_REPO/OVERNIGHT/TREASURY/AMT_ACCEPTED_SUM",
+        unit: Unit::UsdBillions,
+        cadence: Cadence::Daily,
+        citation: "Federal Reserve Bank of New York · Reverse Repo Operations",
+        source_url: "https://www.newyorkfed.org/markets/desk-operations/reverse-repo",
+        terms_url: "https://www.newyorkfed.org/privacy/termsofuse",
+        fresh_days: 7,
+        initial_days: 45,
+        overlap_days: 14,
+    },
 ];
 
 const fn boe(
@@ -280,7 +294,7 @@ const fn nyfed(
 }
 
 impl Feed {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::FredRrp,
         Self::EcbEstr,
         Self::BisCreditRatio,
@@ -296,7 +310,12 @@ impl Feed {
         Self::WorldBankUsBankCredit,
         Self::CftcTreasuryNetShort,
         Self::ImfUsHouseholdDebt,
+        Self::NyFedOvernightRrp,
     ];
+
+    pub const fn supports_refresh(self) -> bool {
+        !matches!(self, Self::FredRrp)
+    }
 
     pub fn contract(self) -> &'static Contract {
         &CONTRACTS[self as usize]
@@ -327,15 +346,7 @@ pub struct ResponseEvidence {
     pub metadata_sha256: Option<String>,
     pub request_window: Window,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub format: Option<ResponseFormat>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hosted_retrieved_at: Option<DateTime<Utc>>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ResponseFormat {
-    FredGraphCsv,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -496,8 +507,6 @@ impl MonitorHistory {
                     .hosted_retrieved_at
                     .is_some_and(|at| at > row.first_seen_at)
                 || !(window.from..=window.through).contains(&data.period)
-                || (evidence.format == Some(ResponseFormat::FredGraphCsv)
-                    && (self.feed != Feed::FredRrp || evidence.metadata_sha256.is_none()))
                 || !valid_sha256(&evidence.response_sha256)
                 || evidence
                     .metadata_sha256

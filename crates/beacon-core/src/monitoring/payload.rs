@@ -1,14 +1,14 @@
 mod cftc;
-pub(super) mod fred;
 mod imf;
 pub(super) mod pinned;
+mod reverse_repo;
 
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
 use serde::{Deserialize, de::DeserializeOwned};
 
-use super::{Feed, ResponseEvidence, ResponseFormat, Window};
+use super::{Feed, ResponseEvidence, Window};
 use crate::ingest::normalized_float;
 use crate::model::Observation;
 use crate::{Result, invalid, sha256};
@@ -44,32 +44,8 @@ impl ProviderBatch {
             Feed::WorldBankUsBankCredit => pinned::parse_world_bank(window, body)?,
             Feed::CftcTreasuryNetShort => cftc::parse_treasury(body)?,
             Feed::ImfUsHouseholdDebt => imf::parse_household_debt(window, body)?,
+            Feed::NyFedOvernightRrp => reverse_repo::parse(window, body)?,
         };
-        Self::certify(feed, window, body, metadata, None, raw)
-    }
-
-    /// Check the fixed, untransformed FRED graph export and the corresponding series page.
-    pub fn parse_fred_graph(window: Window, body: &[u8], metadata: &[u8]) -> Result<Self> {
-        fred::fred_graph_request(window)?;
-        let raw = fred::parse_graph(body, metadata)?;
-        Self::certify(
-            Feed::FredRrp,
-            window,
-            body,
-            Some(metadata),
-            Some(ResponseFormat::FredGraphCsv),
-            raw,
-        )
-    }
-
-    fn certify(
-        feed: Feed,
-        window: Window,
-        body: &[u8],
-        metadata: Option<&[u8]>,
-        format: Option<ResponseFormat>,
-        raw: Vec<RawObservation>,
-    ) -> Result<Self> {
         if raw.is_empty() {
             return Err(invalid("The provider response contains no observations."));
         }
@@ -104,7 +80,6 @@ impl ProviderBatch {
                 response_sha256: sha256(body),
                 metadata_sha256: metadata.map(sha256),
                 request_window: window,
-                format,
                 hosted_retrieved_at: None,
             },
         })
@@ -348,9 +323,15 @@ fn parse_fred(body: &[u8], metadata: Option<&[u8]>) -> Result<Vec<RawObservation
         .observations
         .into_iter()
         .map(|row| {
+            let value = value(&row.value)?;
+            if value.is_some_and(|value| value < 0.0) {
+                return Err(invalid(
+                    "FRED returned a negative overnight reverse repo volume.",
+                ));
+            }
             Ok(RawObservation {
                 period: row.date,
-                value: fred::repo_volume(&row.value)?,
+                value,
                 published_at: None,
             })
         })

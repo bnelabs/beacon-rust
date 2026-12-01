@@ -8,7 +8,11 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ### Added
 
-- Refresh the Federal Reserve overnight reverse repo volume on Mac with the public FRED download. The browser accepts the same CSV and series details page and can replay the certified data offline. The FRED API remains available for people who use a key.
+- Monitor overnight Treasury reverse repo volume directly from the New York Fed on Mac and in the browser. Check accepted amounts, local receipts, and the same series after an offline restart.
+
+### Changed
+
+- Open older FRED observations as saved history. Refresh the New York Fed series for current data under its own source and series identity.
 
 ## [0.12.0] - 2026-12-01
 

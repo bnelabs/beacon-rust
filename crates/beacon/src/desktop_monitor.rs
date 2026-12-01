@@ -10,7 +10,6 @@ pub enum Action {
     Refresh(Option<Feed>),
     ChangeThreshold(Feed, Option<Threshold>),
     ChangeSchedule(Feed, Option<u16>),
-    SaveFredKey(String),
 }
 
 #[derive(Default)]
@@ -18,7 +17,6 @@ pub struct Panel {
     views: Vec<View>,
     cutoff: String,
     search: String,
-    key: String,
     rules: [ThresholdEdit; Feed::ALL.len()],
     input_error: Option<&'static str>,
 }
@@ -65,6 +63,7 @@ impl Panel {
         Feed::ALL
             .into_iter()
             .zip(&self.views)
+            .filter(|(feed, _)| feed.supports_refresh())
             .filter_map(|(feed, view)| view.schedule.map(|schedule| (feed, schedule.eligible_at)))
             .min_by_key(|(_, eligible)| *eligible)
     }
@@ -115,27 +114,7 @@ impl Panel {
         {
             return Some(Action::Inspect(self.cutoff.clone()));
         }
-        ui.add_space(12.0);
-        let mut action = None;
-        egui::CollapsingHeader::new("FRED API key (optional)").show(ui, |ui| {
-            ui.label("Refresh uses the public data download unless you add a key.");
-            ui.add(
-                egui::TextEdit::singleline(&mut self.key)
-                    .password(true)
-                    .desired_width(f32::INFINITY)
-                    .hint_text("Enter your FRED key"),
-            );
-            if ui
-                .add_enabled(
-                    !self.key.trim().is_empty(),
-                    egui::Button::new("Save to Keychain"),
-                )
-                .clicked()
-            {
-                action = Some(Action::SaveFredKey(std::mem::take(&mut self.key)));
-            }
-        });
-        action
+        None
     }
 
     pub fn workspace(&mut self, ui: &mut egui::Ui) -> Option<Action> {
@@ -281,10 +260,9 @@ fn series_card(
                 ui.label(RichText::new(view.contract.title).size(20.0).strong());
                 ui.label(RichText::new(view.contract.provider).small().color(MUTED));
             });
-            if feed == Feed::FredRrp {
-            ui.label(RichText::new("This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.").small().color(MUTED));
-            }
             let measure_note = match feed {
+                Feed::FredRrp => Some("Saved records from the earlier FRED connection. Choose Overnight reverse repos for fresh data."),
+                Feed::NyFedOvernightRrp => Some("Accepted cash in overnight Treasury reverse repos, totaled by operation date."),
                 Feed::BlsCpi => Some("1982–84 = 100 · Before seasonal adjustment"),
                 Feed::CftcTreasuryNetShort => Some("Positive values mean more short than long contracts. Dates show when positions were measured."),
                 Feed::ImfUsHouseholdDebt => Some("Annual household debt across all instruments, as a share of GDP."),
@@ -318,7 +296,7 @@ fn series_card(
             } else {
                 ui.label("No verified observations at this cutoff.");
             }
-            if let Some(check) = &view.latest_refresh {
+            if feed.supports_refresh() && let Some(check) = &view.latest_refresh {
                 match check.health {
                     Health::Available => {}
                     Health::CredentialsRequired | Health::Unavailable | Health::Rejected => {
@@ -331,7 +309,7 @@ fn series_card(
             }
 
             let details_label = match feed {
-                Feed::FredRrp => "Reverse repo details",
+                Feed::FredRrp => "Saved FRED details",
                 Feed::EcbEstr => "€STR details",
                 Feed::BisCreditRatio => "Credit ratio details",
                 Feed::BisCreditGap => "Credit gap details",
@@ -346,11 +324,21 @@ fn series_card(
                 Feed::WorldBankUsBankCredit => "Bank credit details",
                 Feed::CftcTreasuryNetShort => "Treasury futures details",
                 Feed::ImfUsHouseholdDebt => "Household debt details",
+                Feed::NyFedOvernightRrp => "Reverse repo details",
             };
             egui::CollapsingHeader::new(details_label)
                 .id_salt(view.contract.id)
                 .show(ui, |ui| {
                     details(ui, view);
+                    if feed == Feed::NyFedOvernightRrp && let Some((period, _)) = latest {
+                        ui.hyperlink_to(
+                            format!("© {} Federal Reserve Bank of New York. Content from the New York Fed subject to the Terms of Use at newyorkfed.org.", period.format("%Y")),
+                            view.contract.terms_url,
+                        );
+                    }
+                    if !feed.supports_refresh() {
+                        return;
+                    }
                     if ui.button("Refresh this series").clicked() {
                         action = Some(Ok(Action::Refresh(Some(feed))));
                     }
@@ -463,15 +451,6 @@ fn details(ui: &mut egui::Ui, view: &View) {
     if let Some(digest) = &view.input_digest {
         ui.label(format!("Certificate {}", view.policy_version));
         ui.monospace(digest);
-    }
-    if let Some(row) = view
-        .observations
-        .iter()
-        .rev()
-        .find(|row| row.observation.value.is_some())
-        && row.response.format == Some(beacon_core::monitoring::ResponseFormat::FredGraphCsv)
-    {
-        ui.label("Source format · FRED public CSV and series details");
     }
     ui.label(format!("Exact cutoff {}", utc(view.cutoff)));
     ui.horizontal_wrapped(|ui| {

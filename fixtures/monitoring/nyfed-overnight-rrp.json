@@ -1,0 +1,11 @@
+{
+  "repo": {
+    "operations": [
+      {"operationId":"Example A","operationDate":"2025-01-08","operationType":"Repo","term":"Overnight","auctionStatus":"Results","totalAmtAccepted":99000000000,"details":[{"securityType":"Treasury","amtAccepted":99000000000}]},
+      {"operationId":"Example B","operationDate":"2025-01-08","operationType":"Reverse Repo","term":"7-Day","auctionStatus":"Results","totalAmtAccepted":8000000000,"details":[{"securityType":"Treasury","amtAccepted":8000000000}]},
+      {"operationId":"Example C","operationDate":"2025-01-08","operationType":"Reverse Repo","term":"Overnight","auctionStatus":"Results","totalAmtAccepted":1300000000,"details":[{"securityType":"Treasury","amtAccepted":1000000000},{"securityType":"Agency","amtAccepted":300000000}]},
+      {"operationId":"Example D","operationDate":"2025-01-08","operationType":"Reverse Repo","term":"Overnight","auctionStatus":"Results","totalAmtAccepted":200000000,"details":[{"securityType":"Treasury","amtAccepted":200000000}]},
+      {"operationId":"Example E","operationDate":"2025-01-10","operationType":"Reverse Repo","term":"Overnight","auctionStatus":"Results","totalAmtAccepted":0,"details":[{"securityType":"Treasury","amtAccepted":0}]}
+    ]
+  }
+}

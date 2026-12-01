@@ -7,12 +7,7 @@ use chrono::{DateTime, Utc};
 
 const FRED_METADATA: &str = include_str!("../../../fixtures/monitoring/fred-metadata.json");
 const FRED: &str = include_str!("../../../fixtures/monitoring/fred-observations.json");
-const FRED_SERIES_PAGE: &str = r#"<!doctype html>
-<meta property="og:url" content="https://fred.stlouisfed.org/series/RRPONTSYD">
-<div id="notes">
-  <p><strong>Units:</strong>&nbsp;<span>Billions of US Dollars</span>,&nbsp;Not Seasonally Adjusted</p>
-  <p><strong>Frequency:</strong>&nbsp;<span>Daily</span></p>
-</div>"#;
+const DIRECT_RRP: &str = include_str!("../../../fixtures/monitoring/nyfed-overnight-rrp.json");
 const ECB: &str = include_str!("../../../fixtures/monitoring/ecb-estr.csv");
 const BIS_RATIO: &str = include_str!("../../../fixtures/monitoring/bis-credit-ratio.csv");
 const BIS_GAP: &str = include_str!("../../../fixtures/monitoring/bis-credit-gap.csv");
@@ -53,82 +48,62 @@ fn record(history: &mut MonitorHistory, batch: ProviderBatch, day: &str) -> Opti
 }
 
 #[test]
-fn fred_public_download_keeps_missing_periods_and_original_receipts() {
-    let parse = |dataset: &str| {
-        ProviderBatch::parse_fred_graph(window(), dataset.as_bytes(), FRED_SERIES_PAGE.as_bytes())
-            .unwrap()
-    };
-    let version_one = "observation_date,RRPONTSYD\n2025-01-07,0\n2025-01-08,\n2025-01-09,1.25\n";
-    let version_two = version_one.replace("1.25", "1.30");
-    let mut history = MonitorHistory::new(Feed::FredRrp);
-    let first = "2025-01-10T16:30:00Z";
-    let revised = "2025-01-12T16:30:00Z";
-    assert_eq!(record(&mut history, parse(version_one), first), Some(3));
+fn overnight_reverse_repos_sum_only_accepted_treasury_cash() {
+    let feed = Feed::NyFedOvernightRrp;
+    let mut history = MonitorHistory::new(feed);
     assert_eq!(
-        record(&mut history, parse(version_two.as_str()), revised),
-        Some(1)
+        record(&mut history, batch(feed, DIRECT_RRP), "2025-01-11"),
+        Some(2)
     );
     assert_eq!(
-        record(&mut history, parse(version_two.as_str()), "2025-01-13"),
+        record(&mut history, batch(feed, DIRECT_RRP), "2025-01-12"),
         Some(0)
     );
-    assert!(
-        history
-            .as_of(date("2025-01-10T16:29:59Z"))
-            .unwrap()
-            .observations
-            .is_empty()
+    let before_revision = history.as_of(date("2025-01-12")).unwrap();
+    let rows = &before_revision.observations;
+    assert_eq!(rows[0].observation.value, Some(1.2));
+    assert_eq!(rows[1].observation.value, Some(0.0));
+    assert_eq!(rows[1].observation.period, date("2025-01-10").date_naive());
+    assert_eq!(rows[1].observation.published_at, None);
+    assert_eq!(rows[1].first_seen_at, date("2025-01-11"));
+    assert_ne!(
+        rows[0].observation.series_key,
+        Feed::FredRrp.contract().series_key
     );
-    let before = history.as_of(date("2025-01-11")).unwrap();
-    assert_eq!(before.observations[0].observation.value, Some(0.0));
-    assert_eq!(before.observations[1].observation.value, None);
-    assert_eq!(before.observations[2].observation.value, Some(1.25));
-    let saved = serde_json::to_vec(&history).unwrap();
-    let restored: MonitorHistory = serde_json::from_slice(&saved).unwrap();
-    let now = restored.as_of(date("2025-01-14")).unwrap();
-    let row = &now.observations[2];
-    assert_eq!(row.observation.value, Some(1.30));
-    assert_eq!(row.observation.revision, 2);
-    assert_eq!(row.observation.published_at, None);
-    assert_eq!(row.first_seen_at, date(revised));
+    let modified = DIRECT_RRP.replace("200000000", "400000000");
     assert_eq!(
-        row.response.metadata_sha256.as_deref(),
-        Some(beacon_core::sha256(FRED_SERIES_PAGE.as_bytes()).as_str())
+        record(&mut history, batch(feed, &modified), "2025-01-13"),
+        Some(1)
     );
+    let revised = history.as_of(date("2025-01-13")).unwrap();
+    assert_eq!(revised.observations[0].observation.value, Some(1.4));
+    assert_eq!(revised.observations[0].observation.revision, 2);
     assert_eq!(
-        row.response.format,
-        Some(beacon_core::monitoring::ResponseFormat::FredGraphCsv)
+        history.as_of(date("2025-01-12")).unwrap().observations,
+        *rows
     );
 }
 
 #[test]
-fn fred_public_download_requires_a_matching_series_page_and_original_csv() {
-    let raw = "observation_date,RRPONTSYD\n2025-01-07,1.25\n";
-    for changed in [
-        FRED_SERIES_PAGE.replace("RRPONTSYD", "SOFR"),
-        FRED_SERIES_PAGE.replace("Billions", "Millions"),
-        FRED_SERIES_PAGE.replace("Not Seasonally Adjusted", "Seasonally Adjusted"),
-        FRED_SERIES_PAGE.replace("Daily", "Weekly"),
-    ] {
-        assert!(
-            ProviderBatch::parse_fred_graph(window(), raw.as_bytes(), changed.as_bytes()).is_err()
-        );
-    }
-    for changed in [
-        raw.replace("RRPONTSYD", "RRPONTSYD_PC1"),
-        raw.replace("1.25", "-1.25"),
-        raw.replace("1.25", "NaN"),
-        raw.replace("2025-01-07", "2025-02-01"),
-        format!("{raw}2025-01-07,1.25\n"),
-    ] {
-        assert!(
-            ProviderBatch::parse_fred_graph(
-                window(),
-                changed.as_bytes(),
-                FRED_SERIES_PAGE.as_bytes()
-            )
-            .is_err()
-        );
+fn overnight_reverse_repos_reject_incomplete_operation_results() {
+    let feed = Feed::NyFedOvernightRrp;
+    let corruptions = [
+        DIRECT_RRP.replace("Example D", "Example C"),
+        DIRECT_RRP.replace("1300000000", "1400000000"),
+        DIRECT_RRP.replace("2025-01-08", "2025-02-01"),
+        DIRECT_RRP.replace("\"term\":\"Overnight\"", "\"term\":null"),
+        DIRECT_RRP.replace(
+            "\"auctionStatus\":\"Results\"",
+            "\"auctionStatus\":\"Announcement\"",
+        ),
+        DIRECT_RRP.replace("\"amtAccepted\":200000000", "\"amtAccepted\":null"),
+        DIRECT_RRP.replace(
+            "\"securityType\":\"Agency\"",
+            "\"securityType\":\"Treasury\"",
+        ),
+    ];
+    for changed in corruptions {
+        assert!(ProviderBatch::parse(feed, window(), changed.as_bytes(), None).is_err());
     }
 }
 
