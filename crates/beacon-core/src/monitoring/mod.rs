@@ -39,6 +39,10 @@ pub enum Feed {
     EcbBankLcr,
     EcbBankCet1,
     EcbBankNpl,
+    OfrDvpOvernight,
+    OfrDvpOver30,
+    OfrDvpOvernightFinal,
+    OfrDvpOver30Final,
 }
 
 #[derive(Debug, Serialize)]
@@ -267,7 +271,53 @@ const CONTRACTS: [Contract; Feed::ALL.len()] = [
         "SUP.Q.B01.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C",
         "https://data.ecb.europa.eu/data/datasets/SUP/SUP.Q.B01.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C",
     ),
+    ofr_repo(
+        "ofr-repo-overnight-open",
+        "US overnight and open repo (preliminary)",
+        "REPO-DVP_OV_OO-P",
+        7,
+    ),
+    ofr_repo(
+        "ofr-repo-over-30d",
+        "US repo over 30 days (preliminary)",
+        "REPO-DVP_OV_G30-P",
+        7,
+    ),
+    ofr_repo(
+        "ofr-repo-overnight-open-final",
+        "US overnight and open repo (final)",
+        "REPO-DVP_OV_OO-F",
+        185,
+    ),
+    ofr_repo(
+        "ofr-repo-over-30d-final",
+        "US repo over 30 days (final)",
+        "REPO-DVP_OV_G30-F",
+        185,
+    ),
 ];
+
+const fn ofr_repo(
+    id: &'static str,
+    title: &'static str,
+    series_key: &'static str,
+    fresh_days: u64,
+) -> Contract {
+    Contract {
+        id,
+        title,
+        provider: "OFR",
+        series_key,
+        unit: Unit::UsdBillions,
+        cadence: Cadence::Daily,
+        citation: "Office of Financial Research · Short-term Funding Monitor",
+        source_url: "https://www.financialresearch.gov/short-term-funding-monitor/datasets/repo/",
+        terms_url: "https://www.financialresearch.gov/legal-notices/",
+        fresh_days,
+        initial_days: 4_383,
+        overlap_days: 92,
+    }
+}
 
 const fn ecb_supervision(
     id: &'static str,
@@ -337,7 +387,7 @@ const fn nyfed(
 }
 
 impl Feed {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 23] = [
         Self::FredRrp,
         Self::EcbEstr,
         Self::BisCreditRatio,
@@ -357,6 +407,10 @@ impl Feed {
         Self::EcbBankLcr,
         Self::EcbBankCet1,
         Self::EcbBankNpl,
+        Self::OfrDvpOvernight,
+        Self::OfrDvpOver30,
+        Self::OfrDvpOvernightFinal,
+        Self::OfrDvpOver30Final,
     ];
 
     pub const fn supports_refresh(self) -> bool {
@@ -374,7 +428,7 @@ impl Feed {
         }
     }
 
-    pub fn supervision_description(self) -> Option<&'static str> {
+    pub fn measure_description(self) -> Option<&'static str> {
         Some(match self {
             Self::EcbBankLcr => {
                 "Liquid assets relative to 30 days of stressed cash outflows (LCR). Aggregate for banks directly supervised by the ECB. The reporting group can change."
@@ -384,6 +438,12 @@ impl Feed {
             }
             Self::EcbBankNpl => {
                 "Problem loans as a share of eligible loans (NPL). The denominator excludes central-bank cash and other demand deposits. Aggregate for banks directly supervised by the ECB."
+            }
+            Self::OfrDvpOvernight | Self::OfrDvpOver30 => {
+                "Amount outstanding in the US centrally cleared delivery-versus-payment repo market. Preliminary figures usually follow one trading day later. Withheld values appear as unavailable."
+            }
+            Self::OfrDvpOvernightFinal | Self::OfrDvpOver30Final => {
+                "Amount outstanding in the US centrally cleared delivery-versus-payment repo market. OFR publishes these final figures after its quarterly review."
             }
             _ => return None,
         })

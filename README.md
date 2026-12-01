@@ -93,6 +93,8 @@ Open **US output and income** from **Data sources** in the browser or **Monitori
 
 Open **Data sources → U.S. bank failures** in the browser or **Monitoring → U.S. bank failures** on Mac. Refresh the FDIC records, then choose a closing year or headquarters state. Use a receipt cutoff to reopen an earlier edition and export the selected closures. [Source and coverage review](docs/reviews/fdic-bank-failures.md)
 
+Follow preliminary and final US repo balances in **Monitoring**. Search for **OFR** under **Data sources** in the browser. The series show overnight and open funding and funding outstanding beyond 30 days, with withheld amounts and the receipt time visible. [Repo series and review](docs/reviews/ofr-repo.md)
+
 ## Get started on Apple Silicon
 
 1. Download the app for a Mac with an Apple chip (M series) and macOS 15 or later. [Download the app](https://github.com/bnelabs/beacon-rust/releases/latest/download/BEACON-macos-arm64.zip) · [All release assets](https://github.com/bnelabs/beacon-rust/releases/latest)

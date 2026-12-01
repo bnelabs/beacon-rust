@@ -64,11 +64,13 @@ The 0.10.0 arm64 bundle passed the full suite and pinned numerical checks. On an
 - Check multiple methods across the same unseen periods. Include the existing one-spread rule and this nearest-neighbor detector. Compare detection by event, alerts in labelled quiet periods, time to first alert, coverage and stability near policy changes and quarter-end.
 - For high-frequency collections, partition by market, source and time. Validate and aggregate chunks before calculating daily signals. Benchmark ingestion, peak memory and worker responsiveness at each larger volume. Use CPU, GPU or other accelerators according to those measurements.
 
-### Candidate data on longer-term repo funding
+### Official data on longer-term repo funding
 
 The Office of Financial Research publishes US repo rates and amounts outstanding by trading venue, collateral and term. A bounded four-series request for 8–17 March 2023 returned eight trading days per series and allowed direct browser access. Two of the requested series covered centrally cleared overnight and open financing and financing longer than 30 days in the same delivery-versus-payment venue. The amount outstanding on 17 March was USD 1.258 trillion overnight and open and USD 235.240 billion for the longer term. The release metadata declared USD with a multiplier of one. These are positions outstanding, which use a different measure from the trading volumes in the current map. [OFR release and timing](https://www.financialresearch.gov/short-term-funding-monitor/datasets/repo/) · [Multiseries API](https://www.financialresearch.gov/short-term-funding-monitor/api-specs/api-full-multi/) · [Term definitions](https://www.financialresearch.gov/short-term-funding-monitor/market-digests/tenor/chart-27/)
 
 Keep preliminary and final identifiers separate. Preliminary centrally cleared data generally follow after one trading day, and final data are released the following quarter. The API response reports a series update time. Historical rows need independent evidence of their first publication. Retain preliminary copies with their local receipt before using them for a prospective test. Preserve missing observations and check the 2025 change in term categories before combining series. Compare the value of these signals against the current funding models on the same dates, including periods with incomplete coverage. [OFR release rules](https://www.financialresearch.gov/short-term-funding-monitor/datasets/repo/)
+
+The four series are available in **Monitoring** with the position date, source checksum and receipt. [OFR repo review](ofr-repo.md)
 
 ### Follow-up for bank funding stress
 

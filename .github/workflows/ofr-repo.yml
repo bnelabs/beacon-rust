@@ -1,0 +1,72 @@
+name: Verify the official US repo histories
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      EVIDENCE: dist/ofr-repo
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build the verified monitoring engine
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+          rustup override set 1.99.1
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --release -p beacon-core --test monitoring
+          cargo build --locked --release -p beacon
+      - name: Compare the checked histories with the official source
+        run: |
+          set -euo pipefail
+          raw="$RUNNER_TEMP/ofr-originals"
+          workspace="$RUNNER_TEMP/ofr.redb"
+          restored="$RUNNER_TEMP/ofr-restored.redb"
+          beacon=target/release/beacon
+          mkdir -p "$raw" "$EVIDENCE"
+          while read -r feed mnemonic; do
+            "$beacon" --db "$workspace" monitor refresh --feed "$feed" > "$raw/$feed-view.json"
+            jq -e '.[0] | .latest_refresh.health == "available" and (.observations | length) > 1700' "$raw/$feed-view.json"
+            from=$(jq -r '.[0].observations[0].response.request_window.from' "$raw/$feed-view.json")
+            through=$(jq -r '.[0].observations[0].response.request_window.through' "$raw/$feed-view.json")
+            cutoff=$(jq -r '.[0].cutoff' "$raw/$feed-view.json")
+            curl -fsS --compressed --max-time 20 --max-filesize 262144 -G \
+              'https://data.financialresearch.gov/v1/series/full' \
+              --data-urlencode "mnemonic=$mnemonic" --data-urlencode "start_date=$from" \
+              --data-urlencode "end_date=$through" --data-urlencode 'remove_nulls=false' \
+              -o "$raw/$feed-source.json"
+            "$beacon" --db "$workspace" monitor status --feed "$feed" --cutoff 2023-03-17 \
+              | jq -e '.[0] | .freshness == "unavailable" and .observations == []'
+            "$beacon" --db "$workspace" monitor refresh --feed "$feed" >/dev/null
+            "$beacon" --db "$workspace" monitor status --feed "$feed" --cutoff "$cutoff" > "$raw/$feed-before.json"
+            cmp "$raw/$feed-view.json" "$raw/$feed-before.json"
+          done <<'FEEDS'
+          ofr-repo-overnight-open REPO-DVP_OV_OO-P
+          ofr-repo-over-30d REPO-DVP_OV_G30-P
+          ofr-repo-overnight-open-final REPO-DVP_OV_OO-F
+          ofr-repo-over-30d-final REPO-DVP_OV_G30-F
+          FEEDS
+
+          "$beacon" --db "$workspace" backup create "$raw/backup.json"
+          "$beacon" backup verify "$raw/backup.json" > "$EVIDENCE/backup-verification.json"
+          "$beacon" backup restore "$raw/backup.json" "$restored"
+          for view in "$raw"/ofr-repo-*-view.json; do
+            feed=$(jq -r '.[0].contract.id' "$view")
+            cutoff=$(jq -r '.[0].cutoff' "$view")
+            "$beacon" --db "$restored" monitor status --feed "$feed" --cutoff "$cutoff" > "$raw/$feed-restored.json"
+            cmp "$view" "$raw/$feed-restored.json"
+          done
+          node tests/verify_ofr_repo.mjs "$raw" | tee "$EVIDENCE/series.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ofr-repo-evidence
+          path: dist/ofr-repo
+          if-no-files-found: error

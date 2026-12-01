@@ -54,6 +54,8 @@ FDIC domestic deposits use one insured bank's certificate number. BEACON checks 
 
 The World Bank series measures US bank credit to the private sector in World Development Indicators. BEACON checks the country, indicator, unit label, page totals and years. It uses December 31 as the annual observation label and keeps any reported nulls. Initial collection covers about ten years and refresh overlaps up to two years before the most recent period. The source response's dataset update date gives no exact release time for a row. [World Bank series and licence](https://data.worldbank.org/indicator/FD.AST.PRVT.GD.ZS?locations=US) · [Indicators API](https://datahelpdesk.worldbank.org/knowledgebase/articles/898599-indicator-api-queries)
 
+The Office of Financial Research feeds show the amount of repo funding outstanding overnight or open-ended, and the amount outstanding in contracts with an initial term beyond 30 days. Choose a preliminary or final series in **Monitoring**. The browser also finds all four under **Data sources** when you search for **OFR**. The figures cover one centrally cleared US repo market and use billions of US dollars. A cutoff shows the edition verified by the workspace at that time. [Scope, publication timing and review](reviews/ofr-repo.md)
+
 ## CLI
 
 ```sh
@@ -62,6 +64,7 @@ beacon monitor refresh --feed nyfed-overnight-rrp
 beacon monitor refresh --feed ecb-estr
 beacon monitor refresh --feed fdic-chase-deposits
 beacon monitor refresh --feed world-bank-us-bank-credit
+beacon monitor refresh --feed ofr-repo-over-30d
 beacon monitor status --feed ecb-estr --cutoff 2026-11-30
 beacon monitor threshold ecb-estr --above 3
 beacon monitor threshold ecb-estr --clear

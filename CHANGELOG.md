@@ -8,6 +8,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 - Recheck the public Apple Silicon download from a fresh Mac after publishing. The Developer ID workflow reuses a tested bundle and requires an Apple ticket plus a separate verification before publication.
 
+## [0.24.0] - 2026-12-01
+
+### Added
+
+- Monitor overnight and open US repo funding and repo funding beyond 30 days with official Office of Financial Research data. Preliminary and final releases keep their own histories, with unavailable amounts and the time each workspace verified the data.
+
 ## [0.23.0] - 2026-12-01
 
 ### Added

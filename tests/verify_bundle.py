@@ -166,6 +166,7 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
             assert {feed["id"] for feed in series} >= {
                 "ecb-estr", "nyfed-sofr", "bls-cpi",
                 "ecb-bank-lcr", "ecb-bank-cet1", "ecb-bank-npl",
+                "ofr-repo-overnight-open", "ofr-repo-over-30d",
             }
             scope = {"feed": "ecb-estr"}
             inspection = call("monitor_inspect", scope, 15)
@@ -791,6 +792,8 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
             "cftc-treasury-net-short", "imf-us-household-debt",
             "nyfed-overnight-rrp",
             "ecb-bank-lcr", "ecb-bank-cet1", "ecb-bank-npl",
+            "ofr-repo-overnight-open", "ofr-repo-over-30d",
+            "ofr-repo-overnight-open-final", "ofr-repo-over-30d-final",
         ]
         assert all(feed["freshness"] == "unavailable" for feed in monitored)
         reverse_repo = command("monitor", "status", "--feed", "nyfed-overnight-rrp")[0]
