@@ -4,6 +4,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-01
+
+### Fixed
+
+- Show the saved FRED label without changing the checksum of a view at an earlier cutoff.
+
 ## [0.13.0] - 2026-12-01
 
 ### Added
