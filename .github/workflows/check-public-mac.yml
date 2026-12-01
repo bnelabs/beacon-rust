@@ -1,6 +1,17 @@
 name: Check the public Mac download
 
 on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      kind:
+        type: string
+        required: true
+      expected_sha256:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       tag:
@@ -12,6 +23,10 @@ on:
         type: choice
         options: [preview, distribution]
         default: preview
+      expected_sha256:
+        description: Optional checksum of the approved app ZIP
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -23,6 +38,7 @@ jobs:
     env:
       RELEASE_TAG: ${{ inputs.tag }}
       RELEASE_KIND: ${{ inputs.kind }}
+      EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -31,24 +47,37 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$RELEASE_KIND" == preview || "$RELEASE_KIND" == distribution ]]
           test "$(uname -m)" = arm64
           mkdir "$RUNNER_TEMP/public-beacon"
           cd "$RUNNER_TEMP/public-beacon"
           source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
-          curl --fail --silent --show-error --location --max-time 45 --max-filesize 33554432 \
+          curl --fail --silent --show-error --location --retry 2 --retry-all-errors --retry-max-time 65 \
+            --max-time 45 --max-filesize 33554432 \
             "$source_url/BEACON-macos-arm64.zip" --output BEACON-macos-arm64.zip
-          curl --fail --silent --show-error --location --max-time 15 --max-filesize 2048 \
+          curl --fail --silent --show-error --location --retry 2 --retry-all-errors --retry-max-time 30 \
+            --max-time 15 --max-filesize 2048 \
             "$source_url/SHA256SUMS.txt" --output SHA256SUMS.txt
-          # Older previews list only the app checksum. Distribution lists the public case as well.
-          if grep -q '  BIS-March-2023-study.zip$' SHA256SUMS.txt; then
+          app_digest="$(grep -E '^[0-9a-f]{64}  BEACON-macos-arm64[.]zip$' SHA256SUMS.txt)"
+          [[ "$app_digest" =~ ^[0-9a-f]{64}[[:space:]]{2}BEACON-macos-arm64[.]zip$ ]]
+          if [[ -n "$EXPECTED_SHA256" ]]; then
+            test "${app_digest%% *}" = "$EXPECTED_SHA256"
+          fi
+          printf '%s\n' "$app_digest" > checked-sums.txt
+          # The public case has a second checksum in distribution releases.
+          if grep -q '  BIS-March-2023-study[.]zip$' SHA256SUMS.txt; then
+            study_digest="$(grep -E '^[0-9a-f]{64}  BIS-March-2023-study[.]zip$' SHA256SUMS.txt)"
+            [[ "$study_digest" =~ ^[0-9a-f]{64}[[:space:]]{2}BIS-March-2023-study[.]zip$ ]]
             curl --fail --silent --show-error --location --max-time 30 --max-filesize 4194304 \
               "$source_url/BIS-March-2023-study.zip" --output BIS-March-2023-study.zip
+            printf '%s\n' "$study_digest" >> checked-sums.txt
           fi
-          shasum -a 256 -c SHA256SUMS.txt
+          shasum -a 256 -c checked-sums.txt
           if [[ "$RELEASE_KIND" == distribution ]]; then
             ditto -x -k BEACON-macos-arm64.zip "$RUNNER_TEMP/gatekeeper-check"
             "$GITHUB_WORKSPACE/scripts/verify-macos-app.sh" "$RUNNER_TEMP/gatekeeper-check/BEACON.app" \
               "${RELEASE_TAG#v}" distribution
+            test -n "${study_digest:-}"
           fi
           ditto -x -k BEACON-macos-arm64.zip .
           "$GITHUB_WORKSPACE/scripts/verify-macos-app.sh" "$PWD/BEACON.app" "${RELEASE_TAG#v}" preview

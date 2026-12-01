@@ -24,6 +24,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.archive.outputs.digest }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -31,6 +33,7 @@ jobs:
       BUILD_RUN: ${{ inputs.verified_run }}
     steps:
       - name: Check provenance and publish the approved archive
+        id: archive
         shell: bash
         run: |
           set -euo pipefail
@@ -47,12 +50,15 @@ jobs:
           shasum -a 256 -c SHA256SUMS.txt
           unzip -tq BEACON-macos-arm64.zip
           unzip -tq BIS-March-2023-study.zip
+          printf 'digest=%s\n' "$(sha256sum BEACON-macos-arm64.zip | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
           if gh release view "$TAG" --json isDraft >/dev/null 2>&1; then
             gh release download "$TAG" --pattern BEACON-macos-arm64.zip --pattern SHA256SUMS.txt \
               --pattern BIS-March-2023-study.zip --dir public
             (cd public && shasum -a 256 -c SHA256SUMS.txt && unzip -tq BIS-March-2023-study.zip)
             cmp BEACON-macos-arm64.zip public/BEACON-macos-arm64.zip
+            cmp BIS-March-2023-study.zip public/BIS-March-2023-study.zip
+            cmp SHA256SUMS.txt public/SHA256SUMS.txt
             exit 0
           fi
 
@@ -70,3 +76,11 @@ jobs:
             'BEACON-macos-arm64.zip#BEACON app for Apple Silicon' \
             'SHA256SUMS.txt#App download checksum' \
             'BIS-March-2023-study.zip#March 2023 study files'
+
+  public-download:
+    needs: publish
+    uses: ./.github/workflows/check-public-mac.yml
+    with:
+      tag: ${{ inputs.tag }}
+      kind: preview
+      expected_sha256: ${{ needs.publish.outputs.digest }}

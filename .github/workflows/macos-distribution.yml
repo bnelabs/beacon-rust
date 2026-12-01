@@ -112,6 +112,8 @@ jobs:
     permissions:
       actions: read
       contents: write
+    outputs:
+      digest: ${{ steps.release.outputs.digest }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -120,6 +122,7 @@ jobs:
       BUILD_RUN: ${{ inputs.verified_run }}
     steps:
       - name: Publish the verified download as a new version
+        id: release
         run: |
           set -euo pipefail
           gh run download "$GITHUB_RUN_ID" --name BEACON-macos-distribution --dir release
@@ -147,3 +150,12 @@ jobs:
             'BEACON-macos-arm64.zip#Notarized app for Apple Silicon' \
             'SHA256SUMS.txt#Download checksums' \
             'BIS-March-2023-study.zip#March 2023 study files'
+          printf 'digest=%s\n' "$(sha256sum BEACON-macos-arm64.zip | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+  public-download:
+    needs: publish
+    uses: ./.github/workflows/check-public-mac.yml
+    with:
+      tag: v${{ inputs.version }}
+      kind: distribution
+      expected_sha256: ${{ needs.publish.outputs.digest }}
