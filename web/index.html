@@ -620,6 +620,11 @@
               </details>
               <label id="saved-fit-label" hidden>Saved price fit <input type="file" id="saved-fit" accept=".json"></label>
               <button class="primary">Run scenario</button>
+              <details>
+                <summary>Open saved inputs</summary>
+                <label>Saved scenario inputs (JSON) <input id="scenario-open-case" type="file" accept=".json"></label>
+                <button id="scenario-run-case" type="button">Run saved inputs</button>
+              </details>
             </form>
             <p id="scenario-status" class="status" role="status"></p>
             <section class="result" id="scenario-result" hidden>

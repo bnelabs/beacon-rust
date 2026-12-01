@@ -85,6 +85,8 @@ test("the calculation reports and tools use the shared Rust routines", () => {
     assert.equal(summary.input_checksum, report.input_digest ?? report.input_sha256);
     assert.match(summary.report_sha256, /^[0-9a-f]{64}$/);
     assert.deepEqual(run({ action: "scenario_replay_summary", kind, report }), { ...summary, replayed: true });
+    const saved = run({ action: "scenario_inputs", kind, report });
+    assert.deepEqual(run({ action: "scenario_case", case: saved }), report);
     if (kind === "priority") {
       settings.max_iterations = 1;
       input.title = "Custom payment priority";

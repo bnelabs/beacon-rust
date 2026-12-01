@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use beacon_core::forecast::training;
-use beacon_core::scenario::Method as Scenario;
+use beacon_core::scenario::{Case as ScenarioCase, Method as Scenario};
 use beacon_core::{
     Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, bea, calibration,
     custom_source, failures, filings, forecast, liquidity, outlook, parse_cutoff, portfolio,
@@ -65,6 +65,13 @@ enum Request {
         input: Option<Value>,
         saved_fit: Option<Box<calibration::Report>>,
         settings: Option<Value>,
+    },
+    ScenarioCase {
+        case: Box<ScenarioCase>,
+    },
+    ScenarioInputs {
+        kind: Scenario,
+        report: Value,
     },
     ScenarioTemplate {
         kind: Scenario,
@@ -528,6 +535,10 @@ fn run(request: Request) -> Result<Value> {
             saved_fit,
             settings,
         } => kind.run(input, settings, saved_fit)?.summary()?,
+        Request::ScenarioCase { case } => serde_json::to_value(case.run()?)?,
+        Request::ScenarioInputs { kind, report } => {
+            serde_json::to_value(kind.replay(report)?.case()?)?
+        }
         Request::ScenarioTemplate { kind } => kind.template()?,
         Request::BacktestForecast { input } => {
             serde_json::to_value(forecast::Report::new(*input)?)?

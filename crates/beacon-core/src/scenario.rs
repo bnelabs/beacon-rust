@@ -23,13 +23,15 @@ pub enum Method {
     PortfolioOverlap,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Case {
     pub schema_version: u32,
     pub method: Method,
     pub input: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub saved_fit: Option<Box<calibration::Report>>,
 }
 
@@ -163,6 +165,49 @@ impl Method {
 }
 
 impl Report {
+    pub fn case(&self) -> Result<Case> {
+        let (method, input, settings) = match self {
+            Self::Priority(run) => (
+                Method::Priority,
+                serde_json::to_value(&run.inputs)?,
+                Some(serde_json::to_value(&run.settings)?),
+            ),
+            Self::ForcedSales(run) => (
+                Method::ForcedSales,
+                serde_json::to_value(&run.inputs)?,
+                Some(serde_json::to_value(&run.settings)?),
+            ),
+            Self::Funding(run) => (
+                Method::Funding,
+                serde_json::to_value(&run.inputs)?,
+                Some(serde_json::to_value(&run.settings)?),
+            ),
+            Self::Regulatory(run) => (
+                Method::Regulatory,
+                serde_json::to_value(&run.inputs)?,
+                Some(serde_json::to_value(&run.settings)?),
+            ),
+            Self::EstimatedLinks(run) => (
+                Method::EstimatedLinks,
+                serde_json::to_value(&run.inputs)?,
+                Some(serde_json::to_value(&run.settings)?),
+            ),
+            Self::PriceFit(run) => (Method::PriceFit, serde_json::to_value(&run.input)?, None),
+            Self::PortfolioOverlap(run) => (
+                Method::PortfolioOverlap,
+                serde_json::to_value(&run.case)?,
+                None,
+            ),
+        };
+        Ok(Case {
+            schema_version: 1,
+            method,
+            input,
+            settings,
+            saved_fit: None,
+        })
+    }
+
     pub fn summary(&self) -> Result<Value> {
         let mut summary = match self {
             Self::Priority(run) => scenario_receipt(
@@ -376,4 +421,30 @@ fn report_sha256(report: &Report) -> Result<String> {
         write!(hash, "{byte:02x}").expect("writing to a String cannot fail");
     }
     Ok(hash)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_inputs_reproduce_the_report() {
+        for method in [
+            Method::Priority,
+            Method::ForcedSales,
+            Method::Funding,
+            Method::Regulatory,
+            Method::EstimatedLinks,
+            Method::PriceFit,
+            Method::PortfolioOverlap,
+        ] {
+            let original = method.run(None, None, None).unwrap();
+            let input_file = serde_json::to_vec(&original.case().unwrap()).unwrap();
+            let reopened: Case = serde_json::from_slice(&input_file).unwrap();
+            assert_eq!(
+                reopened.run().unwrap().summary().unwrap(),
+                original.summary().unwrap()
+            );
+        }
+    }
 }

@@ -541,6 +541,24 @@ get("scenario-form").addEventListener("submit", (event) => {
   }, event.submitter);
 });
 
+get("scenario-run-case").addEventListener("click", ({ currentTarget }) => {
+  const revision = ++scenarioRun;
+  void perform("scenario-status", "Running the saved scenario inputs…", async () => {
+    const saved = await fileJson("scenario-open-case");
+    const report = await run({ action: "scenario_case", case: saved });
+    const kind = saved.method;
+    const fitCheck = kind === "price_fit" ? await run({ action: "check_price_fit", report }) : undefined;
+    if (revision !== scenarioRun) return;
+    if (scenarioKind !== kind) {
+      const method = get("method");
+      method.value = kind;
+      method.dispatchEvent(new Event("change"));
+    }
+    showScenario(kind, report, fitCheck);
+    return "Saved scenario inputs recalculated.";
+  }, currentTarget);
+});
+
 function showScenario(kind, report, fitCheck) {
   reports.set("scenario", report);
   get("scenario-details").textContent = JSON.stringify(report, null, 2);
@@ -588,12 +606,15 @@ get("scenario-download").addEventListener("click", () => {
   if (reports.has("scenario")) download("beacon-scenario.json", JSON.stringify(reports.get("scenario"), null, 2), "application/json");
 });
 
-get("scenario-save-case").addEventListener("click", () => {
+get("scenario-save-case").addEventListener("click", ({ currentTarget }) => {
   const report = reports.get("scenario");
   if (!report) return;
-  const input = report.inputs ?? report.case ?? report.input;
-  const prepared = { schema_version: 1, method: scenarioKind, input, settings: report.settings };
-  download("beacon-scenario-inputs.json", JSON.stringify(prepared, null, 2), "application/json");
+  const kind = scenarioKind;
+  void perform("scenario-status", "Checking and saving the scenario inputs…", async () => {
+    const prepared = await run({ action: "scenario_inputs", kind, report });
+    download("beacon-scenario-inputs.json", JSON.stringify(prepared, null, 2), "application/json");
+    return "Scenario inputs are ready.";
+  }, currentTarget);
 });
 
 get("backup").addEventListener("click", ({ target }) => perform("workspace-status", "Verifying the local workspace…", async () => {
