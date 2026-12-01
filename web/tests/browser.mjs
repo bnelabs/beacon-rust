@@ -1503,6 +1503,57 @@ test("the monthly workbench fits the public archives on iPhone and replays offli
   }
 });
 
+for (const [screen, engine, device] of [
+  ["desktop", chromium, { viewport: { width: 1280, height: 920 } }],
+  ["iphone", webkit, devices["iPhone 15"]],
+  ["android", chromium, devices["Pixel 7"]],
+]) {
+  test("the FDIC archive collects both live sources and reopens offline on " + screen, {
+    timeout: 95_000, skip: process.env.REVIEW_FDIC_FAILURES !== "true",
+  }, async () => {
+    const browser = await engine.launch();
+    try {
+      const context = await browser.newContext(device);
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.goto(url + "#sources");
+      await page.getByRole("link", { name: "Open U.S. bank failures", exact: true }).click();
+      await page.getByRole("heading", { name: "U.S. bank failures", exact: true }).waitFor();
+      assert.equal(await page.title(), "BEACON Rust");
+      await page.getByRole("button", { name: "Refresh FDIC records", exact: true }).click();
+      await page.getByText("Saved a checked FDIC edition.", { exact: true }).waitFor({ timeout: 30_000 });
+      const summary = await page.locator("#bank-failures-summary").textContent();
+      assert.match(summary, /^[3-9]\d{3} verified closure records/);
+      await page.getByLabel("Closing year", { exact: true }).selectOption("2023");
+      await page.locator("#bank-failures-map [data-state='CA']").click();
+      const svb = page.getByText("2023-03-10 · Silicon Valley Bank", { exact: true });
+      await svb.click();
+      await page.getByText("Last reported assets · USD 209.03 billion", { exact: true }).waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await mkdir("dist/browser-review", { recursive: true });
+      await page.screenshot({ path: "dist/browser-review/fdic-failures-" + screen + ".png", fullPage: true });
+      if (screen === "desktop") {
+        const [file] = await Promise.all([
+          page.waitForEvent("download"),
+          page.getByRole("button", { name: "Save CSV", exact: true }).click(),
+        ]);
+        assert.match(await readFile(await file.path(), "utf8"), /2023-03-10,Silicon Valley Bank,Santa Clara,CA,24735,10539/);
+      }
+      await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+      await context.setOffline(true);
+      await page.reload();
+      await page.getByText(summary, { exact: true }).waitFor();
+      await page.getByLabel("Known by (UTC)", { exact: true }).fill("2000-10-01");
+      await page.getByRole("button", { name: "Open saved edition", exact: true }).click();
+      await page.getByText("This workspace had no FDIC edition by that cutoff.", { exact: true }).waitFor();
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
 test("the monthly workbench on Android selects saved feeds and reports the missing vintage history", {
   timeout: 55_000,
 }, async () => {

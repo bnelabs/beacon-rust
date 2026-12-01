@@ -2,8 +2,8 @@ use anyhow::{Context, Result};
 use beacon_core::forecast::training;
 use beacon_core::{
     Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, bea, calibration,
-    custom_source, estimation, filings, fire_sale, forecast, funding, layered, liquidity, outlook,
-    parse_cutoff, portfolio, primary_credit, regulatory, study,
+    custom_source, estimation, failures, filings, fire_sale, forecast, funding, layered, liquidity,
+    outlook, parse_cutoff, portfolio, primary_credit, regulatory, study,
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::Deserialize;
@@ -183,6 +183,15 @@ enum Request {
         clock: bea::Clock,
         csv: bool,
     },
+    BankFailureSources,
+    InspectBankFailures {
+        history: Option<failures::History>,
+        cutoff: Option<String>,
+        state: Option<String>,
+        from: Option<NaiveDate>,
+        through: Option<NaiveDate>,
+        csv: Option<bool>,
+    },
     Queue(Box<queue::Command>),
     InspectLegacy {
         snapshot: Box<beacon_core::legacy::ImportedSnapshot>,
@@ -341,6 +350,25 @@ pub fn parse_bea_workbook(bytes: &[u8]) -> std::result::Result<String, JsValue> 
     let execute = || {
         let workbook = bea::Workbook::parse(bytes, Utc::now())?;
         Ok(serde_json::to_string(&workbook)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
+#[wasm_bindgen]
+pub fn accept_bank_failures(
+    saved: &str,
+    closures: &[u8],
+    bankfind: &[u8],
+) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let mut history =
+            serde_json::from_str::<Option<failures::History>>(saved)?.unwrap_or_default();
+        history.verify()?;
+        let changed =
+            history.accept(failures::Collection::parse(closures, bankfind, Utc::now())?)?;
+        Ok(serde_json::to_string(
+            &json!({ "history": history, "changed": changed }),
+        )?)
     };
     execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }
@@ -606,6 +634,36 @@ fn run(request: Request) -> Result<Value> {
             let mut archive = archive.unwrap_or_default();
             let added = archive.accept(*workbook, Utc::now())?;
             json!({"archive": archive, "added": added})
+        }
+        Request::BankFailureSources => json!({
+            "closures": failures::CLOSURES_URL,
+            "bankfind": failures::BANKFIND_REQUEST,
+            "closures_limit": failures::MAX_CLOSURES_BYTES,
+            "bankfind_limit": failures::MAX_BANKFIND_BYTES,
+            "tiles": failures::STATE_TILES,
+        }),
+        Request::InspectBankFailures {
+            history,
+            cutoff,
+            state,
+            from,
+            through,
+            csv,
+        } => {
+            let history = history.unwrap_or_default();
+            history.verify()?;
+            let cutoff = cutoff
+                .as_deref()
+                .map(parse_cutoff)
+                .transpose()?
+                .unwrap_or_else(Utc::now);
+            let mut view = history.as_of(cutoff);
+            view.select(state.as_deref(), from, through)?;
+            if csv.unwrap_or(false) {
+                json!({ "csv": String::from_utf8(view.csv()?)?, "receipt": view.receipt })
+            } else {
+                serde_json::to_value(view)?
+            }
         }
         Request::InspectBea {
             archive,

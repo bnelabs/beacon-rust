@@ -10,6 +10,7 @@ import { portfolioResult } from "./portfolio.js";
 import { releaseHistory } from "./releases.js";
 import { filingHistory } from "./filings.js";
 import { gdpHistory } from "./bea.js";
+import { bankFailures } from "./bank-failures.js";
 import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
 import { fundingInputs, liquidityWorkbench } from "./liquidity.js";
@@ -37,6 +38,7 @@ const custom = customSources({ run, perform, download, currentWorkspace: () => w
 const releases = releaseHistory({ run, currentWorkspace: () => workspaceId, perform });
 const filings = filingHistory({ run, currentWorkspace: () => workspaceId, perform });
 const gdp = gdpHistory({ run, download, perform, currentWorkspace: () => workspaceId });
+const failures = bankFailures({ run, download, perform, currentWorkspace: () => workspaceId });
 const queue = jobQueue({ run, currentWorkspace: () => workspaceId, perform, status, showResult: showDataResult });
 const archives = legacyArchives({ run, currentWorkspace: () => workspaceId, perform, download });
 const dataMap = networkPanel(get("data-map"), run);
@@ -71,6 +73,7 @@ function navigate() {
   if (page.id === "releases") void releases.open();
   if (page.id === "filings") void filings.open();
   if (page.id === "gdp-history") void gdp.open();
+  if (page.id === "bank-failures") void failures.open();
   if (page.id === "jobs") void queue.open();
   if (page.id === "liquidity") void liquidity.open();
   if (page.id === "fed-borrowing") void borrowing.open();
@@ -287,6 +290,7 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   releases.clear();
   filings.clear();
   gdp.clear();
+  failures.clear();
   liquidity.clear();
   borrowing.clear();
   weekly.clear();
@@ -295,6 +299,7 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   try { await loadWorkspace(); } catch (error) { status("workspace-status", error.message, true); }
   if (location.hash === "#filings") void filings.open();
   if (location.hash === "#gdp-history") void gdp.open();
+  if (location.hash === "#bank-failures") void failures.open();
   if (location.hash === "#fed-borrowing") void borrowing.open();
   if (location.hash === "#weekly-funding") void weekly.open();
 });
@@ -605,6 +610,7 @@ get("restore-form").addEventListener("submit", (event) => {
     releases.clear();
     filings.clear();
     gdp.clear();
+    failures.clear();
     liquidity.clear();
     borrowing.clear();
     weekly.clear();

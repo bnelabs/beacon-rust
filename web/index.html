@@ -225,6 +225,10 @@
                 <div class="source-controls"><a href="#gdp-history">Open GDP release history</a></div>
               </li>
               <li>
+                <div><h3>U.S. bank failures</h3><p>Find recorded closures by year and headquarters state.</p><small>Federal Deposit Insurance Corporation · No key required</small></div>
+                <div class="source-controls"><a href="#bank-failures">Open U.S. bank failures</a></div>
+              </li>
+              <li>
                 <div><h3>US consumer price history</h3><p>Monthly snapshots show the consumer price index as published at the time.</p><small>Federal Reserve Bank of Philadelphia · Seasonally adjusted index</small></div>
                 <div class="source-controls"><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi">Get the workbook</a></div>
               </li>
@@ -482,6 +486,60 @@
               <p>A date by itself means the end of the UTC day. When the workbook gives only a release date, the estimate appears from the next midnight in New York. Use the workspace receipt clock to see when your saved copy became available.</p>
               <a href="https://www.bea.gov/about/policies-and-information/linking">BEA reuse policy</a>
             </details>
+          </aside>
+        </div>
+      </section>
+
+      <section id="bank-failures" hidden>
+        <header class="section-head">
+          <h1>U.S. bank failures</h1>
+          <p>Explore bank closures recorded by the Federal Deposit Insurance Corporation.</p>
+        </header>
+        <div class="columns">
+          <section aria-labelledby="bank-failures-title">
+            <h2 id="bank-failures-title">Saved editions</h2>
+            <form id="bank-failures-query">
+              <label>Known by (UTC) <input id="bank-failures-cutoff" placeholder="Latest or YYYY-MM-DD" autocomplete="off"></label>
+              <button>Open saved edition</button>
+            </form>
+            <p id="bank-failures-status" class="status" role="status"></p>
+            <p id="bank-failures-summary" class="quiet" aria-live="polite"></p>
+            <div id="bank-failures-controls" hidden>
+              <div class="bank-failure-filters">
+                <label>Closing year <select id="bank-failures-year"><option value="">All closing years</option></select></label>
+                <label>Headquarters <select id="bank-failures-state"><option value="">All headquarters</option></select></label>
+              </div>
+              <h3>Closures by headquarters state</h3>
+              <div id="bank-failures-map" class="bank-failure-map" aria-label="Closures by headquarters state"></div>
+              <p id="bank-failures-selection" class="quiet" aria-live="polite"></p>
+              <ul id="bank-failures-list" class="release-list"></ul>
+              <button id="bank-failures-more" type="button" hidden>Show more closures</button>
+              <div class="actions" id="bank-failures-exports" hidden>
+                <button id="bank-failures-csv" type="button">Save CSV</button>
+                <button id="bank-failures-json" type="button">Save JSON</button>
+              </div>
+              <details>
+                <summary>Source coverage and checksum</summary>
+                <p id="bank-failures-coverage"></p>
+                <code id="bank-failures-checksum" class="liquidity-hash"></code>
+                <p>Closing dates come from the FDIC. The edition receipt records when these files reached your workspace.</p>
+              </details>
+            </div>
+          </section>
+          <aside aria-labelledby="bank-failures-source-title">
+            <h2 id="bank-failures-source-title">FDIC records</h2>
+            <button id="bank-failures-refresh" type="button" class="primary">Refresh FDIC records</button>
+            <details>
+              <summary>Import saved source files</summary>
+              <form id="bank-failures-import">
+                <label>Closure list CSV <input id="bank-failures-closures-file" type="file" accept=".csv,text/csv" required></label>
+                <label>BankFind response JSON <input id="bank-failures-bankfind-file" type="file" accept=".json,application/json" required></label>
+                <button>Check and import</button>
+              </form>
+            </details>
+            <p><a id="bank-failures-closure-list" href="https://www.fdic.gov/bank-failures/download-data.csv">Get the official closure CSV</a></p>
+            <p><a id="bank-failures-bankfind" href="https://api.fdic.gov/banks/docs/">Get the BankFind response</a></p>
+            <p><a href="https://banks.data.fdic.gov/bankfind-suite/failures/help">How the FDIC reports failures</a></p>
           </aside>
         </div>
       </section>
