@@ -55,7 +55,10 @@ def verify_history(binary, root, inputs):
     assert command(binary, restored, "job", "list") == jobs
     assert command(binary, restored, "job", "result", first["id"]) == expected
     bad = json.loads(archive.read_text())
-    bad["state"]["clearing_jobs"][0]["result"]["report"]["unwind"]["minimum_share"] = 0
+    stored = bad["state"]["clearing_jobs"][0]["result"]
+    tampered = json.loads(stored["report"])
+    tampered["unwind"]["minimum_share"] = 0
+    stored["report"] = json.dumps(tampered)
     damaged = root / "damaged.beacon-backup"
     damaged.write_text(json.dumps(bad))
     command(binary, db, "backup", "restore", damaged, root / "rejected.redb", error="digest")

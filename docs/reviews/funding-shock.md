@@ -20,3 +20,16 @@ The Mac assistant tool is `test_funding_shock`. Start the connection with an app
 ## Verification rules
 
 Use the current official New York Fed history through October 2026. Check 13 September 2019 before the documented repo squeeze and 17 September during it. On each date, compare no change and a 25 basis point premium increase with a 30 percent trade volume reduction, first on the final session and then across all three sessions. Require the observed score and alert level to match the original report exactly, the first affected session to come after the threshold period, and the transformed inputs to match the requested units. At least one changed score must differ from the observed score. Record all four readings on each date, including misses. [Episode dates](funding-patterns.md#dates-and-evidence)
+
+## Results from official trading history
+
+All four checks reproduced the original score and the alert level of 0.6538. Running with both changes set to zero reproduced the observed result throughout. The checks used fitting data through 6 June 2019 and set the alert level with data through 28 August 2019. [Hosted official data, calculations and report](https://github.com/bnelabs/beacon-rust/actions/runs/46635076941#artifacts)
+
+| Trading date and duration | Observed | Higher premium | Lower volume | Both changes |
+| --- | ---: | ---: | ---: | ---: |
+| 13 September, last session | 0.5733 | 0.6003 | 0.5777 | 0.6049 |
+| 13 September, all three | 0.5733 | 0.6520 | 0.6035 | **0.6812** |
+| 17 September, last session | 0.7079 | 0.7079 | 0.7138 | 0.7138 |
+| 17 September, all three | 0.7079 | 0.7401 | 0.7330 | 0.7631 |
+
+On September 13, each three-session change on its own stayed below the alert level. Together they passed it. Applying the same changes to only the final session stayed below it. On September 17, the observed data were already above the level. Raising the premium for only that session produced the same score. These results support using the check to inspect how the fitted model responds to combined changes and their duration.

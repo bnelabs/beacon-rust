@@ -23,6 +23,7 @@ pub struct ClearingRequest {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScenarioRequest {
+    #[serde(with = "json_document")]
     pub scenario: Case,
 }
 
@@ -278,6 +279,7 @@ pub enum Output {
 pub struct ScenarioOutput {
     pub case_sha256: String,
     pub method: Method,
+    #[serde(with = "json_document")]
     pub report: serde_json::Value,
 }
 
@@ -311,4 +313,25 @@ pub enum Replayed {
         method: Method,
         report: scenario::Report,
     },
+}
+
+// A browser may parse the job envelope before sending it back to Rust. Keep the
+// scenario documents intact, including floating-point notation and 64-bit seeds.
+mod json_document {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer, de::DeserializeOwned};
+
+    pub(super) fn serialize<T: Serialize, S: Serializer>(
+        value: &T,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let text = serde_json::to_string(value).map_err(serde::ser::Error::custom)?;
+        serializer.serialize_str(&text)
+    }
+
+    pub(super) fn deserialize<'de, T: DeserializeOwned, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<T, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        serde_json::from_str(&text).map_err(serde::de::Error::custom)
+    }
 }

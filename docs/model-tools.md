@@ -136,6 +136,8 @@ Add `--allow-public-funding` to the BEACON MCP command in your client's configur
 
 For offline work, give the command `--funding-report funding-report.json`. The `replay_liquidity` tool checks that specific saved report and returns its coverage, historical checks and any selected trading date.
 
+From the same saved report, call `test_funding_shock` with `market`, `day`, `widening_bps` and `volume_drop_percent`. Set `all_three` to `true` to change all three sessions. In a browser that supports the local tools, `beacon_test_funding_shock` reads the funding report in the selected workspace. Each route returns the observed, single-change and combined scores with one alert level. [Method and actual scores](reviews/funding-shock.md)
+
 For the US comparison, include `us` in `markets` and set `include_us_repo_balances` to `true`. The fit returns the two OFR source receipts, matched historical checks, and the two scores for the selected date. Replay returns the same comparison from an exported report. Read the card with `describe_models` and ID `us-repo-funding-forest`. [Repo balance study](reviews/repo-funding-model.md)
 
 Current reports include three-session matching and an isolation forest. `fit_liquidity` and `replay_liquidity` give matched alert counts, the sessions behind a requested date, the earlier periods that set alert levels, and the changes in the forest score when each input is held at its typical level. Read the forest card with `describe_models` using `id: funding-isolation-forest`. [Three-session study](reviews/funding-patterns.md) · [Isolation forest review](reviews/funding-isolation-forest.md)
