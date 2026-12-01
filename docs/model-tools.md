@@ -109,7 +109,7 @@ Add `--allow-public-funding` to the BEACON MCP command in your client's configur
 
 For offline work, give the command `--funding-report funding-report.json`. The `replay_liquidity` tool checks that specific saved report and returns its coverage, historical checks and any selected trading date.
 
-Current reports include a three-session pattern check. `fit_liquidity` and `replay_liquidity` return its matched alert counts, the sessions used for a requested date and the earlier periods that set both alert levels. [Three-session study](reviews/funding-patterns.md)
+Current reports include three-session matching and an isolation forest. `fit_liquidity` and `replay_liquidity` give matched alert counts, the sessions behind a requested date, the earlier periods that set alert levels, and the changes in the forest score when each input is held at its typical level. Read the forest card with `describe_models` using `id: funding-isolation-forest`. [Three-session study](reviews/funding-patterns.md) · [Isolation forest review](reviews/funding-isolation-forest.md)
 
 ```sh
 beacon mcp --allow-public-funding --funding-report funding-report.json

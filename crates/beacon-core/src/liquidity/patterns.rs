@@ -1,3 +1,4 @@
+use super::isolation::{self, Forest};
 use super::{Exclusion, Feature, FitWindow, Model, SessionValues, alert_quantile, deviations};
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -87,11 +88,13 @@ pub(super) fn review(
     sessions: &[SessionValues],
     excluded: &[Exclusion],
     daily_fits: &[FitWindow],
-) -> PatternReview {
+    include_forest: bool,
+) -> (PatternReview, Option<isolation::Review>) {
     let mut result = PatternReview {
         fits: Vec::new(),
         scores: Vec::new(),
     };
+    let mut isolation = include_forest.then(isolation::Review::default);
     for daily in daily_fits {
         let training_start = sessions.partition_point(|session| session.day < daily.training_from);
         let calibration_start =
@@ -122,6 +125,16 @@ pub(super) fn review(
         };
         let alert_above = alert_quantile(calibration.iter().copied().map(score_pattern));
         let single_day_alert_above = alert_quantile(calibration.iter().copied().map(score_day));
+        let mut forest = isolation.as_mut().map(|review| {
+            let forest = Forest::fit(&patterns);
+            let level = alert_quantile(
+                calibration
+                    .iter()
+                    .map(|path| forest.score(&vector(&model, path))),
+            );
+            review.alert_levels.push(level);
+            (review, forest, level)
+        });
 
         let fit = result.fits.len();
         result.fits.push(PatternFit {
@@ -135,7 +148,8 @@ pub(super) fn review(
             single_day_alert_above,
         });
         for path in complete_patterns(&sessions[test_start - (LENGTH - 1)..test_end], excluded) {
-            let score = score_pattern(path);
+            let point = vector(&model, path);
+            let score = super::nearest_score(&patterns, &point);
             let single_day_score = score_day(path);
             result.scores.push(PatternScore {
                 days: std::array::from_fn(|index| path[index].day),
@@ -145,9 +159,19 @@ pub(super) fn review(
                 single_day_score,
                 single_day_alert: single_day_score > single_day_alert_above,
             });
+            if let Some((review, forest, level)) = &mut forest {
+                let score = forest.score(&point);
+                review.scores.push(isolation::Score {
+                    day: path[LENGTH - 1].day,
+                    fit,
+                    score,
+                    alert: score > *level,
+                    signal_effects: forest.signal_effects(&point, features.len(), score),
+                });
+            }
         }
     }
-    result
+    (result, isolation)
 }
 
 fn complete_patterns<'a>(

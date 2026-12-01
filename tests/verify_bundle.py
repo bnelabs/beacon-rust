@@ -142,6 +142,8 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
                 assert call("monitor_schedule", {**scope, "every_hours": 6}, 17)["isError"]
             funding_model = call("describe_models", {"id": "funding-neighbors"}, 18)["structuredContent"]["models"]
             assert len(funding_model) == 1 and funding_model[0]["availability"] == "fit_locally"
+            forest = call("describe_models", {"id": "funding-isolation-forest"}, 34)["structuredContent"]["models"]
+            assert len(forest) == 1 and forest[0]["version"] == "funding-isolation-forest-1.0.0"
             denied = call("fit_liquidity", {"from": "2018-04-03", "through": "2019-09-17", "markets": ["us"]}, 19)
             assert denied["isError"] and "public funding permission" in denied["content"][0]["text"]
             denied = call("replay_liquidity", {"day": "2019-09-17"}, 20)

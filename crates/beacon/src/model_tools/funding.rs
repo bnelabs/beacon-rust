@@ -166,6 +166,18 @@ fn summary(report: &Report, day: Option<NaiveDate>) -> Result<Value> {
                     "fit": score.map(|score| &review.fits[score.fit]),
                 })
             });
+            let isolation = market.isolation.as_ref().map(|review| {
+                let score = day.and_then(|day| review.on(day));
+                json!({
+                    "recipe": review.recipe,
+                    "trees": review.trees,
+                    "patterns_per_tree": review.patterns_per_tree,
+                    "counts": market.isolation_counts(report.input.selection.from..=report.input.selection.through),
+                    "selected_score": score,
+                    "alert_above": score.map(|score| review.alert_levels[score.fit]),
+                    "fit": score.and_then(|score| market.patterns.as_ref().map(|patterns| &patterns.fits[score.fit])),
+                })
+            });
             Ok(json!({
                 "market": market.market,
                 "source_fields": market.source_fields,
@@ -181,6 +193,7 @@ fn summary(report: &Report, day: Option<NaiveDate>) -> Result<Value> {
                 "exclusion": exclusion,
                 "explanation": explanation,
                 "three_session_patterns": patterns,
+                "isolation_forest": isolation,
             }))
         })
         .collect::<Result<Vec<_>>>()?;

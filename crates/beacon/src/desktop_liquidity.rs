@@ -21,7 +21,7 @@ pub(crate) struct Panel {
     us: bool,
     euro_area: bool,
     day: String,
-    show_patterns: bool,
+    view: View,
     report: Option<Arc<Report>>,
     explanation: Option<Explanation>,
     weekly_review: Option<Arc<weekly::Report>>,
@@ -31,6 +31,42 @@ pub(crate) struct Panel {
     credit_local: bool,
     credit_dates: String,
     pub(crate) progress: Progress,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum View {
+    #[default]
+    Daily,
+    Pattern,
+    Isolation,
+}
+
+impl View {
+    fn latest(self, market: &MarketResult) -> Option<NaiveDate> {
+        match self {
+            Self::Daily => market.sessions.last().map(|score| score.day),
+            Self::Pattern => market
+                .patterns
+                .as_ref()?
+                .scores
+                .last()
+                .map(|score| score.day()),
+            Self::Isolation => market
+                .isolation
+                .as_ref()?
+                .scores
+                .last()
+                .map(|score| score.day),
+        }
+    }
+
+    fn alert(self, market: &MarketResult, date: NaiveDate) -> Option<bool> {
+        match self {
+            Self::Daily => day(market, date).map(|score| score.alert),
+            Self::Pattern => market.patterns.as_ref()?.on(date).map(|score| score.alert),
+            Self::Isolation => market.isolation.as_ref()?.on(date).map(|score| score.alert),
+        }
+    }
 }
 
 pub(crate) enum Action {
@@ -56,7 +92,7 @@ impl Default for Panel {
             us: true,
             euro_area: true,
             day: String::new(),
-            show_patterns: false,
+            view: View::Daily,
             report: None,
             explanation: None,
             weekly_review: None,
@@ -103,6 +139,14 @@ fn weekly_method(method: Method) -> &'static str {
 
 impl Panel {
     pub(crate) fn show_report(&mut self, report: Arc<Report>) {
+        if self.view == View::Isolation
+            && report
+                .markets
+                .iter()
+                .all(|market| market.isolation.is_none())
+        {
+            self.view = View::Daily;
+        }
         let selection = &report.input.selection;
         self.from = selection.from.to_string();
         self.through = selection.through.to_string();
@@ -228,17 +272,27 @@ impl Panel {
             return None;
         };
         ui.add_space(9.0);
-        let can_show_patterns = report
+        if report
             .markets
             .iter()
-            .any(|market| market.patterns.is_some());
-        if can_show_patterns {
+            .any(|market| market.patterns.is_some())
+        {
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut self.show_patterns, false, "Single session");
-                ui.selectable_value(&mut self.show_patterns, true, "Three-session pattern");
+                ui.selectable_value(&mut self.view, View::Daily, "Single session");
+                ui.selectable_value(&mut self.view, View::Pattern, "Three-session matching");
+                if report
+                    .markets
+                    .iter()
+                    .any(|market| market.isolation.is_some())
+                {
+                    ui.selectable_value(&mut self.view, View::Isolation, "Isolation forest");
+                }
             });
         } else {
-            self.show_patterns = false;
+            self.view = View::Daily;
+        }
+        if self.view == View::Isolation {
+            ui.label(RichText::new("Research comparison · Finds unusual combinations across three sessions. Check its results against the two matching methods below.").small().color(MUTED));
         }
         if ui.button("Export replayable report…").clicked()
             && let Some(path) = rfd::FileDialog::new()
@@ -259,18 +313,7 @@ impl Panel {
                 && let Some(latest) = report
                     .markets
                     .iter()
-                    .filter_map(|market| {
-                        if self.show_patterns {
-                            market
-                                .patterns
-                                .as_ref()?
-                                .scores
-                                .last()
-                                .map(|score| score.day())
-                        } else {
-                            market.sessions.last().map(|session| session.day)
-                        }
-                    })
+                    .filter_map(|market| self.view.latest(market))
                     .max()
             {
                 self.day = latest.to_string();
@@ -283,15 +326,7 @@ impl Panel {
                     (
                         name(market.market),
                         position(market.market),
-                        if self.show_patterns {
-                            market
-                                .patterns
-                                .as_ref()
-                                .and_then(|review| review.on(date))
-                                .map(|score| score.alert)
-                        } else {
-                            day(market, date).map(|session| session.alert)
-                        },
+                        self.view.alert(market, date),
                     )
                 }),
             );
@@ -301,10 +336,14 @@ impl Panel {
                     .color(MUTED),
             );
             for market in &report.markets {
-                if self.show_patterns {
+                if self.view != View::Daily {
                     ui.group(|ui| {
                         ui.strong(name(market.market));
-                        pattern_result(ui, market.patterns.as_ref(), date);
+                        if self.view == View::Isolation {
+                            isolation_result(ui, market, date);
+                        } else {
+                            pattern_result(ui, market.patterns.as_ref(), date);
+                        }
                     });
                     continue;
                 }
@@ -337,23 +376,34 @@ impl Panel {
                 .markets
                 .iter()
                 .find(|market| market.market == episode.market);
-            let pattern = if self.show_patterns {
+            let pattern = if self.view != View::Daily {
                 market.and_then(|market| market.patterns.as_ref())
             } else {
                 None
             };
             let dates = episode.from..=episode.through;
             let counts = pattern.map(|review| review.count(dates.clone()));
-            let (alerts, scored, first) = counts.as_ref().map_or(
-                (episode.alerts, episode.sessions, episode.first_alert),
-                |counts| {
-                    (
-                        counts.pattern_alerts,
-                        counts.scored,
-                        counts.first_pattern_alert,
-                    )
-                },
-            );
+            let forest = market
+                .filter(|_| self.view == View::Isolation)
+                .and_then(|market| market.isolation_counts(dates.clone()));
+            let (alerts, scored, first) = if let Some(counts) = &forest {
+                (
+                    counts.forest_alerts,
+                    counts.scored,
+                    counts.first_forest_alert,
+                )
+            } else {
+                counts.as_ref().map_or(
+                    (episode.alerts, episode.sessions, episode.first_alert),
+                    |counts| {
+                        (
+                            counts.pattern_alerts,
+                            counts.scored,
+                            counts.first_pattern_alert,
+                        )
+                    },
+                )
+            };
             ui.horizontal_wrapped(|ui| {
                 ui.label(format!("{} · {}", episode.name, name(episode.market)));
                 if scored > 0 {
@@ -377,7 +427,12 @@ impl Panel {
                             self.day = date.to_string();
                         }
                     }
-                    if let Some(counts) = &counts {
+                    if let Some(counts) = &forest {
+                        ui.label(format!(
+                            "Same dates · {} three-session matching flags · {} single-session matching flags",
+                            counts.pattern_alerts, counts.single_session_alerts
+                        ));
+                    } else if let Some(counts) = &counts {
                         ui.label(format!(
                             "Single session on the same dates · {} flagged",
                             counts.single_day_alerts
@@ -399,7 +454,9 @@ impl Panel {
             for market in &report.markets {
                 ui.label(format!("{} · {} source fields · {} unavailable fields · {} excluded dates · {} scored", name(market.market),
                     market.source_fields, market.withheld_fields, market.excluded.len(), market.sessions.len()));
-                if let Some(review) = &market.patterns {
+                if let Some(counts) = market.isolation_counts(report.input.selection.from..=report.input.selection.through) {
+                    ui.label(format!("{} matched dates · {} forest flags · {} three-session matching flags · {} single-session matching flags", counts.scored, counts.forest_alerts, counts.pattern_alerts, counts.single_session_alerts));
+                } else if let Some(review) = &market.patterns {
                     let counts = review.count(report.input.selection.from..=report.input.selection.through);
                     ui.label(format!("{} dates scored by both methods · {} three-session alerts · {} single-session alerts", counts.scored, counts.pattern_alerts, counts.single_day_alerts));
                 }
@@ -706,6 +763,65 @@ impl Panel {
         }
         None
     }
+}
+
+fn isolation_result(ui: &mut egui::Ui, market: &MarketResult, date: NaiveDate) {
+    let selected = market.isolation.as_ref().and_then(|forest| {
+        let score = forest.on(date)?;
+        let patterns = market.patterns.as_ref()?;
+        Some((forest, score, patterns.on(date)?, &patterns.fits[score.fit]))
+    });
+    let Some((forest, score, pattern, fit)) = selected else {
+        ui.colored_label(
+            MUTED,
+            "No forest score. This check needs three complete sessions and enough history.",
+        );
+        return;
+    };
+    ui.colored_label(
+        if score.alert { ALERT } else { ACCENT },
+        if score.alert {
+            "Unusual"
+        } else {
+            "Within range"
+        },
+    );
+    ui.label(format!(
+        "Unusualness score {:.4} · alert above {:.4}",
+        score.score, forest.alert_levels[score.fit]
+    ));
+    let [first, second, last] = pattern.days;
+    ui.label(format!("Sessions used · {first}, {second}, {last}"));
+    ui.collapsing("Signals behind this score", |ui| {
+        ui.label("Each row shows how the score would change if that signal stayed at its earlier typical level for all three sessions.");
+        for (feature, effect) in market.features.iter().zip(&score.signal_effects) {
+            ui.label(format!("{} · score would change by {:+.4}", feature.label, -effect));
+        }
+    });
+    ui.collapsing("How this score was checked", |ui| {
+        ui.label(format!(
+            "{} trees · {} samples per tree",
+            forest.trees, forest.patterns_per_tree
+        ));
+        ui.label(format!(
+            "Fitted on {} patterns from {} to {}",
+            fit.training_patterns, fit.training_from, fit.training_through
+        ));
+        ui.label(format!(
+            "Set the alert level on {} patterns from {} to {}",
+            fit.calibration_patterns, fit.calibration_from, fit.calibration_through
+        ));
+        ui.label(if pattern.alert {
+            "Three-session matching also flagged this date."
+        } else {
+            "Three-session matching stayed within its alert level."
+        });
+        ui.label(if pattern.single_day_alert {
+            "Single-session matching also flagged this date."
+        } else {
+            "Single-session matching stayed within its alert level."
+        });
+    });
 }
 
 fn pattern_result(ui: &mut egui::Ui, review: Option<&PatternReview>, date: NaiveDate) {

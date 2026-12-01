@@ -52,7 +52,7 @@ Check financial data, see what was known on a chosen date, and test how losses m
 1. Open the [public app](https://bnelabs.github.io/beacon-rust/) and choose **Import data**. Select your settings and two CSV files, or fetch the files from an HTTPS source you choose. [File format](docs/offline-format-v1.md)
 2. Choose a saved dataset and date. Inspect the available records, run clearing and download a replayable report.
 3. Open **Data sources** to choose an official series, use the BIS banking dataset, or save your own HTTPS source. Use **Workspaces** to save a backup or restore one on the Mac.
-4. Choose **Liquidity stress** to collect official overnight funding data and build a map of unusual activity. Check documented stress dates and switch between single sessions and three-session funding patterns. [Open liquidity stress](https://bnelabs.github.io/beacon-rust/#liquidity) · [Browser guide](https://github.com/bnelabs/beacon-rust/blob/codex/browser-wasm/web/README.md#liquidity-stress)
+4. Choose **Liquidity stress** to collect official overnight funding data and build a map of unusual activity. Check documented stress dates and compare single-session matching, three-session matching and the isolation forest. For each forest score, see how it changes when a funding signal stays at its earlier typical level. [Open liquidity stress](https://bnelabs.github.io/beacon-rust/#liquidity) · [Backtest design and results](docs/reviews/funding-isolation-forest.md)
 5. Add the 2018–2026 Fed release history and open **Compare weekly US funding** to check four methods on the same weeks. Export a weekly report to replay the comparison offline. [Open weekly comparison](https://bnelabs.github.io/beacon-rust/#weekly-funding)
 
 ## Get started on Apple Silicon

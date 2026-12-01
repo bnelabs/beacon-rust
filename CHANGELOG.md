@@ -4,6 +4,17 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-01
+
+### Added
+
+- Fit an isolation forest to combinations of official funding signals across three sessions. Check its alerts on the map, compare with the two matching methods on the same dates, and inspect how each signal affects the score.
+- Read the forest's model card and open or replay its results on Mac, in a WebAssembly browser worker, or through a connected local assistant.
+
+### Changed
+
+- Keep saved monthly research reports readable. Use the funding workbench for model training in the browser.
+
 ## [0.13.1] - 2026-12-01
 
 ### Fixed

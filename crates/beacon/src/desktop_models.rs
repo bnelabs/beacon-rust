@@ -44,7 +44,7 @@ impl Panel {
         );
         ui.label(card.purpose);
         let mut action = None;
-        if card.id == "funding-neighbors"
+        if matches!(card.id, "funding-neighbors" | "funding-isolation-forest")
             && ui.add(primary_button("Open liquidity stress")).clicked()
         {
             return Some(Action::Liquidity);
