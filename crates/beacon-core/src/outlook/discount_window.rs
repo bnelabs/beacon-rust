@@ -132,6 +132,7 @@ pub struct Forecast<'a> {
     pub credit_input_sha256: [&'a str; 2],
     pub bank_input_sha256: &'a str,
     pub bank_cover_date: NaiveDate,
+    pub bank_listed_on: NaiveDate,
     pub bank_latest_week: NaiveDate,
     pub balance_sheet_tree_splits: [u32; 6],
     pub predictions: [Prediction; 5],
@@ -361,7 +362,7 @@ fn inputs<'a>(
         .releases
         .iter()
         .filter(|release| release.public_by() <= cutoff)
-        .max_by_key(|release| (release.cover_date, release.listed_on))
+        .max_by_key(|release| (release.availability_date(), release.listed_on))
         .ok_or(Reason::BankReleaseMissing)?;
     if !(2..=21).contains(&(target - banks.latest.week_ending).num_days()) {
         return Err(Reason::LatestBankWeekTooOld);
@@ -450,6 +451,7 @@ impl Fit {
             ],
             bank_input_sha256: &inputs.banks.source_sha256,
             bank_cover_date: inputs.banks.cover_date,
+            bank_listed_on: inputs.banks.listed_on,
             bank_latest_week: inputs.banks.latest.week_ending,
             balance_sheet_tree_splits: self.balance_sheet_tree_splits,
             predictions: std::array::from_fn(|index| {

@@ -135,8 +135,8 @@ impl Release {
                 .all(|value| (1..=10_000_000).contains(value))
         };
         if !(2018..=9999).contains(&self.listed_on.year())
-            || !(0..=7).contains(&(self.cover_date - self.listed_on).num_days())
-            || self.retrieved_at.with_timezone(&New_York).date_naive() < self.cover_date
+            || (self.cover_date - self.listed_on).num_days().abs() > 7
+            || self.retrieved_at.with_timezone(&New_York).date_naive() < self.availability_date()
             || !(1..=21).contains(&(self.cover_date - self.latest.week_ending).num_days())
             || (self.latest.week_ending - self.previous.week_ending).num_days() != 7
             || !valid_sha256(&self.source_sha256)
@@ -150,12 +150,16 @@ impl Release {
         Ok(())
     }
 
-    /// A date-only copy enters after its printed day ends in New York.
+    pub(super) fn availability_date(&self) -> NaiveDate {
+        self.cover_date.max(self.listed_on)
+    }
+
+    /// A date-only copy enters after both its cover and listing days in New York.
     pub fn public_by(&self) -> DateTime<Utc> {
         New_York
             .from_local_datetime(
                 &self
-                    .cover_date
+                    .availability_date()
                     .succ_opt()
                     .expect("validated H.8 date")
                     .and_time(chrono::NaiveTime::MIN),
@@ -388,5 +392,17 @@ mod tests {
         }
         assert_eq!(amount_in_tenths("1,03.2"), None);
         assert_eq!(amount_in_tenths("1,003.2"), Some(10_032));
+    }
+
+    #[test]
+    fn a_later_archive_listing_controls_availability() {
+        let listed = NaiveDate::from_ymd_opt(2021, 1, 11).unwrap();
+        let receipt = listed.and_hms_opt(22, 30, 0).unwrap().and_utc();
+        let release = Release::from_html(sample().as_bytes(), listed, receipt).unwrap();
+        assert_eq!(release.cover_date.to_string(), "2021-01-08");
+        assert_eq!(
+            release.public_by().to_rfc3339(),
+            "2021-01-12T05:00:00+00:00"
+        );
     }
 }

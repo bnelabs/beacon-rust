@@ -38,6 +38,10 @@ def credit_public_by(item):
     return midnight(date.fromisoformat(item["released_on"]) + timedelta(days=1))
 
 
+def bank_available_date(item):
+    return max(date.fromisoformat(item["cover_date"]), date.fromisoformat(item["listed_on"]))
+
+
 def source_inputs(credit, banks, target):
     cutoff = midnight(target - timedelta(days=1))
     latest_credit = credit.get(target - WEEK)
@@ -46,10 +50,10 @@ def source_inputs(credit, banks, target):
         return None, "prior_credit_missing"
     if max(credit_public_by(latest_credit), credit_public_by(previous_credit)) > cutoff:
         return None, "prior_credit_not_public"
-    visible = [item for item in banks if midnight(date.fromisoformat(item["cover_date"]) + timedelta(days=1)) <= cutoff]
+    visible = [item for item in banks if midnight(bank_available_date(item) + timedelta(days=1)) <= cutoff]
     if not visible:
         return None, "bank_release_missing"
-    bank = max(visible, key=lambda item: (item["cover_date"], item["listed_on"]))
+    bank = max(visible, key=lambda item: (bank_available_date(item), item["listed_on"]))
     if (target - date.fromisoformat(bank["latest"]["week_ending"])).days not in range(2, 22):
         return None, "latest_bank_week_too_old"
     return (latest_credit, previous_credit, bank), None
@@ -69,6 +73,7 @@ def verify_inputs(record, inputs):
     assert record["credit_input_sha256"] == [latest["source_sha256"], previous["source_sha256"]]
     assert record["bank_input_sha256"] == bank["source_sha256"]
     assert record["bank_cover_date"] == bank["cover_date"]
+    assert record["bank_listed_on"] == bank["listed_on"]
     assert record["bank_latest_week"] == bank["latest"]["week_ending"]
     near(record["previous_usd_billions"], latest["usd_millions"] / 1000)
     target = date.fromisoformat(record["target_wednesday"])

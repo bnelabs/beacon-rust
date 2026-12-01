@@ -52,6 +52,7 @@ jobs:
         run: |
           beacon=target/release/beacon
           "$beacon" borrowing-outlook collect --from 2018-04-01 --through "$SOURCE_THROUGH" \
+            --include-date 2022-11-10 \
             --output "$STUDY_DIR/banks.json" > "$STUDY_DIR/bank-collection.json"
           jq '{release_count, input_sha256, expected:(.calendar.release_dates|length), unavailable}' \
             "$STUDY_DIR/bank-collection.json"
@@ -63,13 +64,11 @@ jobs:
         run: |
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           gh run download "$RUN_ID" --name discount-window-source --dir "$RUNNER_TEMP/previous"
-          cp "$RUNNER_TEMP/previous/banks.json" "$STUDY_DIR/banks.json"
-          cp "$RUNNER_TEMP/previous/bank-collection.json" "$STUDY_DIR/bank-collection.json"
-          if [[ "$SOURCE_THROUGH" > "$(jq -r '.calendar.through' "$STUDY_DIR/bank-collection.json")" ]]; then
-            target/release/beacon borrowing-outlook collect --from 2026-11-27 --through "$SOURCE_THROUGH" \
-              --archive "$STUDY_DIR/banks.json" --output "$RUNNER_TEMP/banks.json" > "$RUNNER_TEMP/bank-collection.json"
-            mv "$RUNNER_TEMP/banks.json" "$RUNNER_TEMP/bank-collection.json" "$STUDY_DIR/"
-          fi
+          target/release/beacon borrowing-outlook collect --from 2018-04-01 --through "$SOURCE_THROUGH" \
+            --include-date 2022-11-10 --archive "$RUNNER_TEMP/previous/banks.json" \
+            --output "$STUDY_DIR/banks.json" > "$STUDY_DIR/bank-collection.json"
+          jq '{release_count, input_sha256, expected:(.calendar.release_dates|length), included_dates, unavailable}' \
+            "$STUDY_DIR/bank-collection.json"
       - name: Refresh the last few primary credit releases
         run: |
           target/release/beacon fed-borrowing collect-range --from 2026-10-29 --through "$SOURCE_THROUGH" \
@@ -82,6 +81,10 @@ jobs:
             .latest.week_ending == "2018-03-28" and .latest.cash_assets_usd_100m == 22467' "$STUDY_DIR/banks.json"
           jq -e '.releases[] | select(.listed_on == "2023-03-10") |
             .latest.week_ending == "2023-03-01" and .latest.cash_assets_usd_100m == 30280' "$STUDY_DIR/banks.json"
+          jq -e '.releases[] | select(.listed_on == "2020-12-21") | .cover_date == "2020-12-18" and
+            .latest.week_ending == "2020-12-09" and .latest.cash_assets_usd_100m == 30951' "$STUDY_DIR/banks.json"
+          jq -e '.releases[] | select(.listed_on == "2022-11-10") | .cover_date == "2022-11-10" and
+            .latest.week_ending == "2022-11-02" and .latest.cash_assets_usd_100m == 30559' "$STUDY_DIR/banks.json"
           jq -e '.releases[] | select(.listed_on == "2026-11-27") | .latest == {
             week_ending:"2026-11-18", cash_assets_usd_100m:31164,
             deposits_usd_100m:199185, borrowings_usd_100m:23565}' "$STUDY_DIR/banks.json"

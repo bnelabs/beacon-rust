@@ -3,11 +3,11 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use beacon_core::outlook::bank_balance::{self, Archive, Release};
 use beacon_core::outlook::discount_window;
 use beacon_core::primary_credit::{Calendar, MAX_CALENDAR_BYTES};
-use chrono::{NaiveDate, Utc};
+use chrono::{Datelike, NaiveDate, Utc};
 use clap::Subcommand;
 use serde::Serialize;
 
@@ -28,6 +28,9 @@ pub(crate) enum Command {
         from: NaiveDate,
         #[arg(long)]
         through: NaiveDate,
+        /// Also check a dated copy that the official calendar does not list.
+        #[arg(long, value_name = "YYYY-MM-DD")]
+        include_date: Vec<NaiveDate>,
         /// Read an earlier archive and check the remaining releases.
         #[arg(long)]
         archive: Option<PathBuf>,
@@ -61,6 +64,7 @@ pub(crate) fn run(command: Command) -> Result<()> {
         Command::Collect {
             from,
             through,
+            include_date,
             archive,
             output,
         } => {
@@ -70,7 +74,7 @@ pub(crate) fn run(command: Command) -> Result<()> {
                 .transpose()?
                 .map(|archive| archive.releases)
                 .unwrap_or_default();
-            let (archive, collection) = collect(releases, from, through)?;
+            let (archive, collection) = collect(releases, from, through, include_date)?;
             export::write_json(&archive, &output)?;
             print_json(&collection)
         }
@@ -108,6 +112,7 @@ fn open_banks(path: &std::path::Path) -> Result<Archive> {
 #[derive(Serialize)]
 struct Collection {
     calendar: Calendar,
+    included_dates: Vec<NaiveDate>,
     release_count: usize,
     input_sha256: String,
     unavailable: Vec<Unavailable>,
@@ -123,7 +128,18 @@ fn collect(
     mut releases: Vec<Release>,
     from: NaiveDate,
     through: NaiveDate,
+    mut included_dates: Vec<NaiveDate>,
 ) -> Result<(Archive, Collection)> {
+    ensure!(
+        from.year() >= 2018
+            && included_dates.len() <= 12
+            && included_dates
+                .iter()
+                .all(|date| (from..=through).contains(date)),
+        "Choose a range from 2018 onward and up to 12 additional dates inside it."
+    );
+    included_dates.sort_unstable();
+    included_dates.dedup();
     let agent = provider_agent();
     let response = agent
         .get(bank_balance::CALENDAR_URL)
@@ -136,8 +152,14 @@ fn collect(
     let existing: BTreeSet<_> = releases.iter().map(|release| release.listed_on).collect();
     let mut last_request: Option<Instant> = None;
     let mut unavailable = Vec::new();
-    let total = calendar.release_dates.len();
-    for (index, &date) in calendar.release_dates.iter().enumerate() {
+    let dates: BTreeSet<_> = calendar
+        .release_dates
+        .iter()
+        .chain(&included_dates)
+        .copied()
+        .collect();
+    let total = dates.len();
+    for (index, date) in dates.into_iter().enumerate() {
         if !existing.contains(&date) {
             if let Some(previous) = last_request {
                 thread::sleep(REQUEST_INTERVAL.saturating_sub(previous.elapsed()));
@@ -167,6 +189,7 @@ fn collect(
     let archive = Archive::new(releases)?;
     let collection = Collection {
         calendar,
+        included_dates,
         release_count: archive.releases.len(),
         input_sha256: archive.input_sha256.clone(),
         unavailable,
