@@ -303,6 +303,8 @@ fn receipt(view: &View) -> Value {
         "freshness": view.freshness,
         "latest_available_period": view.latest_available_period,
         "latest_refresh": view.latest_refresh,
+        "provider_check_count": view.provider_checks.len(),
+        "recent_provider_checks": view.provider_checks.iter().rev().take(12).collect::<Vec<_>>(),
         "observation_count": view.observations.len(),
         "missing_observation_count": view.observations.iter().filter(|row| row.observation.value.is_none()).count(),
         "recent_observations": view.observations.iter().rev().take(12).collect::<Vec<_>>(),

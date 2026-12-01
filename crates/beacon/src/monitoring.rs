@@ -135,12 +135,15 @@ fn refresh_feed(
                 history.accept(batch, started, received, finished)?;
             }
             Err((health, detail)) => {
-                history.record_failure(Refresh {
-                    started_at: started,
-                    finished_at: finished,
-                    health,
-                    detail,
-                })?;
+                history.record_failure(
+                    Refresh {
+                        started_at: started,
+                        finished_at: finished,
+                        health,
+                        detail,
+                    },
+                    Some(window),
+                )?;
             }
         }
         Ok(())

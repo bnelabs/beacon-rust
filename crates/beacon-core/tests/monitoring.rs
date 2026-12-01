@@ -687,12 +687,15 @@ fn revision_first_seen_partial_failure_and_restart_keep_certified_history() {
     );
     let failed_at = date("2025-01-13");
     assert!(
-        ecb.record_failure(Refresh {
-            started_at: failed_at,
-            finished_at: failed_at,
-            health: Health::Rejected,
-            detail: "Synthetic metadata drift.".into(),
-        })
+        ecb.record_failure(
+            Refresh {
+                started_at: failed_at,
+                finished_at: failed_at,
+                health: Health::Rejected,
+                detail: "Synthetic metadata drift.".into(),
+            },
+            Some(window()),
+        )
         .unwrap()
     );
     let bytes = serde_json::to_vec(&ecb).unwrap();
@@ -701,11 +704,35 @@ fn revision_first_seen_partial_failure_and_restart_keep_certified_history() {
     let early = ecb.as_of(date("2025-01-09")).unwrap();
     assert_eq!(early.observations[1].observation.value, Some(3.1));
     assert_eq!(early.observations[1].observation.revision, 1);
+    assert_eq!(early.provider_checks.len(), 1);
+    assert_eq!(early.latest_refresh.unwrap().health, Health::Available);
+    let accepted = early.provider_checks[0].receipt.as_ref().unwrap();
+    assert_eq!(
+        accepted.response_sha256,
+        beacon_core::sha256(ECB.as_bytes())
+    );
+    assert_eq!(
+        (
+            accepted.represented_periods,
+            accepted.blank_periods,
+            accepted.inserted
+        ),
+        (2, 0, 2)
+    );
     let late = ecb.as_of(date("2025-01-20")).unwrap();
     assert_eq!(late.observations[1].observation.value, Some(3.05));
     assert_eq!(late.observations[1].observation.revision, 2);
     assert_eq!(late.observations[1].first_seen_at, date("2025-01-10"));
     assert_eq!(late.latest_refresh.unwrap().health, Health::Rejected);
+    assert_eq!(late.provider_checks.len(), 4);
+    let repeat = late.provider_checks[2].receipt.as_ref().unwrap();
+    assert_eq!(
+        repeat.response_sha256,
+        beacon_core::sha256(changed.as_bytes())
+    );
+    assert_eq!(repeat.inserted, 0);
+    assert_eq!(late.provider_checks[3].request_window, Some(window()));
+    assert!(late.provider_checks[3].receipt.is_none());
     assert_eq!(late.freshness, Freshness::Stale);
     assert_eq!(
         bis.as_of(date("2025-01-20")).unwrap().freshness,
@@ -713,6 +740,82 @@ fn revision_first_seen_partial_failure_and_restart_keep_certified_history() {
     );
     assert!(early.input_digest.is_some() && late.input_digest.is_some());
     assert_ne!(early.input_digest, late.input_digest);
+}
+
+#[test]
+fn restoring_the_previous_layout_keeps_its_one_known_check() {
+    use beacon_core::backup::{Archive, State};
+
+    let feed = Feed::EcbEstr;
+    let first = "2025-01-08";
+    let mut history = MonitorHistory::new(feed);
+    record(&mut history, batch(feed, ECB), first);
+    let current = history.as_of(date(first)).unwrap();
+    let mut legacy = serde_json::to_value(history).unwrap();
+    legacy.as_object_mut().unwrap().remove("provider_checks");
+    legacy["refresh"] = serde_json::to_value(&current.latest_refresh).unwrap();
+    let mut previous: MonitorHistory = serde_json::from_value(legacy.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&previous).unwrap(), legacy);
+    assert_eq!(
+        previous.as_of(date(first)).unwrap().latest_refresh,
+        current.latest_refresh
+    );
+    assert_eq!(
+        record(&mut previous, batch(feed, ECB), "2025-01-09"),
+        Some(0)
+    );
+    let view = previous.as_of(date("2025-01-09")).unwrap();
+    assert_eq!(view.provider_checks.len(), 2);
+    assert_eq!(
+        view.provider_checks[0].refresh,
+        current.latest_refresh.unwrap()
+    );
+    assert!(view.provider_checks[0].receipt.is_none());
+    assert_eq!(
+        view.provider_checks[1].receipt.as_ref().unwrap().inserted,
+        0
+    );
+    let mut bad = serde_json::to_value(previous).unwrap();
+    bad["provider_checks"][1]["receipt"]["inserted"] = serde_json::json!(3);
+    let state: State =
+        serde_json::from_value(serde_json::json!({"datasets": [], "monitoring": [bad]})).unwrap();
+    assert!(Archive::new(state, date("2025-01-09")).is_err());
+}
+
+#[test]
+fn old_provider_checks_age_out_without_removing_certified_values() {
+    let feed = Feed::EcbEstr;
+    let first = date("2025-01-08");
+    let mut history = MonitorHistory::new(feed);
+    record(&mut history, batch(feed, ECB), "2025-01-08");
+    for offset in 1..=512 {
+        let at = first + chrono::TimeDelta::seconds(offset);
+        assert!(
+            history
+                .record_failure(
+                    Refresh {
+                        started_at: at,
+                        finished_at: at,
+                        health: Health::Unavailable,
+                        detail: "Fixture outage".into(),
+                    },
+                    Some(window())
+                )
+                .unwrap()
+        );
+    }
+    let before = history.as_of(first).unwrap();
+    assert!(before.latest_refresh.is_none());
+    assert_eq!(before.observations.len(), 2);
+    let current = history
+        .as_of(first + chrono::TimeDelta::seconds(512))
+        .unwrap();
+    assert_eq!(current.provider_checks.len(), 512);
+    assert_eq!(current.observations, before.observations);
+    assert_eq!(
+        current.provider_checks[0].refresh.started_at,
+        first + chrono::TimeDelta::seconds(1)
+    );
 }
 
 #[test]
@@ -768,7 +871,11 @@ fn historical_view_waits_for_certification_and_keeps_the_prior_revision() {
     let before_revision = recovered.as_of(received_later).unwrap();
     assert_eq!(before_revision.observations[1].observation.value, Some(3.1));
     assert_eq!(before_revision.observations[1].observation.revision, 1);
-    assert_eq!(before_revision.latest_refresh, None);
+    assert_eq!(
+        before_revision.latest_refresh.unwrap().finished_at,
+        first_certified
+    );
+    assert_eq!(before_revision.provider_checks.len(), 1);
     let after_revision = recovered.as_of(certified_later).unwrap();
     assert_eq!(after_revision.observations[1].observation.value, Some(3.05));
     assert_eq!(after_revision.observations[1].observation.revision, 2);

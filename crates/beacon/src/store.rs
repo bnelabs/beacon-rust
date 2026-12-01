@@ -834,12 +834,15 @@ mod tests {
         let store = Store::open(&path).unwrap();
         store
             .update_history(feed, |history| {
-                Ok(history.record_failure(Refresh {
-                    started_at: failure,
-                    finished_at: failure,
-                    health: Health::Unavailable,
-                    detail: "Synthetic provider outage.".to_string(),
-                })?)
+                Ok(history.record_failure(
+                    Refresh {
+                        started_at: failure,
+                        finished_at: failure,
+                        health: Health::Unavailable,
+                        detail: "Synthetic provider outage.".to_string(),
+                    },
+                    Some(window),
+                )?)
             })
             .unwrap();
         drop(store);
@@ -849,6 +852,15 @@ mod tests {
         assert_eq!(view.observations.len(), 2);
         assert_eq!(view.observations[1].observation.value, Some(3.1));
         assert_eq!(view.latest_refresh.unwrap().health, Health::Unavailable);
+        assert_eq!(view.provider_checks.len(), 2);
+        assert_eq!(view.provider_checks[1].request_window, Some(window));
+        assert!(view.provider_checks[1].receipt.is_none());
+        let before_outage = reopened.history(feed).unwrap().as_of(received).unwrap();
+        assert_eq!(
+            before_outage.latest_refresh.unwrap().health,
+            Health::Available
+        );
+        assert_eq!(before_outage.provider_checks.len(), 1);
         assert_eq!(view.freshness, Freshness::Fresh);
         assert!(view.input_digest.is_some());
     }
