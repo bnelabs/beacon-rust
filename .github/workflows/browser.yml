@@ -112,6 +112,8 @@ jobs:
           printf '%s  %s\n' fb53489950fd362a4f23174d3ccd338c29552cf31f978608ed81997656032f79 "$workbook" | sha256sum -c
           node web/tests/pcpi.mjs "$workbook"
       - name: Test browser workflows online and offline
+        env:
+          BEACON_REVIEW_REVERSE_REPOS: ${{ inputs.review_reverse_repos }}
         run: |
           npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1
           npx --no-install playwright install --with-deps chromium webkit
