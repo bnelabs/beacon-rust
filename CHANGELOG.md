@@ -4,6 +4,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-01
+
+### Added
+
+- Refresh the Federal Reserve overnight reverse repo volume on Mac with the public FRED download. The browser accepts the same CSV and series details page and can replay the certified data offline. The FRED API remains available for people who use a key.
+
 ## [0.12.0] - 2026-12-01
 
 ### Added

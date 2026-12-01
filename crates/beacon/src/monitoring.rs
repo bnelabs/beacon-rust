@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use anyhow::Result;
 use beacon_core::monitoring::{
-    Direction, Feed, Health, ProviderBatch, Refresh, RefreshTicket, Threshold, View, Window,
-    public_request,
+    Direction, FRED_GRAPH_LIMIT, Feed, Health, ProviderBatch, Refresh, RefreshTicket, Threshold,
+    View, Window, fred_graph_request, public_request,
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
@@ -91,7 +91,7 @@ pub(crate) fn refresh_if_due(db: &Path, feed: Feed) -> Result<()> {
 fn run_if_due(
     db: &Path,
     feed: Feed,
-    request: impl FnOnce(Window) -> FetchResult<(Vec<u8>, Option<Vec<u8>>)>,
+    request: impl FnOnce(Window) -> FetchResult<Payload>,
 ) -> Result<()> {
     let ticket =
         Store::open(db)?.update_history(feed, |history| Ok(history.claim_scheduled(Utc::now())))?;
@@ -105,15 +105,20 @@ fn refresh_feed(
     db: &Path,
     feed: Feed,
     ticket: Option<RefreshTicket>,
-    request: impl FnOnce(Window) -> FetchResult<(Vec<u8>, Option<Vec<u8>>)>,
+    request: impl FnOnce(Window) -> FetchResult<Payload>,
 ) -> Result<()> {
     let started = ticket.map_or_else(Utc::now, |ticket| ticket.started_at);
     let window = Store::open(db)?.history(feed)?.window(started.date_naive());
     let response = request(window);
     let received = Utc::now().max(started);
-    let certified = response.and_then(|(data, metadata)| {
-        ProviderBatch::parse(feed, window, &data, metadata.as_deref())
-            .map_err(|error| (Health::Rejected, error.to_string()))
+    let certified = response.and_then(|payload| {
+        match payload {
+            Payload::Standard(data, metadata) => {
+                ProviderBatch::parse(feed, window, &data, metadata.as_deref())
+            }
+            Payload::FredGraph(data, page) => ProviderBatch::parse_fred_graph(window, &data, &page),
+        }
+        .map_err(|error| (Health::Rejected, error.to_string()))
     });
     let finished = Utc::now().max(received);
     Store::open(db)?.update_history(feed, |history| {
@@ -157,17 +162,36 @@ pub(crate) fn provider_agent() -> Agent {
 
 pub(crate) type FetchResult<T> = std::result::Result<T, (Health, String)>;
 
-fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Option<Vec<u8>>)> {
+enum Payload {
+    Standard(Vec<u8>, Option<Vec<u8>>),
+    FredGraph(Vec<u8>, Vec<u8>),
+}
+
+fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<Payload> {
     let from = window.from.to_string();
     let through = window.through.to_string();
     match feed {
         Feed::FredRrp => {
-            let key = fred_key().ok_or_else(|| {
-                (
-                    Health::CredentialsRequired,
-                    "Add a FRED API key to refresh this feed.".into(),
-                )
-            })?;
+            let Some(key) = fred_key() else {
+                let request = fred_graph_request(window)
+                    .map_err(|error| (Health::Rejected, error.to_string()))?;
+                let page = response_body_limited(
+                    agent
+                        .get(feed.contract().source_url)
+                        .header("Accept", "text/html")
+                        .call(),
+                    FRED_GRAPH_LIMIT as u64,
+                )?;
+                let data = response_body_limited(
+                    agent
+                        .get(request.url)
+                        .query_pairs(request.parameters)
+                        .header("Accept", request.accept)
+                        .call(),
+                    FRED_GRAPH_LIMIT as u64,
+                )?;
+                return Ok(Payload::FredGraph(data, page));
+            };
             let common = [
                 ("series_id", feed.contract().series_key),
                 ("file_type", "json"),
@@ -190,7 +214,7 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                     .query("limit", "100")
                     .call(),
             )?;
-            Ok((observations, Some(metadata)))
+            Ok(Payload::Standard(observations, Some(metadata)))
         }
         Feed::EcbEstr => {
             let call = agent
@@ -199,7 +223,7 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .query("endPeriod", &through)
                 .query("format", "csvdata")
                 .call();
-            Ok((response_body(call)?, None))
+            Ok(Payload::Standard(response_body(call)?, None))
         }
         Feed::BisCreditRatio | Feed::BisCreditGap => {
             let url = match feed {
@@ -215,7 +239,7 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .query("endPeriod", quarter(window.through))
                 .query("format", "csv")
                 .call();
-            Ok((response_body(call)?, None))
+            Ok(Payload::Standard(response_body(call)?, None))
         }
         Feed::NyFedSofr | Feed::NyFedSofr99 | Feed::NyFedEffr | Feed::NyFedObfr => {
             let kind = match feed {
@@ -232,7 +256,7 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .query("endDate", &through)
                 .query("type", "rate")
                 .call();
-            Ok((response_body(call)?, None))
+            Ok(Payload::Standard(response_body(call)?, None))
         }
         Feed::BoeBankRate | Feed::BoeSonia => {
             let from = window.from.format("%d/%b/%Y").to_string();
@@ -247,7 +271,7 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .query("UsingCodes", "Y")
                 .query("VPD", "Y")
                 .call();
-            Ok((response_body(call)?, None))
+            Ok(Payload::Standard(response_body(call)?, None))
         }
         Feed::BlsCpi => {
             let payload = serde_json::json!({
@@ -260,7 +284,7 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .post("https://api.bls.gov/publicAPI/v1/timeseries/data/")
                 .header("Content-Type", "application/json")
                 .send(payload.as_bytes());
-            Ok((response_body(call)?, None))
+            Ok(Payload::Standard(response_body(call)?, None))
         }
         Feed::FdicChaseDeposits | Feed::WorldBankUsBankCredit | Feed::CftcTreasuryNetShort => {
             let request = public_request(feed, window).expect("bounded public feed");
@@ -269,7 +293,7 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .query_pairs(request.parameters)
                 .header("Accept", "application/json")
                 .call();
-            Ok((response_body(call)?, None))
+            Ok(Payload::Standard(response_body(call)?, None))
         }
         Feed::ImfUsHouseholdDebt => {
             let request = public_request(feed, window).expect("fixed IMF feed");
@@ -286,7 +310,7 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 )
                 .header("Accept", "application/json")
                 .call();
-            Ok((response_body(call)?, None))
+            Ok(Payload::Standard(response_body(call)?, None))
         }
     }
 }
@@ -381,7 +405,7 @@ mod tests {
             let json = serde_json::json!({
                 "refRates": [{"effectiveDate": window.through, "type": "SOFR", "percentRate": 3.13}],
             });
-            Ok((serde_json::to_vec(&json).unwrap(), None))
+            Ok(Payload::Standard(serde_json::to_vec(&json).unwrap(), None))
         }).unwrap();
         let history = Store::readonly_monitor_history(&db, feed).unwrap();
         let state = history.as_of(Utc::now()).unwrap();

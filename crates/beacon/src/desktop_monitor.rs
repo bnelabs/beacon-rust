@@ -117,7 +117,8 @@ impl Panel {
         }
         ui.add_space(12.0);
         let mut action = None;
-        egui::CollapsingHeader::new("FRED API key").show(ui, |ui| {
+        egui::CollapsingHeader::new("FRED API key (optional)").show(ui, |ui| {
+            ui.label("Refresh uses the public data download unless you add a key.");
             ui.add(
                 egui::TextEdit::singleline(&mut self.key)
                     .password(true)
@@ -462,6 +463,15 @@ fn details(ui: &mut egui::Ui, view: &View) {
     if let Some(digest) = &view.input_digest {
         ui.label(format!("Certificate {}", view.policy_version));
         ui.monospace(digest);
+    }
+    if let Some(row) = view
+        .observations
+        .iter()
+        .rev()
+        .find(|row| row.observation.value.is_some())
+        && row.response.format == Some(beacon_core::monitoring::ResponseFormat::FredGraphCsv)
+    {
+        ui.label("Source format · FRED public CSV and series details");
     }
     ui.label(format!("Exact cutoff {}", utc(view.cutoff)));
     ui.horizontal_wrapped(|ui| {

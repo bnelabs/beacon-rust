@@ -7,6 +7,12 @@ use chrono::{DateTime, Utc};
 
 const FRED_METADATA: &str = include_str!("../../../fixtures/monitoring/fred-metadata.json");
 const FRED: &str = include_str!("../../../fixtures/monitoring/fred-observations.json");
+const FRED_SERIES_PAGE: &str = r#"<!doctype html>
+<meta property="og:url" content="https://fred.stlouisfed.org/series/RRPONTSYD">
+<div id="notes">
+  <p><strong>Units:</strong>&nbsp;<span>Billions of US Dollars</span>,&nbsp;Not Seasonally Adjusted</p>
+  <p><strong>Frequency:</strong>&nbsp;<span>Daily</span></p>
+</div>"#;
 const ECB: &str = include_str!("../../../fixtures/monitoring/ecb-estr.csv");
 const BIS_RATIO: &str = include_str!("../../../fixtures/monitoring/bis-credit-ratio.csv");
 const BIS_GAP: &str = include_str!("../../../fixtures/monitoring/bis-credit-gap.csv");
@@ -44,6 +50,86 @@ fn batch(feed: Feed, raw: &str) -> ProviderBatch {
 fn record(history: &mut MonitorHistory, batch: ProviderBatch, day: &str) -> Option<usize> {
     let time = date(day);
     history.accept(batch, time, time, time).unwrap()
+}
+
+#[test]
+fn fred_public_download_keeps_missing_periods_and_original_receipts() {
+    let parse = |dataset: &str| {
+        ProviderBatch::parse_fred_graph(window(), dataset.as_bytes(), FRED_SERIES_PAGE.as_bytes())
+            .unwrap()
+    };
+    let version_one = "observation_date,RRPONTSYD\n2025-01-07,0\n2025-01-08,\n2025-01-09,1.25\n";
+    let version_two = version_one.replace("1.25", "1.30");
+    let mut history = MonitorHistory::new(Feed::FredRrp);
+    let first = "2025-01-10T16:30:00Z";
+    let revised = "2025-01-12T16:30:00Z";
+    assert_eq!(record(&mut history, parse(version_one), first), Some(3));
+    assert_eq!(
+        record(&mut history, parse(version_two.as_str()), revised),
+        Some(1)
+    );
+    assert_eq!(
+        record(&mut history, parse(version_two.as_str()), "2025-01-13"),
+        Some(0)
+    );
+    assert!(
+        history
+            .as_of(date("2025-01-10T16:29:59Z"))
+            .unwrap()
+            .observations
+            .is_empty()
+    );
+    let before = history.as_of(date("2025-01-11")).unwrap();
+    assert_eq!(before.observations[0].observation.value, Some(0.0));
+    assert_eq!(before.observations[1].observation.value, None);
+    assert_eq!(before.observations[2].observation.value, Some(1.25));
+    let saved = serde_json::to_vec(&history).unwrap();
+    let restored: MonitorHistory = serde_json::from_slice(&saved).unwrap();
+    let now = restored.as_of(date("2025-01-14")).unwrap();
+    let row = &now.observations[2];
+    assert_eq!(row.observation.value, Some(1.30));
+    assert_eq!(row.observation.revision, 2);
+    assert_eq!(row.observation.published_at, None);
+    assert_eq!(row.first_seen_at, date(revised));
+    assert_eq!(
+        row.response.metadata_sha256.as_deref(),
+        Some(beacon_core::sha256(FRED_SERIES_PAGE.as_bytes()).as_str())
+    );
+    assert_eq!(
+        row.response.format,
+        Some(beacon_core::monitoring::ResponseFormat::FredGraphCsv)
+    );
+}
+
+#[test]
+fn fred_public_download_requires_a_matching_series_page_and_original_csv() {
+    let raw = "observation_date,RRPONTSYD\n2025-01-07,1.25\n";
+    for changed in [
+        FRED_SERIES_PAGE.replace("RRPONTSYD", "SOFR"),
+        FRED_SERIES_PAGE.replace("Billions", "Millions"),
+        FRED_SERIES_PAGE.replace("Not Seasonally Adjusted", "Seasonally Adjusted"),
+        FRED_SERIES_PAGE.replace("Daily", "Weekly"),
+    ] {
+        assert!(
+            ProviderBatch::parse_fred_graph(window(), raw.as_bytes(), changed.as_bytes()).is_err()
+        );
+    }
+    for changed in [
+        raw.replace("RRPONTSYD", "RRPONTSYD_PC1"),
+        raw.replace("1.25", "-1.25"),
+        raw.replace("1.25", "NaN"),
+        raw.replace("2025-01-07", "2025-02-01"),
+        format!("{raw}2025-01-07,1.25\n"),
+    ] {
+        assert!(
+            ProviderBatch::parse_fred_graph(
+                window(),
+                changed.as_bytes(),
+                FRED_SERIES_PAGE.as_bytes()
+            )
+            .is_err()
+        );
+    }
 }
 
 #[test]

@@ -11,6 +11,7 @@ use crate::model::{Cadence, Observation, Series, Unit};
 use crate::{Result, digest, invalid, valid_sha256};
 
 pub use payload::ProviderBatch;
+pub use payload::fred::{FRED_GRAPH_LIMIT, fred_graph_request};
 pub use payload::pinned::{PublicRequest, public_request};
 pub use schedule::{RefreshTicket, ScheduleView};
 use schedule::{Schedule, ScheduledCheck};
@@ -326,7 +327,15 @@ pub struct ResponseEvidence {
     pub metadata_sha256: Option<String>,
     pub request_window: Window,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<ResponseFormat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hosted_retrieved_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResponseFormat {
+    FredGraphCsv,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -487,6 +496,8 @@ impl MonitorHistory {
                     .hosted_retrieved_at
                     .is_some_and(|at| at > row.first_seen_at)
                 || !(window.from..=window.through).contains(&data.period)
+                || (evidence.format == Some(ResponseFormat::FredGraphCsv)
+                    && (self.feed != Feed::FredRrp || evidence.metadata_sha256.is_none()))
                 || !valid_sha256(&evidence.response_sha256)
                 || evidence
                     .metadata_sha256

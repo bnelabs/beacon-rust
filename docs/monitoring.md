@@ -32,7 +32,9 @@ Set a threshold in the series’ published units. When a fresh certified value r
 
 The freshness windows are explicit review rules. They measure age from the latest visible period with a value. The provider publication time is unknown for these response formats. BEACON records the local first-seen and certification times. Discovery starts with 45 days for daily series and 730 days for BIS and consumer prices. Incremental refresh overlaps recent periods to capture revisions, up to the same bounds. Exact source identification and the unit rules for each source apply before a response can change the cache. Use **Find a rate or indicator** to locate a source by name or code.
 
-**FRED API key** in the desktop sidebar saves the key to macOS Keychain. The CLI can also use an existing `FRED_API_KEY` environment variable. Each FRED refresh fetches the series metadata and then the untransformed observations. The current volume contract is in billions of US dollars. [FRED series](https://fred.stlouisfed.org/series/RRPONTSYD) · [FRED API keys](https://fred.stlouisfed.org/docs/api/api_key.html) · [FRED terms](https://fred.stlouisfed.org/legal/terms/)
+**Overnight reverse repos** refreshes from FRED on the Mac without an account. BEACON checks the original series page, then reads the dated CSV in billions of US dollars. Blank values stay unavailable and zero stays zero. Its cutoffs use local receipt and certification because a CSV row gives the observation date without a publication time. [FRED series](https://fred.stlouisfed.org/series/RRPONTSYD) · [FRED download guide](https://fred.stlouisfed.org/help/data/downloading/using-the-download-data-link)
+
+On the web, select the same series under **Monitoring → Import from FRED**. The form links to the official CSV for your dates. Open the FRED series page and save it as HTML, then import the two files. Your browser stores the checked data in the workspace for offline use. The API format is also supported. On the Mac, **FRED API key (optional)** saves a key to Keychain. The CLI uses an existing `FRED_API_KEY` if supplied. [FRED API keys](https://fred.stlouisfed.org/docs/api/api_key.html) · [FRED terms](https://fred.stlouisfed.org/legal/terms/)
 
 ECB and BIS use fixed, unauthenticated HTTPS endpoints. BEACON checks the identity and unit codes in their CSV rows and certifies public observations. The BIS ratio and gap stay separate even for the same country and quarter. The bundled fixtures follow the provider schemas and contain synthetic values. [ECB series](https://data.ecb.europa.eu/data/datasets/EST/EST.B.EU000A2X2A25.WT) · [BIS ratio](https://data.bis.org/topics/CREDIT_GAPS/BIS%2CWS_CREDIT_GAP%2C1.0/Q.US.P.A.A) · [BIS gap](https://data.bis.org/topics/CREDIT_GAPS/BIS%2CWS_CREDIT_GAP%2C1.0/Q.US.P.A.C)
 
@@ -50,6 +52,7 @@ The World Bank series measures US bank credit to the private sector in World Dev
 
 ```sh
 beacon monitor status
+beacon monitor refresh --feed fred-rrp
 beacon monitor refresh --feed ecb-estr
 beacon monitor refresh --feed fdic-chase-deposits
 beacon monitor refresh --feed world-bank-us-bank-credit
