@@ -56,6 +56,8 @@ The public 0.13.1 Apple Silicon download matched the tested archive byte for byt
 
 The 0.28.0 preview reopened 28 certified SOFR observations from a 0.27.0 workspace and preserved the earlier successful checks through a later outage. Mac and WebAssembly returned the same values, certificates and provider outcomes at three exact cutoffs after a backup moved both ways offline. [Provider history review](reviews/monitoring.md#provider-checks-at-a-historical-cutoff)
 
+The 0.29.0 funding collection preserves completed checks during provider failures and retries only outstanding requests. Users can explicitly fit from complete markets. The result identifies the original and fitted coverage, and Mac and browser replayed each other's exported partial reports offline. [Funding recovery review](reviews/liquidity-stress.md#recover-a-collection)
+
 ## Milestone 3
 
 Layered clearing, coupled fire sales, funding, balance sheet stress, and network estimation passed pinned numerical comparison and native export replay. Certified and estimated maps were checked on the M1 Air. The [scenario depth process review](reviews/scenario-depth.md) records acceptance of the core scenario milestone and tracks the remaining original workflows.

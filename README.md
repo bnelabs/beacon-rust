@@ -37,6 +37,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 <img src="assets/screenshots/browser-funding-shock-iphone.png" alt="The September 2019 funding test shows the observed and separate scores within range and the combined three-session change above the alert level" width="360">
 
+**Recover a funding collection on a phone**
+
+<img src="assets/screenshots/browser-funding-recovery-iphone.png" alt="During a simulated ECB outage, the funding form offers a retry or training with the verified US data" width="360">
+
 **Fed borrowing archive**
 
 ![The March 16, 2023 Fed release showing the publication time, USD 152,853 million balance and the change from the prior Wednesday](assets/screenshots/browser-fed-borrowing.jpg)
