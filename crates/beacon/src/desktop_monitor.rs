@@ -266,7 +266,7 @@ fn series_card(
                 Feed::BlsCpi => Some("1982–84 = 100 · Before seasonal adjustment"),
                 Feed::CftcTreasuryNetShort => Some("Positive values mean more short than long contracts. Dates show when positions were measured."),
                 Feed::ImfUsHouseholdDebt => Some("Annual household debt across all instruments, as a share of GDP."),
-                _ => None,
+                _ => feed.supervision_description(),
             };
             if let Some(note) = measure_note {
                 ui.label(RichText::new(note).small().color(MUTED));
@@ -325,6 +325,9 @@ fn series_card(
                 Feed::CftcTreasuryNetShort => "Treasury futures details",
                 Feed::ImfUsHouseholdDebt => "Household debt details",
                 Feed::NyFedOvernightRrp => "Reverse repo details",
+                Feed::EcbBankLcr => "Liquidity coverage details",
+                Feed::EcbBankCet1 => "Core capital details",
+                Feed::EcbBankNpl => "Problem loans details",
             };
             egui::CollapsingHeader::new(details_label)
                 .id_salt(view.contract.id)

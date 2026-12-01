@@ -186,6 +186,14 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .call();
             Ok((response_body(call)?, None))
         }
+        Feed::EcbBankLcr | Feed::EcbBankCet1 | Feed::EcbBankNpl => {
+            let request = public_request(feed, window).expect("fixed ECB supervisory feed");
+            let call = agent
+                .get(request.url)
+                .query_pairs(request.parameters)
+                .call();
+            Ok((response_body(call)?, None))
+        }
         Feed::BisCreditRatio | Feed::BisCreditGap => {
             let url = match feed {
                 Feed::BisCreditRatio => {

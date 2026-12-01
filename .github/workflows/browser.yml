@@ -37,6 +37,10 @@ on:
         description: Verify recent and historical New York Fed reverse repo results
         type: boolean
         default: false
+      review_ecb_supervision:
+        description: Verify live ECB supervisory histories on a phone browser
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       refresh_public_feeds:
@@ -153,6 +157,7 @@ jobs:
       - name: Test browser workflows online and offline
         env:
           REVIEW_CUSTOM_SOURCES: ${{ inputs.review_custom_sources }}
+          REVIEW_ECB_SUPERVISION: ${{ inputs.review_ecb_supervision }}
         run: |
           npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1
           npx --no-install playwright install --with-deps chromium webkit

@@ -133,7 +133,12 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
     element("feed-terms").href = item.contract.terms_url;
     element("feed-citation").textContent = item.contract.citation;
     const view = await call("inspect", { id, history: historyFor(state, id), cutoff: cutoff.value.trim() || null });
-    if (workspace === currentWorkspace()) show(view, loadSettings);
+    if (workspace === currentWorkspace() && id === select.value) {
+      const description = element("feed-description");
+      description.textContent = item.description ?? "";
+      description.hidden = !item.description;
+      show(view, loadSettings);
+    }
   }
 
   async function refreshFeed(id, workspaceId, scheduled = false) {

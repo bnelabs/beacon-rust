@@ -89,6 +89,10 @@ From **Connections → Use Codex on this Mac**, pair a signed-in Codex CLI with 
 
 Under **Your own sources**, save the three public HTTPS file addresses for a BEACON dataset. Fetch them again when the provider posts an update. The browser checks each new version with the same Rust rules. These saved addresses belong to the browser's workspace. Files and certified results travel in the portable backup. One-time addresses with query parameters can also be entered on **Import data**.
 
+### ECB bank supervision
+
+Search **ECB bank** under **Data sources**. Open liquidity coverage, core capital or problem loans, then choose **Refresh from source**. The figures cover the aggregate of significant banks under direct ECB supervision, with a reporting group that can change over time. The app keeps the quarter end, the full source identity and the time the browser received the data. Each saved series can be opened offline. [ECB release and data checks](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/ecb-supervision.md)
+
 ## Compare European bank holdings
 
 Open **Data sources → European banks’ government exposures → Open portfolio analysis**, then select **Run scenario**. The June 2025 disclosure uses real European Banking Authority data. The result lists coverage and exclusions, compares institution pairs and calculates the holdings above a threshold you choose. Select **Save pairs CSV** for every pair or **Save JSON** to replay the complete report from **Workspaces**. Choose your own portfolio JSON to use the same calculation with private data. The built-in study runs offline once the browser has saved the app. [Scope and source checks](https://github.com/bnelabs/beacon-rust/tree/main/examples/eba-june-2025)

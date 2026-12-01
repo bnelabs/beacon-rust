@@ -36,6 +36,9 @@ pub enum Feed {
     CftcTreasuryNetShort,
     ImfUsHouseholdDebt,
     NyFedOvernightRrp,
+    EcbBankLcr,
+    EcbBankCet1,
+    EcbBankNpl,
 }
 
 #[derive(Debug, Serialize)]
@@ -246,7 +249,47 @@ const CONTRACTS: [Contract; Feed::ALL.len()] = [
         initial_days: 45,
         overlap_days: 14,
     },
+    ecb_supervision(
+        "ecb-bank-lcr",
+        "ECB bank liquidity coverage",
+        "SUP.Q.B01.W0._Z.I3017._T.SII._Z._Z._Z.PCT.C",
+        "https://data.ecb.europa.eu/data/datasets/SUP/SUP.Q.B01.W0._Z.I3017._T.SII._Z._Z._Z.PCT.C",
+    ),
+    ecb_supervision(
+        "ecb-bank-cet1",
+        "ECB bank core capital",
+        "SUP.Q.B01.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C",
+        "https://data.ecb.europa.eu/data/datasets/SUP/SUP.Q.B01.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C",
+    ),
+    ecb_supervision(
+        "ecb-bank-npl",
+        "ECB bank problem loans",
+        "SUP.Q.B01.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C",
+        "https://data.ecb.europa.eu/data/datasets/SUP/SUP.Q.B01.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C",
+    ),
 ];
+
+const fn ecb_supervision(
+    id: &'static str,
+    title: &'static str,
+    series_key: &'static str,
+    source_url: &'static str,
+) -> Contract {
+    Contract {
+        id,
+        title,
+        provider: "ECB",
+        series_key,
+        unit: Unit::Percent,
+        cadence: Cadence::Quarterly,
+        citation: "ECB statistics · Supervisory Banking Statistics",
+        source_url,
+        terms_url: "https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html",
+        fresh_days: 180,
+        initial_days: 4_383,
+        overlap_days: 1_095,
+    }
+}
 
 const fn boe(
     id: &'static str,
@@ -294,7 +337,7 @@ const fn nyfed(
 }
 
 impl Feed {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 19] = [
         Self::FredRrp,
         Self::EcbEstr,
         Self::BisCreditRatio,
@@ -311,6 +354,9 @@ impl Feed {
         Self::CftcTreasuryNetShort,
         Self::ImfUsHouseholdDebt,
         Self::NyFedOvernightRrp,
+        Self::EcbBankLcr,
+        Self::EcbBankCet1,
+        Self::EcbBankNpl,
     ];
 
     pub const fn supports_refresh(self) -> bool {
@@ -326,6 +372,21 @@ impl Feed {
             Self::FredRrp => "FRED reverse repos (saved history)",
             _ => self.contract().title,
         }
+    }
+
+    pub fn supervision_description(self) -> Option<&'static str> {
+        Some(match self {
+            Self::EcbBankLcr => {
+                "Liquid assets relative to 30 days of stressed cash outflows (LCR). Aggregate for banks directly supervised by the ECB. The reporting group can change."
+            }
+            Self::EcbBankCet1 => {
+                "Core capital as a share of risk-weighted assets (CET1). Aggregate for banks directly supervised by the ECB. The reporting group can change."
+            }
+            Self::EcbBankNpl => {
+                "Problem loans as a share of eligible loans (NPL). The denominator excludes central-bank cash and other demand deposits. Aggregate for banks directly supervised by the ECB."
+            }
+            _ => return None,
+        })
     }
 }
 

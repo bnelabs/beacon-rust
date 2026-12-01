@@ -600,6 +600,97 @@ test("the monitoring page keeps a certified alert and receipt after restart", { 
   }
 });
 
+test("ECB supervision preserves revisions and refuses a wrong group on Android", { timeout: 45_000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ ...devices["Pixel 7"], serviceWorkers: "block" });
+    const original = await readFile("fixtures/monitoring/ecb-supervision.csv", "utf8");
+    let csv = original;
+    await context.route("https://data-api.ecb.europa.eu/service/data/SUP/**", (route) => route.fulfill({
+      body: csv, contentType: "text/csv", headers: { "Access-Control-Allow-Origin": origin },
+    }));
+    const page = await context.newPage();
+    await page.goto(url + "#monitoring");
+    await page.getByLabel("Series", { exact: true }).selectOption("ecb-bank-lcr");
+    await page.getByRole("heading", { name: "ECB bank liquidity coverage", exact: true }).waitFor();
+    const refresh = page.getByRole("button", { name: "Refresh from source" });
+    const status = page.locator("#feed-status");
+    const june = page.locator("#feed-observations tr").filter({ hasText: "2025-06-30" });
+    await refresh.click();
+    await status.filter({ hasText: /^2 new or revised observations\.$/ }).waitFor();
+    await june.getByRole("cell", { name: "Unavailable", exact: true }).waitFor();
+    const firstSeen = await page.evaluate(() => new Date().toISOString());
+    csv = original.replace("2025-Q2,,M", "2025-Q2,146.5,A");
+    await refresh.click();
+    await status.filter({ hasText: /^1 new or revised observations\.$/ }).waitFor();
+    await june.getByRole("cell", { name: "146.5", exact: true }).waitFor();
+    await june.getByRole("cell", { name: "2", exact: true }).waitFor();
+    csv = csv.replaceAll(",SII,", ",LSI,");
+    await refresh.click();
+    await status.filter({ hasText: /different supervisory series or reporting group/ }).waitFor();
+    await june.getByRole("cell", { name: "146.5", exact: true }).waitFor();
+    await page.getByLabel("UTC cutoff").fill(firstSeen);
+    await page.getByRole("button", { name: "View saved data" }).click();
+    await june.getByRole("cell", { name: "Unavailable", exact: true }).waitFor();
+    await june.getByRole("cell", { name: "1", exact: true }).waitFor();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("ECB supervision collects all three official histories and reopens offline on iPhone", {
+  timeout: 75_000, skip: process.env.REVIEW_ECB_SUPERVISION !== "true",
+}, async () => {
+  const browser = await webkit.launch();
+  try {
+    const context = await browser.newContext(devices["iPhone 15"]);
+    const page = await context.newPage();
+    const feeds = [
+      ["ecb-bank-lcr", "ECB bank liquidity coverage", "I3017", "154.91"],
+      ["ecb-bank-cet1", "ECB bank core capital", "I4008", "16"],
+      ["ecb-bank-npl", "ECB bank problem loans", "I7005", "2.17"],
+    ];
+    await page.goto(url + "#sources");
+    await page.locator("#sources-filter").fill("ECB bank");
+    const cards = page.locator("#sources-official li");
+    for (const [, title] of feeds) await cards.getByRole("heading", { name: title, exact: true }).waitFor();
+    await cards.filter({ hasText: feeds[0][1] }).getByRole("button", { name: "Open series" }).click();
+    const selection = page.getByLabel("Series", { exact: true });
+    const june = page.locator("#feed-observations tr").filter({ hasText: "2026-06-30" });
+    await page.getByRole("heading", { name: feeds[0][1], exact: true }).waitFor();
+    assert.equal(await selection.inputValue(), feeds[0][0]);
+    for (const [id, title, metric, value] of feeds) {
+      if (await selection.inputValue() !== id) await selection.selectOption(id);
+      await page.getByRole("heading", { name: title, exact: true }).waitFor();
+      const [response] = await Promise.all([
+        page.waitForResponse((reply) => reply.url().includes("/service/data/SUP/") && reply.url().includes("." + metric + ".")),
+        page.getByRole("button", { name: "Refresh from source" }).click(),
+      ]);
+      assert.ok(response.ok(), "ECB " + metric + " HTTP " + response.status());
+      await june.getByRole("cell", { name: value, exact: true }).waitFor();
+      assert.match(await page.locator("#feed-description").innerText(), /directly supervised by the ECB/);
+    }
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    await page.reload();
+    for (const [id, title, , value] of [...feeds].reverse()) {
+      await selection.selectOption(id);
+      await page.getByRole("heading", { name: title, exact: true }).waitFor();
+      await june.getByRole("cell", { name: value, exact: true }).waitFor();
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await page.getByRole("heading", { name: feeds[0][1], exact: true }).scrollIntoViewIfNeeded();
+    await mkdir("dist/browser-review", { recursive: true });
+    await page.screenshot({ path: "dist/browser-review/ecb-supervision-iphone.png" });
+    await page.getByLabel("UTC cutoff").fill("2026-06-30");
+    await page.getByRole("button", { name: "View saved data" }).click();
+    await page.getByText("No certified value is available by this cutoff.", { exact: true }).waitFor();
+    assert.equal(await page.locator("#feed-observations tbody tr").count(), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("Hugging Face catalogue and scoped assistant tools call the WebAssembly engine", { timeout: 60_000 }, async () => {
   const browser = await chromium.launch();
   try {
