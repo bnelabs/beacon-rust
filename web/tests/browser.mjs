@@ -1287,7 +1287,7 @@ test("a custom CSV feed on Android preserves revisions, refuses drift and keeps 
     await page.getByText("Backup verified and opened as a separate workspace.").waitFor();
     await page.goto(url + "#custom-sources");
     await page.getByRole("heading", { name: "My monthly rate", exact: true }).waitFor();
-    await page.getByLabel("Known by (UTC)").fill(initial.cutoff);
+    await page.locator("#custom-sources").getByLabel("Known by (UTC)", { exact: true }).fill(initial.cutoff);
     await page.getByRole("button", { name: "View saved source" }).click();
     await page.getByText("2 saved dates · 1 blank values").waitFor();
     const reopened = await exportSourceView(page);
