@@ -908,9 +908,9 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   }
 
   async function fitFunding({ from, through, markets, day, include_us_repo_balances = false, use_available_markets = false }) {
-    const collection = new FundingCollection({ from, through, markets }, include_us_repo_balances);
+    const collection = new FundingCollection({ from, through, markets }, include_us_repo_balances === true);
     await collection.check(run, today);
-    const result = await run({ action: "fit_liquidity", input: collection.input(use_available_markets) });
+    const result = await run({ action: "fit_liquidity", input: collection.input(use_available_markets === true) });
     return {
       recipe: result.recipe,
       input_checksum: result.input_sha256,

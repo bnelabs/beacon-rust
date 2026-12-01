@@ -381,6 +381,13 @@ test("a failed funding source can be retried without downloading completed batch
   const browser = await webkit.launch();
   try {
     const context = await browser.newContext(devices["iPhone 15"]);
+    await context.addInitScript(() => {
+      Object.defineProperty(document, "modelContext", {
+        value: { registerTool: async (tool) => {
+          if (tool.name === "beacon_fit_funding") window.testFitFunding = tool;
+        } },
+      });
+    });
     const requests = [];
     let ecbAvailable = false;
     await mockFunding(context, requests, (endpoint) => {
@@ -441,6 +448,17 @@ test("a failed funding source can be retried without downloading completed batch
     assert.equal(complete.input.requested_coverage, undefined);
     assert.deepEqual(complete.input.batches.filter(({ part }) => part.source.startsWith("us_")), partial.input.batches);
     assert.equal(await scope.isVisible(), false);
+    ecbAvailable = false;
+    await page.waitForFunction(() => Boolean(window.testFitFunding));
+    const call = (use_available_markets) => page.evaluate(async (args) => {
+      const reply = await window.testFitFunding.execute(args);
+      return JSON.parse(reply.content[0].text);
+    }, { ...fundingSelection, use_available_markets });
+    await assert.rejects(call(false), /Some funding requests are unavailable/);
+    const assistantResult = await call(true);
+    assert.deepEqual(assistantResult.selection.markets, ["us"]);
+    assert.deepEqual(assistantResult.requested_coverage, partial.input.requested_coverage);
+    assert.match(assistantResult.source_issues.join(" "), /503/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(errors, []);
   } finally {
