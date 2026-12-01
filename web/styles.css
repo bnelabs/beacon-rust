@@ -200,8 +200,9 @@ canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(-
 #liquidity-shock { padding: clamp(.8rem, 2vw, 1.15rem); border: 1px solid var(--rule); border-radius: .55rem; background: #fff; }
 #liquidity-shock summary { font-weight: 700; }
 #liquidity-shock summary + p { margin-top: .35rem; }
-#liquidity-shock form { gap: .8rem; padding-top: .7rem; }
-.shock-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem .85rem; width: min(100%, 36rem); }
+#liquidity-shock form { gap: .8rem; padding-top: .7rem; justify-items: stretch; }
+#liquidity-shock form > button { justify-self: start; }
+.shock-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem .85rem; width: 100%; max-width: 36rem; }
 .shock-controls label { align-content: end; min-width: 0; }
 .shock-controls select { min-width: 0; }
 #liquidity-shock-scores { margin: .6rem 0; padding: .6rem 0; border-block: 1px solid var(--rule); }
@@ -211,6 +212,9 @@ canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(-
 .shock-actions { justify-content: space-between; gap: .55rem .9rem; }
 .shock-actions .liquidity-option { width: auto; margin: 0; }
 .shock-actions input { width: auto; accent-color: var(--green); }
+@media (max-width: 540px) {
+  .shock-controls label:has(select) { grid-column: 1 / -1; }
+}
 @media (max-width: 370px) {
   .shock-controls { grid-template-columns: 1fr; }
 }

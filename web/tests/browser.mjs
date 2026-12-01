@@ -230,6 +230,7 @@ test("the browser trains both US forests on official data and reopens the compar
     await page.getByText("Map shows the combined test for United States.", { exact: true }).waitFor();
     const values = panel.locator("dd");
     assert.equal(await values.count(), 4);
+    await panel.screenshot({ path: "dist/browser-review/funding-shock-" + name + ".png" });
     assert.ok(await panel.evaluate((node) => {
       if (node.scrollWidth > node.clientWidth + 1) return false;
       const context = document.createElement("canvas").getContext("2d");
@@ -238,8 +239,7 @@ test("the browser trains both US forests on official data and reopens the compar
         context.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
         return context.measureText(select.selectedOptions[0].text).width + 35 <= select.clientWidth;
       });
-    }), "Selected values must fit their controls");
-    await panel.screenshot({ path: "dist/browser-review/funding-shock-" + name + ".png" });
+    }), name + " must show the complete selected values");
     const [saved] = await Promise.all([
       page.waitForEvent("download"), panel.getByRole("button", { name: "Export shock check" }).click(),
     ]);
