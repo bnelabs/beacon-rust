@@ -122,12 +122,12 @@ details label { margin-top: .65rem; }
 .release-list { list-style: none; padding: 0; margin: .6rem 0; }
 .release-list li { border-block-start: 1px solid var(--rule); padding-block: .72rem; }
 .release-list small { display: block; padding-top: .2rem; overflow-wrap: anywhere; }
-.bank-failure-filters { display: flex; flex-wrap: wrap; gap: .65rem 1rem; margin-block: .9rem; }
+.bank-failure-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1rem; max-width: 35rem; margin-block: .9rem; }
 .bank-failure-map { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .15rem; max-width: 35rem; margin-block: .6rem 1.05rem; }
 .bank-failure-map button { display: grid; place-items: center; min-width: 0; min-height: 2.2rem; padding: .13rem; border-radius: .28rem; font-size: clamp(.62rem, 1.2vw, .78rem); font-variant-numeric: tabular-nums; background: #eceee8; color: #273b34; line-height: 1.15; }
 .bank-failure-map button[data-active="true"] { background: #d8e7df; }
 .bank-failure-map button[aria-pressed="true"] { background: #234c40; color: #fff; border-color: #234c40; }
-.bank-failure-map button small { font-size: inherit; }
+.bank-failure-map button small { color: inherit; font-size: inherit; }
 #releases-empty { margin-top: .75rem; }
 #releases-import { margin-top: .75rem; }
 .connections-heading { margin-top: 1.2rem; }
