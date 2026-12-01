@@ -106,6 +106,8 @@ Open **Monitoring → Company filings** on the Mac or **Data sources → SEC com
 
 ## Understand a model result
 
+Open **Models → Forecasts across three indicators** on Mac or **Forecast study** in the browser. Run the point-in-time research comparison on original monthly workbooks for industrial production, housing and payrolls. The results show the error, range coverage and training dates behind each check. [Official workbook links and review](docs/reviews/multisource-forecast.md) · [Open the browser study](https://bnelabs.github.io/beacon-rust/#forecast)
+
 Open **Liquidity stress**, choose one or more markets, and select **Build funding stress map**. The models learn typical combinations of borrowing rates, trading volumes and other funding signals from earlier sessions. For the UK, choose **United Kingdom** or open **UK overnight funding** in the browser’s source catalogue. Its Bank of England data cover unsecured overnight sterling trades from 23 April 2018. [Sterling funding review](docs/reviews/sterling-funding.md)
 
 Choose **Three-session pattern** to see how activity developed over several days and compare it with a single-session score on the same dates. Export the JSON to replay it offline on the Mac or in the browser. [Daily method](docs/reviews/liquidity-stress.md) · [Three-session study](docs/reviews/funding-patterns.md)

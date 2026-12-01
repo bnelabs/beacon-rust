@@ -207,6 +207,7 @@ enum Update {
     AssistantModels(Vec<crate::assistant::AvailableModel>),
     AssistantResult(Box<crate::assistant::Report>),
     SavedModel(Box<beacon_core::calibration::Report>),
+    ForecastStudy(Arc<beacon_core::outlook::Report>),
     LiquidityReport(Arc<beacon_core::liquidity::Report>),
     WeeklyFunding(Arc<beacon_core::liquidity::weekly::Report>),
     LiquidityExplanation(beacon_core::liquidity::Explanation),
@@ -935,6 +936,31 @@ impl Desktop {
 
     fn model_action(&mut self, ctx: &egui::Context, action: ModelsAction) {
         match action {
+            ModelsAction::Forecast(action) => match action {
+                crate::desktop_outlook::Action::Fit(files) => self.work(
+                    ctx,
+                    "Reading archived releases and fitting the study…",
+                    move || {
+                        Ok(Update::ForecastStudy(Arc::new(crate::outlook::fit(
+                            &files,
+                            |_, _| {},
+                        )?)))
+                    },
+                ),
+                crate::desktop_outlook::Action::Open(path) => {
+                    self.work(ctx, "Replaying the forecast study…", move || {
+                        Ok(Update::ForecastStudy(Arc::new(crate::outlook::replay(
+                            &path,
+                        )?)))
+                    })
+                }
+                crate::desktop_outlook::Action::Save(report, path) => {
+                    self.work(ctx, "Saving the forecast study…", move || {
+                        export::write_json(report.as_ref(), &path)?;
+                        Ok(Update::Exported(path))
+                    })
+                }
+            },
             ModelsAction::Liquidity => self.page = Page::Liquidity,
             ModelsAction::Fit => {
                 self.scenarios.show_price_fitting();
@@ -1917,6 +1943,10 @@ impl eframe::App for Desktop {
                     format!("Checked {} Fed releases.", archive.releases.len()),
                 ));
                 self.liquidity.show_credit(archive);
+            }
+            Ok(Update::ForecastStudy(report)) => {
+                self.models.forecast.report = Some(report);
+                self.status = Some((false, "Forecast study is ready.".to_owned()));
             }
             Ok(Update::SavedModel(report)) => {
                 self.models.saved_fit = Some(report);

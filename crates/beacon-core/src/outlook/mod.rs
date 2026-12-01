@@ -178,6 +178,35 @@ impl Report {
         }
         Ok(verified)
     }
+
+    pub fn summary(&self) -> serde_json::Value {
+        serde_json::json!({
+            "recipe": self.recipe,
+            "input_sha256": self.input_sha256,
+            "units": "log percent",
+            "methods": METHODS,
+            "calibration": [CALIBRATION_FROM, CALIBRATION_THROUGH],
+            "evaluation": [EVALUATION_FROM, EVALUATION_THROUGH],
+            "sources": self.input.archives.iter().map(|archive| serde_json::json!({
+                "indicator": archive.indicator,
+                "publisher_url": archive.indicator.source(),
+                "acquired_at": archive.acquired_at,
+                "workbook_sha256": archive.workbook_sha256,
+                "archive_months": archive.vintages.len(),
+            })).collect::<Vec<_>>(),
+            "checks": self.sections.iter().map(|section| serde_json::json!({
+                "indicator": section.indicator,
+                "horizon_months": section.horizon,
+                "later_dates": section.evaluation.len(),
+                "calibration_dates": section.calibration.len(),
+                "excluded_dates": section.exclusions.len(),
+                "strongest_calibration": section.strongest_calibration,
+                "metrics": section.metrics,
+                "comparisons": section.comparisons,
+                "retrospective_pass": section.retrospective_pass,
+            })).collect::<Vec<_>>(),
+        })
+    }
 }
 
 struct Panel<'a> {

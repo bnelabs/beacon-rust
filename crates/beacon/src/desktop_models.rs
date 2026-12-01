@@ -10,12 +10,14 @@ use crate::model_inventory::{Availability, CARDS};
 #[derive(Default)]
 pub(crate) struct Panel {
     chosen: usize,
+    pub(crate) forecast: crate::desktop_outlook::Panel,
     pub(crate) saved_fit: Option<Box<calibration::Report>>,
 }
 
 pub(crate) enum Action {
     Fit,
     Liquidity,
+    Forecast(crate::desktop_outlook::Action),
     OpenSaved(PathBuf),
     BrowseHuggingFace,
 }
@@ -33,7 +35,7 @@ impl Panel {
             .then_some(Action::BrowseHuggingFace)
     }
 
-    pub(crate) fn workspace(&self, ui: &mut egui::Ui) -> Option<Action> {
+    pub(crate) fn workspace(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         let card = &CARDS[self.chosen];
         let available = card.availability == Availability::FitLocally;
         ui.heading(card.name);
@@ -43,6 +45,9 @@ impl Panel {
                 .strong(),
         );
         ui.label(card.purpose);
+        if card.id == "three-indicator-study" {
+            return self.forecast.show(ui).map(Action::Forecast);
+        }
         let mut action = None;
         if matches!(card.id, "funding-neighbors" | "funding-isolation-forest")
             && ui.add(primary_button("Open liquidity stress")).clicked()

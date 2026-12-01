@@ -86,7 +86,7 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
                 "monitor_list", "monitor_inspect", "monitor_refresh", "monitor_schedule",
                 "monitor_threshold",
                 "monitor_gdp_history", "monitor_refresh_gdp_history",
-                "run_portfolio_overlap",
+                "run_portfolio_overlap", "fit_forecast_study",
             }
             assert {tool["name"] for tool in listed if not tool["annotations"]["readOnlyHint"]} == {
                 "monitor_refresh", "monitor_schedule", "monitor_threshold", "monitor_refresh_gdp_history",
@@ -107,6 +107,7 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
             assert overlap["quality"]["retained_instruments"] == 12
             assert overlap["system"]["gross_exposure"] > 1000
             assert call("run_portfolio_overlap", {"use_selected_file": True}, 38)["isError"]
+            assert call("fit_forecast_study", {"input_json": '{"schema_version":1,"archives":[]}'}, 39)["isError"]
 
             sample = call("run_clearing", {"known_by": "2025-01-06"}, 3)["structuredContent"]
             assert sample["unpaid"] == 14.0 and sample["residual"] == 0.0

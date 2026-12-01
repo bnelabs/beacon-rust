@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Cursor, Read};
 
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, name::QName};
 use serde::{Deserialize, Serialize};
@@ -161,8 +161,12 @@ impl Archive {
     }
 
     pub(super) fn verify(&self) -> Result<()> {
+        let archive_available = HISTORY_THROUGH
+            .checked_add_months(Months::new(1))
+            .and_then(|month| month.pred_opt())
+            .expect("known archive month");
         if !valid_sha256(&self.workbook_sha256)
-            || self.acquired_at.date_naive() < HISTORY_THROUGH
+            || self.acquired_at.date_naive() < archive_available
             || self.vintages.is_empty()
             || self.vintages.len() > 274
             || self
@@ -346,10 +350,13 @@ fn value(
     buffer: &mut Vec<u8>,
 ) -> Result<String> {
     let mut result = String::new();
+    let mut cached = false;
     loop {
         buffer.clear();
         match reader.read_event_into(buffer).map_err(xml_error)? {
-            Event::Text(text) => {
+            Event::Start(node) if node.name().as_ref() == b"v" => cached = true,
+            Event::End(node) if node.name().as_ref() == b"v" => cached = false,
+            Event::Text(text) if cached => {
                 let content = text.decode().map_err(xml_error)?;
                 if content.trim().is_empty() {
                     continue;

@@ -4,6 +4,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-01
+
+### Added
+
+- Compare one- and three-month growth forecasts for industrial production, housing starts and payroll employment. The study uses the original monthly release archives and reports errors, range coverage, exclusions and uncertainty on matching later dates.
+- Run the study from three original workbooks in the Mac app, command line or browser. Save a complete report and replay it offline. Connected assistants can run the same fit from explicitly selected prepared inputs.
+
 ## [0.17.0] - 2026-12-01
 
 ### Added

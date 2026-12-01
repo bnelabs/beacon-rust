@@ -12,9 +12,9 @@ use serde_json::Value;
 use tokio::sync::Semaphore;
 
 use crate::model_tools::{
-    self, ClearingArgs, CompareWeeklyLiquidity, FitLiquidity, InspectFedBorrowing, InspectFeed,
-    InspectGdpHistory, InspectLiquidity, ModelArgs, PortfolioArgs, RefreshFeed, SalesArgs,
-    ScheduleFeed, ThresholdFeed, Tools,
+    self, ClearingArgs, CompareWeeklyLiquidity, FitLiquidity, ForecastStudyArgs,
+    InspectFedBorrowing, InspectFeed, InspectGdpHistory, InspectLiquidity, ModelArgs,
+    PortfolioArgs, RefreshFeed, SalesArgs, ScheduleFeed, ThresholdFeed, Tools,
 };
 
 #[derive(Clone)]
@@ -49,6 +49,18 @@ pub(crate) fn serve(tools: Tools) -> Result<()> {
 
 #[tool_router]
 impl Server {
+    #[tool(
+        description = "Fit the archived three-indicator forecast study from explicitly supplied prepared inputs and return the matched coverage, errors and receipts.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn fit_forecast_study(
+        &self,
+        Parameters(args): Parameters<ForecastStudyArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|_| model_tools::fit_forecast_study(args))
+            .await
+    }
+
     #[tool(
         description = "Compare holdings offline, measure overlap and check a concentration threshold. Uses the public EBA study or a portfolio file explicitly selected for this connection.",
         annotations(read_only_hint = true, open_world_hint = false)

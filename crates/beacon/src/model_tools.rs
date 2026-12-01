@@ -72,6 +72,22 @@ pub(crate) struct ModelArgs {
     pub id: Option<String>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ForecastStudyArgs {
+    /// The supplied BEACON forecast study input object as JSON text, up to 512 KiB.
+    pub input_json: String,
+}
+
+pub(crate) fn fit_forecast_study(args: ForecastStudyArgs) -> Result<Value> {
+    anyhow::ensure!(
+        args.input_json.len() <= 512 * 1024,
+        "Provide a study input under 512 KiB."
+    );
+    let input = serde_json::from_str(&args.input_json)?;
+    Ok(beacon_core::outlook::Report::fit(input)?.summary())
+}
+
 impl Tools {
     pub(crate) fn call(&self, name: &str, arguments: &str) -> Result<Value> {
         match name {
@@ -87,6 +103,7 @@ impl Tools {
             "fit_sale_impact" => self.fit_impact(serde_json::from_str(arguments)?),
             "run_fitted_fire_sale" => self.run_fitted_sale(serde_json::from_str(arguments)?),
             "run_portfolio_overlap" => self.portfolio(serde_json::from_str(arguments)?),
+            "fit_forecast_study" => fit_forecast_study(serde_json::from_str(arguments)?),
             _ => bail!("BEACON does not provide that tool."),
         }
     }

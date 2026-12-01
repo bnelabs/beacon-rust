@@ -43,6 +43,8 @@ mod desktop_network;
 #[cfg(target_os = "macos")]
 mod desktop_news;
 #[cfg(target_os = "macos")]
+mod desktop_outlook;
+#[cfg(target_os = "macos")]
 mod desktop_portfolio;
 #[cfg(target_os = "macos")]
 mod desktop_probe;

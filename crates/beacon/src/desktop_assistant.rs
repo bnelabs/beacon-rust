@@ -437,6 +437,7 @@ fn show_report(ui: &mut egui::Ui, report: &Report) {
                 "fit_sale_impact" => "Fit price impact",
                 "run_fitted_fire_sale" => "Run forced sales with the fit",
                 "run_portfolio_overlap" => "Compare portfolio holdings",
+                "fit_forecast_study" => "Run the three-indicator forecast study",
                 _ => "Unknown tool",
             };
             egui::CollapsingHeader::new(label).show(ui, |ui| {
