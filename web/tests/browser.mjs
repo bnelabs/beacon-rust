@@ -381,19 +381,31 @@ test("a failed funding source can be retried without downloading completed batch
   const browser = await webkit.launch();
   try {
     const context = await browser.newContext(devices["iPhone 15"]);
-    await context.addInitScript(() => {
+    const wasm = await import("../../dist/site/pkg/beacon_wasm.js");
+    wasm.initSync({ module: await readFile("dist/site/pkg/beacon_wasm_bg.wasm") });
+    const plan = JSON.parse(wasm.dispatch(JSON.stringify({ action: "liquidity_plan", selection: fundingSelection })));
+    const fixtures = Object.fromEntries(plan.map(({ url }) => [new URL(url).href, providerFixture(new URL(url))]));
+    await context.addInitScript((responses) => {
       Object.defineProperty(document, "modelContext", {
         value: { registerTool: async (tool) => {
           if (tool.name === "beacon_fit_funding") window.testFitFunding = tool;
         } },
       });
-    });
-    const requests = [];
-    let ecbAvailable = false;
-    await mockFunding(context, requests, (endpoint) => {
-      if (!ecbAvailable && endpoint.pathname.includes("/FM/")) return { status: 503, body: "" };
-      return providerFixture(endpoint);
-    });
+      const request = globalThis.fetch.bind(globalThis);
+      globalThis.fundingFixtureRequests = [];
+      globalThis.fundingPolicyAvailable = false;
+      globalThis.fetch = (resource, options) => {
+        const endpoint = new URL(resource, location.href);
+        if (!["markets.newyorkfed.org", "data-api.ecb.europa.eu"].includes(endpoint.hostname))
+          return request(resource, options);
+        const fixture = responses[endpoint.href];
+        if (!fixture) throw new Error("Unexpected funding fixture request " + endpoint.pathname);
+        globalThis.fundingFixtureRequests.push(endpoint.href);
+        if (endpoint.pathname.includes("/FM/") && !globalThis.fundingPolicyAvailable)
+          return Promise.resolve(new Response(null, { status: 503 }));
+        return Promise.resolve(new Response(fixture.body, { headers: { "Content-Type": fixture.contentType } }));
+      };
+    }, fixtures);
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -401,11 +413,19 @@ test("a failed funding source can be retried without downloading completed batch
     await page.getByLabel("Collect from").fill(fundingSelection.from);
     await page.getByLabel("Collect through").fill(fundingSelection.through);
     await page.getByRole("button", { name: "Train liquidity models" }).click();
+    const requested = () => page.evaluate(() => globalThis.fundingFixtureRequests.slice());
     const retry = page.getByRole("button", { name: "Retry missing data" });
-    await retry.waitFor();
+    try {
+      await retry.waitFor({ timeout: 12_000 });
+    } catch (error) {
+      throw new Error(JSON.stringify({
+        status: await page.locator("#liquidity-status").textContent(),
+        requests: (await requested()).length, errors,
+      }), { cause: error });
+    }
     await page.getByText("Ready to train · United States", { exact: true }).waitFor();
     assert.equal(await page.locator("#liquidity-result").isVisible(), false);
-    const before = requests.map((request) => request.href);
+    const before = await requested();
     assert.equal(new Set(before).size, before.length);
     const failed = before.find((request) => request.includes("/FM/"));
     assert.ok(failed);
@@ -419,7 +439,7 @@ test("a failed funding source can be retried without downloading completed batch
     await page.getByText("Funding stress map for the available markets is ready. Saved in this browser workspace.", { exact: true }).waitFor();
     const scope = page.locator("#liquidity-scope");
     await page.getByText("Used in this report · United States. Requested markets · United States, Euro area.", { exact: true }).waitFor();
-    assert.equal(requests.length, before.length);
+    assert.deepEqual(await requested(), before);
     assert.ok(await page.getByRole("checkbox", { name: "Euro area", exact: true }).isChecked());
     async function exportedReport() {
       const [file] = await Promise.all([
@@ -436,10 +456,10 @@ test("a failed funding source can be retried without downloading completed batch
     await writeFile("dist/browser-review/funding-partial-report.json", JSON.stringify(partial));
 
     await context.setOffline(false);
-    ecbAvailable = true;
+    await page.evaluate(() => { globalThis.fundingPolicyAvailable = true; });
     await retry.click();
     await page.getByText("Funding stress map is ready. Saved in this browser workspace.", { exact: true }).waitFor();
-    const repeated = requests.slice(before.length).map((request) => request.href);
+    const repeated = (await requested()).slice(before.length);
     assert.equal(repeated.filter((request) => request === failed).length, 1);
     assert.ok(repeated.every((request) => request.includes("data-api.ecb.europa.eu")));
     assert.ok(repeated.every((request) => request === failed || !before.includes(request)));
@@ -448,7 +468,7 @@ test("a failed funding source can be retried without downloading completed batch
     assert.equal(complete.input.requested_coverage, undefined);
     assert.deepEqual(complete.input.batches.filter(({ part }) => part.source.startsWith("us_")), partial.input.batches);
     assert.equal(await scope.isVisible(), false);
-    ecbAvailable = false;
+    await page.evaluate(() => { globalThis.fundingPolicyAvailable = false; });
     await page.waitForFunction(() => Boolean(window.testFitFunding));
     const call = (use_available_markets) => page.evaluate(async (args) => {
       const reply = await window.testFitFunding.execute(args);
