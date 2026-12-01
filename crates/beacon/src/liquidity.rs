@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use beacon_core::liquidity::{self, Batch, Input, Report, Selection, repo, weekly};
+use beacon_core::liquidity::{self, Batch, Input, Report, Selection, repo, shock, weekly};
 use chrono::{NaiveDate, Utc};
 
 use crate::monitoring::{provider_agent, response_body_limited};
@@ -80,6 +80,11 @@ pub(crate) fn fit(
 pub(crate) fn replay(path: &Path) -> Result<Report> {
     let report: Report = serde_json::from_slice(&read_bounded(path, 32 * 1024 * 1024)?)?;
     Ok(report.replay()?)
+}
+
+pub(crate) fn shock(path: &Path, settings: shock::Settings) -> Result<shock::Report> {
+    let report = replay(path)?;
+    Ok(shock::evaluate(&report.input, settings)?)
 }
 
 pub(crate) fn replay_weekly(path: &Path) -> Result<weekly::Report> {

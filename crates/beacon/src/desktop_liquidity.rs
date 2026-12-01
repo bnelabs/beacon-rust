@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use beacon_core::liquidity::repo;
 use beacon_core::liquidity::weekly::{self, Method};
 use beacon_core::liquidity::{
     ExclusionReason, Explanation, Market, MarketResult, PatternReview, Report, Selection, Session,
 };
+use beacon_core::liquidity::{repo, shock};
 use beacon_core::parse_cutoff;
 use beacon_core::primary_credit::{ARCHIVE_URL, Archive, Clock};
 use chrono::{NaiveDate, TimeDelta, Utc};
@@ -27,6 +27,7 @@ pub(crate) struct Panel {
     view: View,
     report: Option<Arc<Report>>,
     explanation: Option<Explanation>,
+    shock: ShockPanel,
     weekly_review: Option<Arc<weekly::Report>>,
     weekly_date: String,
     credit: Arc<Archive>,
@@ -89,6 +90,7 @@ pub(crate) enum Action {
     Open(PathBuf),
     Export(Arc<Report>, PathBuf),
     Explain(Arc<Report>, Market, NaiveDate),
+    TestShock(Arc<Report>, shock::Settings),
     CompareWeekly(Arc<Report>, Arc<Archive>),
     OpenWeekly(PathBuf),
     ExportWeekly(Arc<weekly::Report>, PathBuf),
@@ -112,6 +114,7 @@ impl Default for Panel {
             view: View::Daily,
             report: None,
             explanation: None,
+            shock: ShockPanel::default(),
             weekly_review: None,
             weekly_date: String::new(),
             credit: Arc::default(),
@@ -194,10 +197,16 @@ impl Panel {
             .to_string();
         self.report = Some(report);
         self.explanation = None;
+        self.shock.result = None;
     }
 
     pub(crate) fn show_explanation(&mut self, explanation: Explanation) {
         self.explanation = Some(explanation);
+    }
+
+    pub(crate) fn show_shock(&mut self, result: shock::Report) {
+        self.shock.result = Some(result);
+        self.shock.on_map = true;
     }
 
     pub(crate) fn show_credit(&mut self, archive: Arc<Archive>) {
@@ -298,7 +307,7 @@ impl Panel {
 
     pub(crate) fn workspace(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         ui.heading("Liquidity stress");
-        ui.label("Train on borrowing costs and trading volumes. Map unusual trading sessions and compare the models on the same dates.");
+        ui.label("Train a model on several funding signals across three trading sessions. Map unusual conditions and check how the model responds to a funding shock.");
         if let Some(action) = ui
             .collapsing("Fed borrowing archive", |ui| self.credit_panel(ui))
             .body_returned
@@ -341,10 +350,11 @@ impl Panel {
                 && !forest.scores.is_empty()
             {
                 ui.label(format!(
-                    "{} · {} signals · {} forest fits · {} later sessions compared",
+                    "{} · {} signals · {} fits with {} trees each · {} later sessions compared",
                     name(market.market),
                     market.features.len(),
                     forest.alert_levels.len(),
+                    forest.trees,
                     forest.scores.len()
                 ));
             } else {
@@ -419,6 +429,12 @@ impl Panel {
             }
         });
         if let Ok(date) = self.day.trim().parse::<NaiveDate>() {
+            if self.view == View::Isolation
+                && let Some(settings) = self.shock.show(ui, report, date)
+            {
+                return Some(Action::TestShock(Arc::clone(report), settings));
+            }
+            let mapped = self.shock.mapped(report, date, self.view);
             desktop_network::funding_map(
                 ui,
                 report
@@ -429,11 +445,20 @@ impl Panel {
                         (
                             name(market.market),
                             position(market.market),
-                            self.view.alert(market, date),
+                            mapped
+                                .filter(|result| result.settings.market == market.market)
+                                .map(|result| result.combined.alert)
+                                .or_else(|| self.view.alert(market, date)),
                             market.market == Market::UnitedKingdom,
                         )
                     }),
             );
+            if let Some(result) = mapped {
+                ui.label(format!(
+                    "Map shows the combined test for {}.",
+                    name(result.settings.market)
+                ));
+            }
             ui.label(
                 RichText::new("Red · Unusual     Green · Within range     Outline · No score")
                     .small()
@@ -895,6 +920,115 @@ impl Panel {
             }
         }
         None
+    }
+}
+
+struct ShockPanel {
+    market: Market,
+    widening_bps: f64,
+    volume_drop_percent: f64,
+    duration: shock::Duration,
+    result: Option<shock::Report>,
+    on_map: bool,
+}
+
+impl Default for ShockPanel {
+    fn default() -> Self {
+        Self {
+            market: Market::Us,
+            widening_bps: 25.0,
+            volume_drop_percent: 30.0,
+            duration: shock::Duration::LastSession,
+            result: None,
+            on_map: false,
+        }
+    }
+}
+
+impl ShockPanel {
+    fn settings(&self, day: NaiveDate) -> shock::Settings {
+        shock::Settings {
+            market: self.market,
+            day,
+            widening_bps: self.widening_bps,
+            volume_drop_percent: self.volume_drop_percent,
+            duration: self.duration,
+        }
+    }
+
+    fn current(&self, report: &Report, day: NaiveDate) -> Option<&shock::Report> {
+        self.result.as_ref().filter(|result| {
+            result.settings == self.settings(day) && result.input_sha256 == report.input_sha256
+        })
+    }
+
+    fn mapped(&self, report: &Report, day: NaiveDate, view: View) -> Option<&shock::Report> {
+        (view == View::Isolation && self.on_map)
+            .then(|| self.current(report, day))
+            .flatten()
+    }
+
+    fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        report: &Report,
+        day: NaiveDate,
+    ) -> Option<shock::Settings> {
+        let markets: Vec<_> = report
+            .markets
+            .iter()
+            .filter(|market| {
+                market
+                    .isolation
+                    .as_ref()
+                    .is_some_and(|forest| forest.on(day).is_some())
+            })
+            .map(|market| market.market)
+            .collect();
+        let first = *markets.first()?;
+        if !markets.contains(&self.market) {
+            self.market = first;
+        }
+        ui.collapsing("Test a funding shock", |ui| {
+            ui.label("Change the borrowing premium and trading volume on the selected date. Compare the observed score, each change alone and both together. The earlier model and its alert level stay fixed.");
+            egui::ComboBox::from_label("Market").selected_text(name(self.market)).show_ui(ui, |ui| {
+                for market in markets {
+                    ui.selectable_value(&mut self.market, market, name(market));
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Increase the borrowing premium");
+                ui.add(egui::DragValue::new(&mut self.widening_bps).range(0.0..=1_000.0).suffix(" bp"));
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Reduce trading volume");
+                ui.add(egui::DragValue::new(&mut self.volume_drop_percent).range(0.0..=100.0).suffix("%"));
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.duration, shock::Duration::LastSession, "Selected session");
+                ui.selectable_value(&mut self.duration, shock::Duration::AllThree, "All three sessions");
+            });
+            if ui.button("Calculate shock response").clicked() {
+                return Some(self.settings(day));
+            }
+            if let Some(result) = self.current(report, day) {
+                ui.label(format!("Unusual above {:.4}", result.alert_above));
+                for (label, reading) in [
+                    ("Observed", result.observed),
+                    ("Higher premium", result.rates_only),
+                    ("Lower volume", result.volume_only),
+                    ("Both changes", result.combined),
+                ] {
+                    ui.label(format!("{label} · {:.4} · {}", reading.score,
+                        if reading.alert { "Unusual" } else { "Within range" }));
+                }
+                ui.label(RichText::new(format!("The fit used data through {}. The alert level used data through {}.",
+                    result.training_through, result.calibration_through)).small().color(MUTED));
+                ui.checkbox(&mut self.on_map, "Show both changes on the map");
+            }
+            ui.label(RichText::new("This is a test of the model’s response to changed inputs. The observed readings stay in the report.").small().color(MUTED));
+            None
+        }).body_returned.flatten()
     }
 }
 

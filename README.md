@@ -150,6 +150,8 @@ Open **Models → Forecasts across three indicators** on Mac or **Forecast study
 
 Open **Models → Train liquidity models** on Mac or follow **Train liquidity models** on the browser start screen. Choose the US, euro area, UK or any combination. The forest learns typical combinations of borrowing rates, trading volumes and other funding signals from earlier sessions. The map shows unusual trading sessions after release, with the number of fields, training windows and later sessions used. [Funding model review](docs/reviews/funding-isolation-forest.md) · [Sterling funding data](docs/reviews/sterling-funding.md)
 
+On a scored date in **Isolation forest**, open **Test a funding shock**. Raise the borrowing premium, reduce trading volume, and compare the separate and combined scores at the same alert level. Choose the last session or all three. The map can display the combined result while the observed report keeps the published inputs. [Shock method and checks](docs/reviews/funding-shock.md)
+
 Select **Compare with US repo balances** to fit two forests on the same dates. The second forest adds two official repo balance signals to the six signals for rates and trades. Open a market date to compare the scores and see how each signal affects the result. [Model and backtest](docs/reviews/repo-funding-model.md)
 
 The weekly Fed borrowing research tests whether dated bank balance sheets improve next-Wednesday estimates of the discount-window balance. Its boosted trees use cash, deposits, borrowing and the Fed’s recent primary credit balances. The source tree includes a command-line replay with the forecast dates and release checks. [Study protocol and readiness review](docs/reviews/discount-window-outlook.md)

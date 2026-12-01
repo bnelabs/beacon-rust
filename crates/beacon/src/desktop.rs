@@ -226,6 +226,7 @@ enum Update {
     LiquidityReport(Arc<beacon_core::liquidity::Report>),
     WeeklyFunding(Arc<beacon_core::liquidity::weekly::Report>),
     LiquidityExplanation(beacon_core::liquidity::Explanation),
+    FundingShock(beacon_core::liquidity::shock::Report),
     CreditArchive(Arc<beacon_core::primary_credit::Archive>),
 }
 
@@ -1236,6 +1237,15 @@ impl Desktop {
                     ))
                 },
             ),
+            desktop_liquidity::Action::TestShock(report, settings) => self.work(
+                ctx,
+                "Checking the funding model’s response…",
+                move || {
+                    Ok(Update::FundingShock(
+                        beacon_core::liquidity::shock::evaluate(&report.input, settings)?,
+                    ))
+                },
+            ),
             desktop_liquidity::Action::CompareWeekly(funding, archive) => self.work(
                 ctx,
                 "Comparing four methods on the same weeks…",
@@ -2173,6 +2183,13 @@ impl eframe::App for Desktop {
             }
             Ok(Update::LiquidityExplanation(explanation)) => {
                 self.liquidity.show_explanation(explanation);
+            }
+            Ok(Update::FundingShock(report)) => {
+                self.liquidity.show_shock(report);
+                self.status = Some((
+                    false,
+                    "Funding shock checked against the fitted model.".into(),
+                ));
             }
             Ok(Update::CreditArchive(archive)) => {
                 self.status = Some((

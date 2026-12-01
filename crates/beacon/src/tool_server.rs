@@ -15,7 +15,8 @@ use crate::model_tools::{
     self, ClearingArgs, CompareWeeklyLiquidity, FitLiquidity, ForecastStudyArgs,
     InspectBankFailures, InspectFedBorrowing, InspectFeed, InspectGdpHistory, InspectLiquidity,
     InspectSource, ModelArgs, PortfolioArgs, RefreshFeed, RefreshSource, SalesArgs,
-    SavedMonthlyForecast, ScenarioArgs, ScenarioReplayArgs, ScheduleFeed, ThresholdFeed, Tools,
+    SavedMonthlyForecast, ScenarioArgs, ScenarioReplayArgs, ScheduleFeed, TestFundingShock,
+    ThresholdFeed, Tools,
 };
 
 #[derive(Clone)]
@@ -29,7 +30,11 @@ pub(crate) fn catalogue() -> Vec<Tool> {
     Server::tool_router()
         .list_all()
         .into_iter()
-        .filter(|tool| !tool.name.starts_with("monitor_") && !tool.name.ends_with("_liquidity"))
+        .filter(|tool| {
+            !tool.name.starts_with("monitor_")
+                && !tool.name.ends_with("_liquidity")
+                && tool.name != "test_funding_shock"
+        })
         .collect()
 }
 
@@ -332,6 +337,17 @@ impl Server {
         Parameters(args): Parameters<InspectLiquidity>,
     ) -> Result<CallToolResult, ErrorData> {
         self.calculate(|tools| tools.replay_liquidity(args)).await
+    }
+
+    #[tool(
+        description = "Re-score a historical trading date after increasing the borrowing premium and reducing trading volume. Uses the saved funding report selected at launch, fixes the forest and its alert level, and returns separate and combined scores.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn test_funding_shock(
+        &self,
+        Parameters(args): Parameters<TestFundingShock>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.test_funding_shock(args)).await
     }
 
     #[tool(

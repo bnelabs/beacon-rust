@@ -3,7 +3,7 @@ mod monitoring;
 mod scenario;
 
 pub(crate) use funding::{
-    CompareWeeklyLiquidity, FitLiquidity, InspectFedBorrowing, InspectLiquidity,
+    CompareWeeklyLiquidity, FitLiquidity, InspectFedBorrowing, InspectLiquidity, TestFundingShock,
 };
 pub(crate) use scenario::{ScenarioArgs, ScenarioReplayArgs, verify_scenario};
 

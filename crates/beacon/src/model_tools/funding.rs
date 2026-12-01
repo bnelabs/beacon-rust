@@ -1,6 +1,5 @@
 use anyhow::{Context, Result, ensure};
-use beacon_core::liquidity::weekly;
-use beacon_core::liquidity::{Market, Report, Selection, explain};
+use beacon_core::liquidity::{Market, Report, Selection, explain, shock, weekly};
 use beacon_core::{parse_cutoff, primary_credit::Clock};
 use chrono::NaiveDate;
 use rmcp::schemars::{self, JsonSchema};
@@ -16,6 +15,16 @@ enum FundingMarket {
     Us,
     EuroArea,
     UnitedKingdom,
+}
+
+impl From<FundingMarket> for Market {
+    fn from(market: FundingMarket) -> Self {
+        match market {
+            FundingMarket::Us => Self::Us,
+            FundingMarket::EuroArea => Self::EuroArea,
+            FundingMarket::UnitedKingdom => Self::UnitedKingdom,
+        }
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -38,6 +47,20 @@ pub(crate) struct FitLiquidity {
 pub(crate) struct InspectLiquidity {
     /// An optional trading date to inspect, in YYYY-MM-DD.
     day: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TestFundingShock {
+    market: FundingMarket,
+    /// An isolation forest score date in YYYY-MM-DD.
+    day: String,
+    /// Increase in borrowing premium, from 0 to 1000 basis points.
+    widening_bps: f64,
+    /// Reduction in the observed trading volume, from 0 to 100 percent.
+    volume_drop_percent: f64,
+    /// Apply the changes to all three sessions. The default changes the final session only.
+    all_three: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -68,15 +91,7 @@ impl Tools {
         let selection = Selection {
             from: date(&args.from)?,
             through: date(&args.through)?,
-            markets: args
-                .markets
-                .into_iter()
-                .map(|market| match market {
-                    FundingMarket::Us => Market::Us,
-                    FundingMarket::EuroArea => Market::EuroArea,
-                    FundingMarket::UnitedKingdom => Market::UnitedKingdom,
-                })
-                .collect(),
+            markets: args.markets.into_iter().map(Market::from).collect(),
         };
         let report = liquidity::fit(
             selection,
@@ -92,6 +107,26 @@ impl Tools {
         )?;
         let day = args.day.as_deref().map(date).transpose()?;
         summary(&liquidity::replay(selected)?, day)
+    }
+
+    pub(crate) fn test_funding_shock(&self, args: TestFundingShock) -> Result<Value> {
+        let file = self.funding_report.as_deref().context(
+            "Choose a saved liquidity report when starting this connection (--funding-report).",
+        )?;
+        Ok(serde_json::to_value(liquidity::shock(
+            file,
+            shock::Settings {
+                market: args.market.into(),
+                day: date(&args.day)?,
+                widening_bps: args.widening_bps,
+                volume_drop_percent: args.volume_drop_percent,
+                duration: if args.all_three.unwrap_or(false) {
+                    shock::Duration::AllThree
+                } else {
+                    shock::Duration::LastSession
+                },
+            },
+        )?)?)
     }
 
     pub(crate) fn inspect_fed_borrowing(&self, args: InspectFedBorrowing) -> Result<Value> {

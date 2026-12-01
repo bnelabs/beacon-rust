@@ -13,6 +13,7 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 ### Added
 
 - Queue any of the seven saved scenario types with its exact inputs. Cancel or retry the job, reopen its verified result, and keep the job and result when backing up or moving a workspace.
+- Test a funding shock against the fitted isolation forest on a scored date. Compare a higher borrowing premium and lower volume separately and together, using the original alert level.
 
 ## [0.26.0] - 2026-12-01
 

@@ -137,12 +137,7 @@ pub(super) fn review(
             later,
         } = windows;
 
-        let endpoints: Vec<_> = training
-            .iter()
-            .map(|path| path[LENGTH - 1].clone())
-            .collect();
-        let model = Model::from_training(features, &endpoints);
-        let patterns: Vec<_> = training.iter().map(|path| vector(&model, path)).collect();
+        let (model, patterns) = training_patterns(features, &training);
         let score_pattern = |path| super::nearest_score(&patterns, &vector(&model, path));
         let score_day = |path: &[SessionValues]| {
             model.score(&deviations(&model.scales, &path[LENGTH - 1].values))
@@ -150,12 +145,7 @@ pub(super) fn review(
         let alert_above = alert_quantile(calibration.iter().copied().map(score_pattern));
         let single_day_alert_above = alert_quantile(calibration.iter().copied().map(score_day));
         let mut forest = isolation.as_mut().map(|review| {
-            let forest = Forest::fit(&patterns);
-            let level = alert_quantile(
-                calibration
-                    .iter()
-                    .map(|path| forest.score(&vector(&model, path))),
-            );
+            let (forest, level) = fit_forest(&model, &patterns, &calibration);
             review.alert_levels.push(level);
             (review, forest, level)
         });
@@ -196,6 +186,33 @@ pub(super) fn review(
         }
     }
     (result, isolation)
+}
+
+pub(super) fn training_patterns(
+    features: &[Feature],
+    training: &[&[SessionValues]],
+) -> (Model, Vec<Vec<f64>>) {
+    let endpoints: Vec<_> = training
+        .iter()
+        .map(|path| path[LENGTH - 1].clone())
+        .collect();
+    let model = Model::from_training(features, &endpoints);
+    let patterns = training.iter().map(|path| vector(&model, path)).collect();
+    (model, patterns)
+}
+
+pub(super) fn fit_forest(
+    model: &Model,
+    patterns: &[Vec<f64>],
+    calibration: &[&[SessionValues]],
+) -> (Forest, f64) {
+    let forest = Forest::fit(patterns);
+    let level = alert_quantile(
+        calibration
+            .iter()
+            .map(|path| forest.score(&vector(model, path))),
+    );
+    (forest, level)
 }
 
 fn complete_patterns<'a>(

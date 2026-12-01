@@ -314,6 +314,23 @@ enum LiquidityCommand {
         #[arg(long)]
         day: NaiveDate,
     },
+    /// Check how the funding forest responds to wider rates and lower volume on a scored date.
+    Shock {
+        result: PathBuf,
+        #[arg(long, value_enum)]
+        market: LiquidityMarket,
+        #[arg(long)]
+        day: NaiveDate,
+        /// Increase in the borrowing premium, in basis points.
+        #[arg(long)]
+        widening_bps: f64,
+        /// Reduction from the reported trading volume, in percent.
+        #[arg(long)]
+        volume_drop_percent: f64,
+        /// Apply the changes to all three sessions in the pattern.
+        #[arg(long)]
+        all_three: bool,
+    },
     /// Compare four weekly methods using a saved funding report and dated Fed releases.
     CompareWeekly {
         report: PathBuf,
@@ -1493,6 +1510,30 @@ fn liquidity_command(command: LiquidityCommand) -> Result<()> {
                 &report.input,
                 market.into(),
                 day,
+            )?)
+        }
+        LiquidityCommand::Shock {
+            result,
+            market,
+            day,
+            widening_bps,
+            volume_drop_percent,
+            all_three,
+        } => {
+            use beacon_core::liquidity::shock::{Duration, Settings};
+            print_json(&liquidity::shock(
+                &result,
+                Settings {
+                    market: market.into(),
+                    day,
+                    widening_bps,
+                    volume_drop_percent,
+                    duration: if all_three {
+                        Duration::AllThree
+                    } else {
+                        Duration::LastSession
+                    },
+                },
             )?)
         }
         LiquidityCommand::CompareWeekly {
