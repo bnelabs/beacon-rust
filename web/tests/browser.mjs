@@ -1111,7 +1111,7 @@ test("UK funding opens from Data sources and fits again offline on a phone", { t
     const card = page.locator(".liquidity-market").filter({ has: page.getByRole("heading", { name: "United Kingdom", exact: true }) });
     await card.getByText("Signals behind this score").click();
     await card.getByText("Overnight borrowing premium (SONIA minus Bank Rate)", { exact: true }).waitFor();
-    assert.equal(await card.locator(".liquidity-signals[aria-label] dd").count(), 5);
+    assert.equal(await card.locator('[aria-label="Score changes by funding signal"] dd').count(), 5);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: "dist/browser-review/sterling-iphone.png", fullPage: true });
 
