@@ -72,7 +72,7 @@ concurrency:
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -166,17 +166,20 @@ jobs:
           2c12e798f5665982d7eccdb180aee3d73b77f95e1d4c642abc542ea35898b519  payrolls.xlsx
           DIGESTS
           echo "BEACON_OUTLOOK_BOOKS=$RUNNER_TEMP/outlook" >> "$GITHUB_ENV"
+      - name: Install hosted browser test dependencies
+        timeout-minutes: 18
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1
+          npx --no-install playwright install --with-deps chromium webkit
       - name: Test browser workflows online and offline
+        timeout-minutes: 8
         env:
           REVIEW_CUSTOM_SOURCES: ${{ inputs.review_custom_sources }}
           REVIEW_ECB_SUPERVISION: ${{ inputs.review_ecb_supervision }}
           REVIEW_FDIC_FAILURES: ${{ inputs.review_fdic_failures }}
           REVIEW_OFR_REPO: ${{ inputs.review_ofr_repo }}
           REVIEW_REPO_MODEL: ${{ inputs.review_repo_model }}
-        run: |
-          npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1
-          npx --no-install playwright install --with-deps chromium webkit
-          node --test web/tests/browser.mjs
+        run: node --test web/tests/browser.mjs
       - name: Check both US forests against the browser's saved source data
         if: inputs.review_repo_model
         run: |
