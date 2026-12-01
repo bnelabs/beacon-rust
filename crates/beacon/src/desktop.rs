@@ -982,12 +982,14 @@ impl Desktop {
                 self.scenarios.run = None;
                 self.work(ctx, "Running the declared scenario…", move || {
                     let report = match kind {
-                        desktop_scenarios::Kind::Layered => desktop_scenarios::Report::Layered(
+                        desktop_scenarios::Kind::Layered => desktop_scenarios::Report::Priority(
                             Box::new(scenarios::clear_layers(path.as_deref(), None)?),
                         ),
-                        desktop_scenarios::Kind::FireSale => desktop_scenarios::Report::FireSale(
-                            Box::new(scenarios::run_fire_sale(path.as_deref(), None, None)?),
-                        ),
+                        desktop_scenarios::Kind::FireSale => {
+                            desktop_scenarios::Report::ForcedSales(Box::new(
+                                scenarios::run_fire_sale(path.as_deref(), None, None)?,
+                            ))
+                        }
                         desktop_scenarios::Kind::Funding => desktop_scenarios::Report::Funding(
                             Box::new(scenarios::run_funding_spiral(path.as_deref(), None)?),
                         ),
@@ -997,18 +999,20 @@ impl Desktop {
                             ))
                         }
                         desktop_scenarios::Kind::Estimation => {
-                            desktop_scenarios::Report::Estimation(Box::new(
+                            desktop_scenarios::Report::EstimatedLinks(Box::new(
                                 scenarios::estimate_network(path.as_deref(), Default::default())?,
                             ))
                         }
                         desktop_scenarios::Kind::Calibration => {
-                            desktop_scenarios::Report::Calibration(Box::new(
+                            desktop_scenarios::Report::PriceFit(Box::new(
                                 scenarios::fit_price_impact(path.as_deref())?,
                             ))
                         }
-                        desktop_scenarios::Kind::Portfolio => desktop_scenarios::Report::Portfolio(
-                            Box::new(scenarios::run_portfolio_overlap(path.as_deref())?),
-                        ),
+                        desktop_scenarios::Kind::Portfolio => {
+                            desktop_scenarios::Report::PortfolioOverlap(Box::new(
+                                scenarios::run_portfolio_overlap(path.as_deref())?,
+                            ))
+                        }
                     };
                     Ok(Update::Scenario(report))
                 });
@@ -1020,27 +1024,36 @@ impl Desktop {
                     "Checking the saved fit and running the scenario…",
                     move || {
                         let run = scenarios::run_fire_sale(Some(&input), None, Some(&fit))?;
-                        Ok(Update::Scenario(desktop_scenarios::Report::FireSale(
+                        Ok(Update::Scenario(desktop_scenarios::Report::ForcedSales(
                             Box::new(run),
                         )))
                     },
                 );
             }
-            ScenarioAction::Save(path) => {
+            ScenarioAction::OpenCase(path) => {
+                self.work(ctx, "Running the saved scenario inputs…", move || {
+                    Ok(Update::Scenario(scenarios::run_case(&path)?))
+                });
+            }
+            ScenarioAction::Save { path, inputs } => {
                 let Some(run) = self.scenarios.run.clone() else {
                     return;
                 };
                 self.work(ctx, "Writing replayable JSON…", move || {
-                    export::write_json(run.as_ref(), &path)?;
+                    if inputs {
+                        export::write_json(&run.case()?, &path)?;
+                    } else {
+                        export::write_json(run.as_ref(), &path)?;
+                    }
                     Ok(Update::Exported(path))
                 });
             }
             ScenarioAction::RecheckPortfolio(case) => {
                 self.work(ctx, "Checking the concentration threshold…", move || {
                     let run = beacon_core::portfolio::Report::run(*case)?;
-                    Ok(Update::Scenario(desktop_scenarios::Report::Portfolio(
-                        Box::new(run),
-                    )))
+                    Ok(Update::Scenario(
+                        desktop_scenarios::Report::PortfolioOverlap(Box::new(run)),
+                    ))
                 });
             }
             ScenarioAction::SavePortfolioPairs(path) => {
@@ -1048,7 +1061,7 @@ impl Desktop {
                     return;
                 };
                 self.work(ctx, "Writing the pair comparisons…", move || {
-                    let desktop_scenarios::Report::Portfolio(report) = run.as_ref() else {
+                    let desktop_scenarios::Report::PortfolioOverlap(report) = run.as_ref() else {
                         anyhow::bail!("Run a portfolio comparison before exporting.");
                     };
                     export::write_bytes(report.pairs_csv()?.as_bytes(), &path)?;

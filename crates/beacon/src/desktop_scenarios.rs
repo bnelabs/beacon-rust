@@ -2,12 +2,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use beacon_core::calibration;
-use beacon_core::estimation::Run as EstimationRun;
 use beacon_core::fire_sale::{Outcome, Run as FireSaleRun};
 use beacon_core::funding::{Driver, Outcome as FundingOutcome, Run as FundingRun};
-use beacon_core::layered::{DefaultCause, LayeredRun};
+use beacon_core::layered::DefaultCause;
 use beacon_core::portfolio;
 use beacon_core::regulatory::{Ratio, Run as RegulatoryRun, Threshold};
+pub use beacon_core::scenario::Report;
 use eframe::egui::{self, Color32, RichText};
 
 use crate::desktop::{ACCENT, ALERT, MUTED, utc};
@@ -40,22 +40,11 @@ impl Kind {
     }
 }
 
-#[derive(serde::Serialize)]
-#[serde(untagged)]
-pub enum Report {
-    Layered(Box<LayeredRun>),
-    FireSale(Box<FireSaleRun>),
-    Funding(Box<FundingRun>),
-    Regulatory(Box<RegulatoryRun>),
-    Estimation(Box<EstimationRun>),
-    Calibration(Box<calibration::Report>),
-    Portfolio(Box<portfolio::Report>),
-}
-
 pub enum Action {
     Run(Kind, Option<PathBuf>),
     RunCalibrated { input: PathBuf, fit: PathBuf },
-    Save(PathBuf),
+    OpenCase(PathBuf),
+    Save { path: PathBuf, inputs: bool },
     RecheckPortfolio(Box<portfolio::Case>),
     SavePortfolioPairs(PathBuf),
 }
@@ -79,7 +68,16 @@ impl Panel {
     }
 
     pub fn show_run(&mut self, run: Report) {
-        if let Report::Portfolio(report) = &run {
+        self.kind = match &run {
+            Report::Priority(_) => Kind::Layered,
+            Report::ForcedSales(_) => Kind::FireSale,
+            Report::Funding(_) => Kind::Funding,
+            Report::Regulatory(_) => Kind::Regulatory,
+            Report::EstimatedLinks(_) => Kind::Estimation,
+            Report::PriceFit(_) => Kind::Calibration,
+            Report::PortfolioOverlap(_) => Kind::Portfolio,
+        };
+        if let Report::PortfolioOverlap(report) = &run {
             self.portfolio.update(report);
         }
         self.run = Some(Arc::new(run));
@@ -142,6 +140,14 @@ impl Panel {
         {
             return Some(Action::Run(self.kind, Some(path)));
         }
+        if ui.button("Open saved inputs…").clicked()
+            && let Some(path) = rfd::FileDialog::new()
+                .set_title("Open saved scenario inputs")
+                .add_filter("BEACON scenario case", &["json"])
+                .pick_file()
+        {
+            return Some(Action::OpenCase(path));
+        }
         if self.kind == Kind::FireSale
             && ui.button("Run with saved price fit…").clicked()
             && let Some(input) = rfd::FileDialog::new()
@@ -155,17 +161,29 @@ impl Panel {
         {
             return Some(Action::RunCalibrated { input, fit });
         }
-        if self.run.is_some()
-            && ui.button("Export JSON…").clicked()
-            && let Some(path) = rfd::FileDialog::new()
-                .set_title("Save scenario result")
-                .set_file_name(filename)
-                .add_filter("JSON", &["json"])
-                .save_file()
-        {
-            return Some(Action::Save(path));
+        if self.run.is_some() {
+            let save = ui
+                .horizontal_wrapped(|ui| {
+                    if ui.button("Save result…").clicked() {
+                        Some((false, "Save scenario result", filename))
+                    } else if ui.button("Save inputs…").clicked() {
+                        Some((true, "Save scenario inputs", "BEACON Scenario Inputs.json"))
+                    } else {
+                        None
+                    }
+                })
+                .inner;
+            if let Some((inputs, title, name)) = save
+                && let Some(path) = rfd::FileDialog::new()
+                    .set_title(title)
+                    .set_file_name(name)
+                    .add_filter("JSON", &["json"])
+                    .save_file()
+            {
+                return Some(Action::Save { path, inputs });
+            }
         }
-        if let Some(Report::Portfolio(report)) = self.run.as_deref() {
+        if let Some(Report::PortfolioOverlap(report)) = self.run.as_deref() {
             if ui.button("Export pair CSV…").clicked()
                 && let Some(path) = rfd::FileDialog::new()
                     .add_filter("Portfolio comparison", &["csv"])
@@ -183,8 +201,8 @@ impl Panel {
 
     pub fn workspace(&mut self, ui: &mut egui::Ui) {
         let run = match self.run.as_deref() {
-            Some(Report::Layered(run)) => run,
-            Some(Report::FireSale(run)) => {
+            Some(Report::Priority(run)) => run,
+            Some(Report::ForcedSales(run)) => {
                 fire_sale_result(ui, run, &mut self.selected_detail);
                 return;
             }
@@ -196,15 +214,15 @@ impl Panel {
                 balance_sheet_result(ui, run, &mut self.selected_detail);
                 return;
             }
-            Some(Report::Estimation(run)) => {
+            Some(Report::EstimatedLinks(run)) => {
                 estimation_result(ui, run, &mut self.selected_detail, &mut self.network_map);
                 return;
             }
-            Some(Report::Calibration(report)) => {
+            Some(Report::PriceFit(report)) => {
                 calibration_result(ui, report);
                 return;
             }
-            Some(Report::Portfolio(report)) => {
+            Some(Report::PortfolioOverlap(report)) => {
                 self.portfolio.workspace(ui, report);
                 return;
             }
