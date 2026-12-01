@@ -33,6 +33,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![Weekly funding comparison for 363 scored weeks, with four method results and the US map for the week ending March 15, 2023](assets/screenshots/browser-weekly-funding.jpg)
 
+**UK overnight funding**
+
+![The phone browser shows the UK map on 28 September 2022 and the effect of each of the five sterling signals on the forest score](assets/screenshots/browser-sterling-iphone.jpg)
+
 **European bank holdings**
 
 ![The portfolio calculation on a phone showing six retained banks, seven missing positions, and which bank meets the French holdings threshold](assets/screenshots/browser-portfolio-iphone.jpg)

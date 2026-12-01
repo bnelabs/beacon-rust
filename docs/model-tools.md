@@ -109,7 +109,7 @@ The WebAssembly app uses the companion on the same machine for browser pairing. 
 
 ## Inspect liquidity with a local assistant
 
-Add `--allow-public-funding` to the BEACON MCP command in your client's configuration. The `fit_liquidity` tool downloads only the official New York Fed and ECB history for the selected dates and markets. Ask for a particular date to receive the score and funding signals with the historical comparisons. Use `us` and `euro_area` as the market names.
+Add `--allow-public-funding` to the BEACON MCP command in your client's configuration. The `fit_liquidity` tool downloads the selected official history from the New York Fed, European Central Bank or Bank of England. Ask for a trading date to receive the score, funding signals and historical comparisons. Use `us`, `euro_area` and `united_kingdom` as market names. In the browser, connected tools can run `beacon_fit_funding` on the same public sources. The browser returns both the collection time of the Bank of England copy and the time it received that copy.
 
 For offline work, give the command `--funding-report funding-report.json`. The `replay_liquidity` tool checks that specific saved report and returns its coverage, historical checks and any selected trading date.
 
