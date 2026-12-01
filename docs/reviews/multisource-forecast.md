@@ -32,14 +32,14 @@ The study reads the original workbooks from the publisher or local copies select
 
 The study verified 274 archive columns for each indicator. The independent check reconciled every retained level with the original workbooks, recomputed sample forecasts and all point errors and range counts, and checked the training dates for every scored case. The hosted parse, fit and export took 355 ms after the three files had arrived. The archived report replayed byte for byte. [Hosted source and method check](https://github.com/bnelabs/beacon-rust/actions/runs/46571801586)
 
-| Indicator | Horizon | Later dates | Typical earlier conditions error | Best simple rule error on later dates | Candidate range coverage | Candidate range width |
+| Indicator | Horizon | Later dates | Similar earlier conditions error | Best simple rule error on later dates | Candidate range coverage | Candidate range width |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Production | 1 month | 82 | 0.808 | 0.805 | 63 of 82 | 1.679 |
 | Production | 3 months | 81 | 1.730 | 1.657 | 62 of 81 | 3.179 |
 | Housing starts | 1 month | 82 | 7.079 | 7.142 | 73 of 82 | 28.207 |
 | Housing starts | 3 months | 80 | 9.979 | 9.731 | 59 of 80 | 24.894 |
-| Payroll employment | 1 month | 82 | 0.354 | 0.446 | 61 of 82 | 0.260 |
-| Payroll employment | 3 months | 81 | 0.915 | 1.174 | 50 of 81 | 0.563 |
+| Payroll employment | 1 month | 82 | 0.354 | 0.358 | 61 of 82 | 0.260 |
+| Payroll employment | 3 months | 81 | 0.915 | 0.930 | 50 of 81 | 0.563 |
 
 Errors and widths use log percent. The best simple rule column describes the later period. The release check selects its strongest simple comparison using only the earlier calibration period. At both payroll horizons, the candidate reduced point error against all required comparisons with paired intervals below zero. Its intervals were too narrow for the preset coverage requirement. At one month for housing, the point result led the five methods and the range contained 73 of 82 outcomes. The paired interval included zero. The aggregate evidence contains all five methods, the source hashes and the paired intervals. [Aggregate evidence](https://github.com/bnelabs/beacon-rust/actions/runs/46571801586)
 

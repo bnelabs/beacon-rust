@@ -38,6 +38,8 @@ The isolation forest repeated the comparison on those same 3,249 sessions. It fl
 
 The United Kingdom extension compares the same three methods on 1,794 matched dates. It checks the March 2020 dash for cash and September 2022 gilt disruption against the daily and one-spread rules. The Bank of England dataset covers unsecured overnight funding. The results remain historical research. [Sterling review](sterling-funding.md)
 
+The three-indicator study fitted one- and three-month growth forecasts using monthly archives for production, housing and payrolls. Its matching method reduced payroll point errors against the required comparisons at both horizons. Its ranges missed the preset coverage requirement. The published result remains a research comparison. [Three-indicator study and release decision](multisource-forecast.md)
+
 ## First real-data benchmark
 
 The first Rust forecast review uses the Philadelphia Fed's monthly vintage of the seasonally adjusted US Consumer Price Index (PCPI). Each column records the price history available just after that month's release. The end of that month is the cutoff. The next observation is scored against its value in the following month's archive. Missing releases stay visible and every method uses the same months. The review uses the source's historical availability and records when BEACON acquired the workbook separately. [PCPI data and documentation](https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi)

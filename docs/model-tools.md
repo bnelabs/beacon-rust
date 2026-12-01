@@ -21,6 +21,10 @@ beacon scenario replay-fire-sale scenario-result.json
 
 Use **Scenarios → Portfolio overlap** to compare positions published by the European Banking Authority or import your own portfolio file. Change the position group and minimum share to see who meets the rule. Save a full JSON report or the pair comparisons as CSV. The signed-in assistant's `run_portfolio_overlap` tool accepts a position group and minimum percent. Choose a local file in **Connections** or pass `--portfolio-file` and ask the assistant to use the selected file. In the browser, choose portfolio overlap when attaching calculation inputs. [Study and file format notes](../examples/eba-june-2025/)
 
+## Run the archived forecast study
+
+Open **Models → Forecasts across three indicators** or **Forecast study** in the browser. Save the result as JSON and use its `input` object with the local `fit_forecast_study` tool. The browser offers **Save input JSON** for its `beacon_fit_forecast_study` tool. Both fit the provided archives offline and return the input checksum, method errors, range coverage, and source receipts. [Study and source files](reviews/multisource-forecast.md)
+
 ## Connect a command-line assistant
 
 Open **Connections**, expand **Connect a command-line assistant (MCP)**, and copy the setup for the client you already use. Sign in inside that client with your usual account. BEACON starts as a local tool and needs no API key for this path. A new connection can use the sample data. Select a workspace or individual files when you want that assistant to use them.
