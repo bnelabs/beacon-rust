@@ -4,6 +4,10 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+### Changed
+
+- Put the release type first in the repo selector. Round dollar amounts in the monitoring summary to three decimal places.
+
 ## [0.24.0] - 2026-12-01
 
 ### Added

@@ -750,6 +750,10 @@ for (const [phone, engine] of [["iPhone 15", webkit], ["Pixel 7", chromium]]) {
         const row = observations.filter({ has: page.getByRole("cell", { name: date, exact: true }) });
         await row.waitFor();
         assert.ok(Math.abs(Number(await row.locator("td").nth(1).textContent()) - amount / 1e9) <= 1e-9);
+        const displayed = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(amount / 1e9);
+        assert.ok((await monitor.locator("#feed-summary").textContent()).startsWith(displayed + " billion USD · " + date));
+        assert.match(await selection.locator("option:checked").textContent(),
+          id.endsWith("-final") ? /^Final · / : /^Preliminary · /);
       }
 
       for (const [id, title, mnemonic] of feeds) {

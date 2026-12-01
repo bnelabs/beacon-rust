@@ -10,6 +10,13 @@ const unitLabels = {
   percent: "%", usd_billions: "billion USD", percent_of_gdp: "% of GDP",
   percentage_points: "percentage points", index_1982_84: "index points",
 };
+const usdBillions = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+const repoOptions = {
+  "ofr-repo-overnight-open": "Preliminary · Overnight/open repo",
+  "ofr-repo-over-30d": "Preliminary · Repo over 30 days",
+  "ofr-repo-overnight-open-final": "Final · Overnight/open repo",
+  "ofr-repo-over-30d-final": "Final · Repo over 30 days",
+};
 
 function text(tag, value) {
   const node = document.createElement(tag);
@@ -51,9 +58,16 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
     const unit = unitLabels[contract.unit] ?? contract.unit;
     element("feed-result").hidden = false;
     element("feed-name").textContent = view.display_title ?? contract.title;
-    element("feed-summary").textContent = latest
-      ? latest.observation.value + " " + unit + " · " + latest.observation.period + " · " + view.freshness
-      : "No certified value is available by this cutoff.";
+    const summary = element("feed-summary");
+    if (latest) {
+      const value = latest.observation.value;
+      const figure = contract.unit === "usd_billions" ? usdBillions.format(value) : value;
+      summary.textContent = figure + " " + unit + " · " + latest.observation.period + " · " + view.freshness;
+      summary.title = value + " " + unit;
+    } else {
+      summary.textContent = "No certified value is available by this cutoff.";
+      summary.removeAttribute("title");
+    }
     if (showSettings) {
       const hours = view.schedule?.every_hours;
       if (hours && !Array.from(interval.options).some((option) => option.value === String(hours))) {
@@ -229,7 +243,7 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
       const items = await feeds();
       if (!select.options.length) {
         select.replaceChildren(...items.map(({ contract, display_title }) =>
-          new Option((display_title ?? contract.title) + " · " + contract.provider, contract.id)));
+          new Option(repoOptions[contract.id] ?? ((display_title ?? contract.title) + " · " + contract.provider), contract.id)));
         select.value = "nyfed-overnight-rrp";
       }
       if (chosenId && items.some(({ contract }) => contract.id === chosenId)) select.value = chosenId;
