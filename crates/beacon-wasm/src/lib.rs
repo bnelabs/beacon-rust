@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use beacon_core::forecast::training;
 use beacon_core::{
     Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, bea, calibration,
-    estimation, filings, fire_sale, forecast, funding, layered, liquidity, parse_cutoff,
+    estimation, filings, fire_sale, forecast, funding, layered, liquidity, parse_cutoff, portfolio,
     primary_credit, regulatory, study,
 };
 use chrono::{Datelike, NaiveDate, Utc};
@@ -106,6 +106,9 @@ enum Request {
     CheckPriceFit {
         report: Box<calibration::Report>,
     },
+    PortfolioPairs {
+        report: Box<portfolio::Report>,
+    },
     ReplayScenario {
         kind: Scenario,
         report: Value,
@@ -161,6 +164,7 @@ enum Scenario {
     Regulatory,
     EstimatedLinks,
     PriceFit,
+    PortfolioOverlap,
 }
 
 /// Run a named operation over explicitly supplied data. This interface does no I/O.
@@ -438,6 +442,7 @@ fn run(request: Request) -> Result<Value> {
                 Err(error) => json!({"usable": false, "reason": error.to_string()}),
             }
         }
+        Request::PortfolioPairs { report } => json!({"csv": report.replay()?.pairs_csv()?}),
         Request::ReplayScenario { kind, report } => kind.replay(report)?,
         Request::Backup { state } => {
             serde_json::to_value(backup::Archive::new(state, Utc::now())?)?
@@ -548,6 +553,7 @@ impl Scenario {
                 json!({"input": estimation::Inputs::example()?, "settings": estimation::Settings::default()})
             }
             Self::PriceFit => json!({"input": calibration::Input::example()?, "settings": null}),
+            Self::PortfolioOverlap => json!({"input": portfolio::eba::sample()?, "settings": null}),
         })
     }
 
@@ -585,6 +591,13 @@ impl Scenario {
                 chosen_input(input, estimation::Inputs::example)?,
                 chosen_settings(settings)?,
             )?)?,
+            Self::PortfolioOverlap => {
+                let mut case = chosen_input(input, portfolio::eba::sample)?;
+                if let Some(settings) = settings {
+                    case.settings = serde_json::from_value(settings)?;
+                }
+                serde_json::to_value(portfolio::Report::run(case)?)?
+            }
             Self::PriceFit => {
                 anyhow::ensure!(
                     settings.is_none(),
@@ -615,6 +628,9 @@ impl Scenario {
             Self::EstimatedLinks => {
                 serde_json::to_value(serde_json::from_value::<estimation::Run>(report)?.replay()?)?
             }
+            Self::PortfolioOverlap => serde_json::to_value(
+                serde_json::from_value::<portfolio::Report>(report)?.replay()?,
+            )?,
             Self::PriceFit => serde_json::to_value(
                 serde_json::from_value::<calibration::Report>(report)?.replay()?,
             )?,

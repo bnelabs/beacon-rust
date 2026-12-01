@@ -1,4 +1,4 @@
-export const scenarioMethods = ["priority", "forced_sales", "funding", "regulatory", "estimated_links", "price_fit"];
+export const scenarioMethods = ["priority", "forced_sales", "funding", "regulatory", "estimated_links", "price_fit", "portfolio_overlap"];
 const details = { type: "string", description: "A BEACON JSON file as text." };
 export const calculationInputs = {
   type: "object",
@@ -34,6 +34,12 @@ export async function calculate(run, kind, { input, settings, saved_fit } = {}) 
       fit_events: result.fit_events, later_events: result.check_events, robust: result.robust_fit,
       ordinary: result.least_squares, no_impact: result.no_impact, verification,
     };
+  }
+  if (kind === "portfolio_overlap") {
+    const { input } = result.case;
+    return { method: result.recipe, input_checksum: result.input_sha256, observed_on: input.observed_on,
+      currency: input.currency, scale: input.scale, quality: result.quality, system: result.system,
+      focus: result.unwind, source: input.source };
   }
   const receipt = {
     method: kind, solver: result.solver_version, input_checksum: result.input_digest,

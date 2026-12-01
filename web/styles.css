@@ -234,3 +234,14 @@ canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(-
 @media (max-width: 610px) {
   .liquidity-market-cards, .liquidity-episodes { grid-template-columns: minmax(0, 1fr); }
 }
+
+.portfolio-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); margin: .8rem 0; gap: .65rem; }
+.portfolio-stats div { padding: .65rem .75rem; border: 1px solid var(--rule); border-radius: .45rem; min-width: 0; }
+.portfolio-stats dt { color: var(--muted); font-size: .85rem; }
+.portfolio-stats dd { margin: .17rem 0 0; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.portfolio-filter { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-block: .55rem; }
+.portfolio-filter label { margin: 0; }
+.portfolio-filter input { max-width: 9rem; }
+.portfolio-holder-result { font-weight: 650; }
+#scenario-summary section h3 { margin-top: 1.15rem; }
+#scenario-summary details > p { overflow-wrap: anywhere; }

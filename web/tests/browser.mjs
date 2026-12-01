@@ -1034,3 +1034,46 @@ test("BEA GDP revisions stay distinct on an iPhone and reopen offline", {
     await browser.close();
   }
 });
+
+test("the EBA source opens a portfolio calculation and exports and replays on a phone", { timeout: 65_000 }, async () => {
+  await mkdir("dist/browser-review", { recursive: true });
+  const browser = await webkit.launch();
+  try {
+    const context = await browser.newContext(devices["iPhone 15"]);
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(url + "#sources");
+    await page.getByRole("button", { name: "Open portfolio analysis" }).click();
+    assert.equal(await page.locator("#method").inputValue(), "portfolio_overlap");
+    await page.getByRole("button", { name: "Run scenario" }).click();
+    await page.getByText(/25% cutoff/).waitFor({ timeout: 18_000 });
+    await page.getByText(/7 missing positions/).waitFor();
+    await page.getByText("Compare institutions", { exact: true }).click();
+    await page.getByText("Highest similarity scores", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({ path: "dist/browser-review/portfolio-iphone.png", fullPage: true });
+
+    await page.getByLabel("Minimum share (%)").fill("100");
+    await page.getByRole("button", { name: "Recalculate holders" }).click();
+    await page.getByText(/0 institutions hold.*100% cutoff/).waitFor();
+    const readDownload = async (label) => {
+      const [saved] = await Promise.all([
+        page.waitForEvent("download"), page.getByRole("button", { name: label, exact: true }).click(),
+      ]);
+      return readFile(await saved.path(), "utf8");
+    };
+    assert.match(await readDownload("Save pairs CSV"), /signed_cosine/);
+    const exported = await readDownload("Save JSON");
+    assert.equal(JSON.parse(exported).unwind.minimum_share, 1);
+
+    await page.getByRole("link", { name: "Workspaces", exact: true }).click();
+    await page.locator("#replay-method").selectOption("portfolio_overlap");
+    await page.locator("#replay-file").setInputFiles({ name: "portfolio.json", mimeType: "application/json", buffer: Buffer.from(exported) });
+    await page.getByRole("button", { name: "Verify and replay" }).click();
+    await page.getByText("Verified. The calculation reproduced the saved result.", { exact: true }).waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});

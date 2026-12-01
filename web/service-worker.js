@@ -5,7 +5,7 @@ const appFiles = [
   "./companion.js",
   "./liquidity.js",
   "./fed-borrowing.js", "./assets/fed-march-2023.json", "./assets/fed-2018-2026.json",
-  "./weekly-funding.js",
+  "./weekly-funding.js", "./portfolio.js", "./assets/eba-portfolio-case.json",
   "./pkg/beacon_wasm.js", "./pkg/beacon_wasm_bg.wasm", "./assets/beacon-mark.png",
   "./assets/natural-earth-land-lines.json", "./assets/beacon-icon-192.png", "./assets/beacon-icon-512.png",
 ];

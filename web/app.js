@@ -6,6 +6,7 @@ import { legacyArchives } from "./legacy.js";
 import { networkPanel } from "./network.js";
 import { assistantConnections } from "./assistant.js";
 import { scenarioResult } from "./scenario-results.js";
+import { portfolioResult } from "./portfolio.js";
 import { releaseHistory } from "./releases.js";
 import { filingHistory } from "./filings.js";
 import { gdpHistory } from "./bea.js";
@@ -462,7 +463,15 @@ async function loadModels() {
 const scenarioDrafts = new Map();
 let scenarioKind = get("method").value;
 const draft = (id) => get(id).value.trim();
+let scenarioRun = 0;
+get("sources-use-eba-portfolio").addEventListener("click", () => {
+  const method = get("method");
+  method.value = "portfolio_overlap";
+  method.dispatchEvent(new Event("change"));
+  location.hash = "scenarios";
+});
 get("method").addEventListener("change", ({ target }) => {
+  scenarioRun++;
   scenarioDrafts.set(scenarioKind, [draft("scenario-content"), draft("scenario-settings")]);
   scenarioKind = target.value;
   const [input, settings] = scenarioDrafts.get(scenarioKind) ?? ["", ""];
@@ -501,6 +510,7 @@ get("scenario-form").addEventListener("submit", (event) => {
   const kind = scenarioKind;
   const inputText = draft("scenario-content");
   const settingsText = draft("scenario-settings");
+  const revision = ++scenarioRun;
   get("scenario-result").hidden = true;
   void perform("scenario-status", "Running the selected calculation…", async () => {
     const [input, saved_fit] = await Promise.all([
@@ -510,15 +520,46 @@ get("scenario-form").addEventListener("submit", (event) => {
     const settings = settingsText && kind !== "price_fit" ? parseEditor(settingsText, "Calculation settings") : null;
     const report = await run({ action: "scenario", kind, input, saved_fit, settings });
     const fitCheck = kind === "price_fit" ? await run({ action: "check_price_fit", report }) : undefined;
-    if (kind !== scenarioKind) return;
-    reports.set("scenario", report);
-    get("scenario-details").textContent = JSON.stringify(report, null, 2);
-    scenarioResult(get("scenario-summary"), kind, report, fitCheck);
-    get("scenario-map").hidden = kind !== "estimated_links";
-    get("scenario-result").hidden = false;
-    if (kind === "estimated_links") updateEstimatedMap();
+    if (revision !== scenarioRun) return;
+    showScenario(kind, report, fitCheck);
     return input === null ? "Calculation used the built-in dataset." : "Calculation used your inputs.";
   }, event.submitter);
+});
+
+function showScenario(kind, report, fitCheck) {
+  reports.set("scenario", report);
+  get("scenario-details").textContent = JSON.stringify(report, null, 2);
+  const view = get("scenario-summary");
+  if (kind === "portfolio_overlap") {
+    portfolioResult(view, report, async (unwind, control) => {
+      const revision = ++scenarioRun;
+      await perform("scenario-status", "Checking the selected positions…", async () => {
+        const settings = { ...report.case.settings, unwind };
+        const result = await run({ action: "scenario", kind, input: report.case, settings });
+        if (revision !== scenarioRun) return;
+        showScenario(kind, result);
+        get("scenario-summary").querySelector(".portfolio-holder-result").setAttribute("tabindex", "-1");
+        get("scenario-summary").querySelector(".portfolio-holder-result").focus({ preventScroll: true });
+        return "Holder check updated.";
+      }, control);
+    });
+  } else {
+    scenarioResult(view, kind, report, fitCheck);
+  }
+  get("scenario-map").hidden = kind !== "estimated_links";
+  get("portfolio-pairs").hidden = kind !== "portfolio_overlap";
+  get("scenario-result").hidden = false;
+  if (kind === "estimated_links") updateEstimatedMap();
+}
+
+get("portfolio-pairs").addEventListener("click", ({ currentTarget }) => {
+  const report = reports.get("scenario");
+  if (scenarioKind !== "portfolio_overlap" || !report) return;
+  void perform("scenario-status", "Verifying the result and writing CSV…", async () => {
+    const { csv } = await run({ action: "portfolio_pairs", report });
+    download("beacon-portfolio-pairs.csv", csv, "text/csv");
+    return "The pairs file is ready.";
+  }, currentTarget);
 });
 
 function updateEstimatedMap() {

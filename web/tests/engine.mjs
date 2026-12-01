@@ -242,3 +242,32 @@ test("the WASM engine certifies official source copies and retains their local r
   const archive = run({ action: "backup", state: { datasets: [], monitoring: [checked.history, fred], news: saved.history } });
   assert.deepEqual(run({ action: "verify_backup", archive }), archive);
 });
+
+test("European bank positions recalculate a holder rule and replay the full pair report", () => {
+  const input = JSON.parse(readFileSync(new URL("../../examples/eba-june-2025/portfolio-case.json", import.meta.url), "utf8"));
+  const kind = "portfolio_overlap";
+  const report = run({ action: "scenario", kind });
+  assert.deepEqual(report.case, input);
+  assert.equal(report.case.input.observed_on, "2025-06-30");
+  assert.equal(report.case.input.source.published_on, "2025-12-04");
+  assert.equal(report.quality.missing_positions, 7);
+  assert.equal(report.pairs.length, report.quality.retained_institutions * (report.quality.retained_institutions - 1) / 2);
+  assert.ok(report.pairs.length >= 10);
+  assert.equal(report.unwind.instrument, "FR");
+  assert.ok(report.system.gross_exposure > 0);
+  assert.equal(report.unwind.holders.length, 1);
+  assert.ok(Math.abs(report.unwind.gross_exposure - 61301.811423) < 1e-9);
+  assert.equal(report.input_sha256, "a6408d162b801d4ce7e31673ab93bcd3de97415e26c29a8d0cb96d736118bbb9");
+  assert.deepEqual(run({ action: "replay_scenario", kind, report }), report);
+  const { csv } = run({ action: "portfolio_pairs", report });
+  assert.match(csv, /signed_cosine/);
+  assert.equal(csv.trimEnd().split("\n").length, report.pairs.length + 1);
+  const strict = run({ action: "scenario", kind, input,
+    settings: { ...input.settings, unwind: { instrument: "FR", minimum_share: 1 } },
+  });
+  assert.notEqual(report.input_sha256, strict.input_sha256);
+  assert.deepEqual(strict.pairs, report.pairs);
+  assert.equal(strict.unwind.holders.length, 0);
+  strict.pairs[0].signed_cosine = 0.123;
+  assert.throws(() => run({ action: "portfolio_pairs", report: strict }), /did not reproduce/);
+});

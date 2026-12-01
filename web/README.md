@@ -88,3 +88,7 @@ From **Connections → Use Codex on this Mac**, pair a signed-in Codex CLI with 
 **Data sources** lists the official series by provider, period and unit. Open a series to refresh it or view saved records. **Use BIS dataset** opens the checked bank-claim data in the regular workspace, where you can inspect it, make a cash assumption, run clearing or save a job. The Federal Reserve releases and Philadelphia Fed workbook entries lead to the workflows that use them.
 
 Under **Your own sources**, save the three public HTTPS file addresses for a BEACON dataset. Fetch them again when the provider posts an update. The browser checks each new version with the same Rust rules. These saved addresses belong to the browser's workspace. Files and certified results travel in the portable backup. One-time addresses with query parameters can also be entered on **Import data**.
+
+## Compare European bank holdings
+
+Open **Data sources → European banks’ government exposures → Open portfolio analysis**, then select **Run scenario**. The June 2025 disclosure uses real European Banking Authority data. The result lists coverage and exclusions, compares institution pairs and calculates the holdings above a threshold you choose. Select **Save pairs CSV** for every pair or **Save JSON** to replay the complete report from **Workspaces**. Choose your own portfolio JSON to use the same calculation with private data. The built-in study runs offline once the browser has saved the app. [Scope and source checks](https://github.com/bnelabs/beacon-rust/tree/main/examples/eba-june-2025)

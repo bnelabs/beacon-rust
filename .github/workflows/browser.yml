@@ -80,6 +80,7 @@ jobs:
           cp web/*.html web/*.css web/*.js web/*.webmanifest dist/site/
           cp assets/beacon-mark.png assets/beacon-icon-*.png dist/site/assets/
           cp assets/natural-earth-land-lines.json dist/site/assets/
+          cp examples/eba-june-2025/portfolio-case.json dist/site/assets/eba-portfolio-case.json
           cp fixtures/filings/jpm-filings-excerpt.json dist/site/assets/
           cp fixtures/primary-credit/fed-march-2023.json dist/site/assets/
           cp fixtures/primary-credit/fed-2018-2026.json dist/site/assets/

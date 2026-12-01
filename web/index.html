@@ -207,6 +207,10 @@
                 <div class="source-controls"><a href="https://data.bis.org/topics/CBS">Source details</a><button id="sources-use-bis" class="primary" type="button">Use BIS dataset</button></div>
               </li>
               <li>
+                <div><h3>European banks’ government exposures</h3><p>Compare common holdings using banks’ reported positions from June 2025.</p><small>European Banking Authority · Historical snapshot</small></div>
+                <div class="source-controls"><a href="./assets/eba-portfolio-case.json" download>Download inputs</a><button id="sources-use-eba-portfolio" class="primary" type="button">Open portfolio analysis</button></div>
+              </li>
+              <li>
                 <div><h3>US output and income</h3><p>Compare earlier GDP and income estimates and the dates they changed.</p><small>US Bureau of Economic Analysis · Quarterly · No key required</small></div>
                 <div class="source-controls"><a href="#gdp-history">Open GDP release history</a></div>
               </li>
@@ -422,7 +426,7 @@
       <section id="scenarios" hidden>
         <header class="section-head">
           <h1>Scenarios</h1>
-          <p>Compare payment priority, forced sales, funding stress, regulatory measures and estimated links.</p>
+          <p>Compare payment priority, forced sales, funding stress, regulatory measures, estimated links and common holdings.</p>
         </header>
         <div class="columns">
           <section aria-labelledby="scenario-title">
@@ -433,6 +437,7 @@
                   <option value="priority">Payment priority</option><option value="forced_sales">Forced sales</option>
                   <option value="funding">Funding stress</option><option value="regulatory">Regulatory ratios</option>
                   <option value="estimated_links">Estimated links</option><option value="price_fit">Fit price impact</option>
+                  <option value="portfolio_overlap">Portfolio overlap</option>
                 </select>
               </label>
               <label>Input file (JSON)<small>Choose your own data, enter it below, or run the built-in case.</small><input type="file" id="scenario-input" accept=".json"></label>
@@ -447,7 +452,7 @@
             </form>
             <p id="scenario-status" class="status" role="status"></p>
             <section class="result" id="scenario-result" hidden>
-              <header class="section-toolbar"><h2>Result</h2><button id="scenario-download">Save JSON</button></header>
+              <header class="section-toolbar"><h2>Result</h2><div class="source-controls"><button id="portfolio-pairs" hidden>Save pairs CSV</button><button id="scenario-download">Save JSON</button></div></header>
               <div id="scenario-summary"></div>
               <details id="scenario-map" hidden>
                 <summary>Map of estimated links</summary>
@@ -706,7 +711,7 @@
                     <option value="clear">Clearing</option><option value="forecast">Historical forecast check</option><option value="liquidity">Liquidity stress</option><option value="monthly_fit">Archived monthly fit</option><option value="priority">Payment priority</option>
                     <option value="forced_sales">Forced sales</option><option value="funding">Funding stress</option>
                     <option value="regulatory">Regulatory ratios</option><option value="estimated_links">Estimated links</option>
-                    <option value="price_fit">Price impact fit</option>
+                    <option value="price_fit">Price impact fit</option><option value="portfolio_overlap">Portfolio overlap</option>
                   </select>
                 </label>
                 <button>Verify and replay</button>
@@ -799,7 +804,7 @@
                 <p>The file stays in BEACON. The provider can request a calculation and receive its summary.</p>
                 <label>Calculation
                   <select id="assistant-calculation-kind">
-                    <option value="price_fit">Fit price impact</option><option value="priority">Payment priority</option><option value="forced_sales">Forced sales</option><option value="funding">Funding stress</option><option value="regulatory">Regulatory ratios</option><option value="estimated_links">Estimated links</option>
+                    <option value="price_fit">Fit price impact</option><option value="priority">Payment priority</option><option value="forced_sales">Forced sales</option><option value="funding">Funding stress</option><option value="regulatory">Regulatory ratios</option><option value="estimated_links">Estimated links</option><option value="portfolio_overlap">Portfolio overlap</option>
                   </select>
                 </label>
                 <label>Input file (JSON) <input type="file" id="assistant-calculation-file" accept=".json"></label>
