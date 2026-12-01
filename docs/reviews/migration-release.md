@@ -182,6 +182,23 @@ The 0.20.0 benchmark stored 64,000 observations from a 3,392,681-byte CSV in a 1
 
 The 0.21.0 layout saves each manifest and import receipt once. It indexes observations by series, date and revision. An as-of lookup reads only periods through the cutoff and selects the latest available revision using the existing receipt and publication rules. A revision, its receipt, and any catalogue changes commit together. An exact repeat keeps the existing receipts.
 
-The app reads older workspaces as they are. An import with new records converts the updated dataset in the same transaction. Older datasets in that workspace remain readable. To reclaim allocated disk space, save a portable backup and restore it to a new workspace. A 0.20.0 installation can restore the same portable backup into its own new file. The backup format and as-of certificate are unchanged.
+The app reads older workspaces as they are. An import with new records converts the updated dataset in the same transaction. To reclaim allocated disk space, save a portable backup and restore it to a new workspace. A 0.20.0 installation can restore the same portable backup into its own new file. Portable backups use schema 1 and the same inputs produce the same as-of certificates. If an older backup lists rows out of order, the restored copy preserves that export order using the original layout for that dataset.
 
 The hosted comparison uses the published 0.20.0 archive and the candidate on the same Apple Silicon runner. It records elapsed time and peak memory for a fresh import, an exact repeat, an earlier cutoff and eight one-row revisions. The gate requires the candidate to use less than a quarter of the previous logical workspace size after a repeat and less than a quarter of its allocated space after the revisions. A separate small check opens a workspace created by 0.20.0, preserves a second dataset and a monitoring threshold, validates a one-nanosecond publication boundary, rejects a conflicting revision without saving partial rows, and restores the candidate's backup with both versions.
+
+### Verified measurements
+
+The hosted build at `2e111ad` passed both storage limits and the workspace upgrade checks. The full suite, pinned upstream comparisons, scenario benchmarks, bundle checks and earlier-cutoff checks also passed. Its first usable frame appeared after 1,545 ms with 110.33 MiB settled resident memory after two idle seconds. [Hosted Apple Silicon build and measurements](https://github.com/bnelabs/beacon-rust/actions/runs/46587371841)
+
+| Same-runner measurement for 64,000 observations | 0.20.0 | 0.21.0 |
+| --- | ---: | ---: |
+| Workspace file size after the initial import and repeat | 128.07 MiB | 4.50 MiB |
+| Disk space allocated after eight one-row revisions | 64.10 MiB | 8.89 MiB |
+| Fresh import elapsed time | 532 ms | 217 ms |
+| Fresh import peak memory | 208.41 MiB | 24.66 MiB |
+| Earlier cutoff elapsed time, zero visible rows | 172 ms | 21 ms |
+| Median time for one revision import | 329 ms | 17 ms |
+
+On an M1 Air, the exact packaged binary ran the workspace upgrade test with networking denied. The fresh app opened the imported March 2023 BIS study through **Clearing** and paid all USD 1.53852 trillion due from 90 claims across 10 banking systems. The public WebAssembly engine verified the Mac backup, matched the historical view and replayed the run. The Mac restored the browser backup and reproduced the original cutoff and certificate. A separate three-bank backup kept its original row order on re-export. The review copy was closed after the check. [March 2023 source and assumptions](../../examples/bis-march-2023/README.md)
+
+**Release decision.** The 0.21.0 workspace layout passed for the development preview. The independent release check downloaded the public archive without authentication, verified its SHA-256 and arm64 app, and launched it in a fresh macOS account. The archive SHA-256 is `7f088bbcb50e8b1e1959df8d862c896cbbf1d08f1c346719443518321e89ae38`. Apple notarization requires an organization signing identity and notarization credentials. [Public download check](https://github.com/bnelabs/beacon-rust/actions/runs/46589191087) · [0.21.0 download](https://github.com/bnelabs/beacon-rust/releases/tag/v0.21.0)
