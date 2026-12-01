@@ -8,7 +8,7 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 > **Work in progress.** Expect some bugs and incomplete workflows while BEACON 6.2.4 is migrated. [Changelog](CHANGELOG.md) · [Migration progress](docs/milestone-reviews.md)
 
-![BEACON flags the 17 September 2019 US repo squeeze and compares the fitted scores for one and three trading sessions](assets/screenshots/funding-patterns.jpg)
+![The isolation forest flags the 17 September 2019 US repo squeeze on the funding map and shows how each signal changes the score](assets/screenshots/funding-isolation.jpg)
 
 <details>
 <summary>More screenshots from the browser and earlier macOS build</summary>
