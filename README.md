@@ -25,6 +25,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![The browser shows California’s two 2023 closures on the FDIC map, with the Silicon Valley Bank record expanded](assets/screenshots/browser-fdic-failures.jpg)
 
+**US repo balances**
+
+![The browser on an iPhone shows the preliminary overnight and open repo balance, its date and the release selector](assets/screenshots/browser-ofr-repo-iphone.jpg)
+
 **Fed borrowing archive**
 
 ![The March 16, 2023 Fed release showing the publication time, USD 152,853 million balance and the change from the prior Wednesday](assets/screenshots/browser-fed-borrowing.jpg)
@@ -130,7 +134,7 @@ Search for **ECB bank** in **Monitoring** on Mac or **Data sources** in the brow
 
 Moving files from BEACON 6.2.4? Use `beacon legacy export` to prepare a portable folder from an original snapshot, exposure manifest or job response. Then open the folder's `export.json` in **Workspace** or **Jobs**. Keep private data and its exports outside the checkout or in the ignored `local/` folder. [Migration and backups](docs/reviews/migration-release.md#prepare-an-export-from-beacon-624)
 
-Already have a BEACON Rust workspace? Open it normally. To reclaim space used by the older imported-data layout, choose **Save backup**, then **Restore to new file**. Check the restored copy before retiring the original. The portable backup also works with 0.20.0. [Imported data storage and rollback](docs/reviews/migration-release.md#imported-data-storage)
+Already have a BEACON Rust workspace? Open it normally. To reclaim space used by the older imported-data layout, choose **Save backup**, then **Restore to new file**. Check the restored copy before retiring the original. Restoring a backup in an older app requires that version to recognize every saved data source. [Imported data storage and rollback](docs/reviews/migration-release.md#imported-data-storage)
 
 Open **Monitoring → Company filings** on the Mac or **Data sources → SEC company filings** in the browser. Select a company using its SEC identifier (CIK) or import its official submissions JSON. Save listed older files under their original names. The workspace keeps filing dates, amendments and local receipts for offline review. [Open company filings](https://bnelabs.github.io/beacon-rust/#filings) · [Filing workflow and coverage](docs/reviews/monitoring.md#sec-company-filings)
 

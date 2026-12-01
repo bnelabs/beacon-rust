@@ -27,6 +27,10 @@ The Bureau of Labor Statistics consumer price feed adds an official macroeconomi
 
 Each live addition needs a recorded shape check, a bounded source request, independent failure handling, and an offline read of the certified result. Scheduled refreshes and delivered alert history remain separate workflow checks. [Monitoring process review](monitoring.md)
 
+### Outstanding US repo funding
+
+The Office of Financial Research supplies four daily-position feeds for one US centrally cleared repo venue. The two maturities are overnight and open, and longer than 30 days. Each has an exact preliminary and final identifier. BEACON marks dates identified by the provider as withheld and records its receipt time separately from the position date. [OFR repo review](ofr-repo.md)
+
 ### Original US GDP and GDI releases
 
 The Bureau of Economic Analysis workbook dated 25 November 2026 contains 1,079 dated estimates for 99 quarters from 2002 Q1 through 2026 Q3. The dated release workbook and the standing download were byte-for-byte equal and measured 77,221 bytes. The SHA-256 was `2f3c79acb66771581d8a428cf4e8fe9225d12f0942bceeac7c1f219c1bb7a858`. The table distinguishes levels in billions of current US dollars from real growth rates. It marks 138 dates without real GDI. For 2024 Q1, it gives real GDP growth of 1.6% on 25 April and 1.3% on 30 May, matching the original releases. The workbook gives dates and sometimes a note such as “GDI not published.” Preserve both, and use the original release to establish any exact clock time. [Standing workbook](https://apps.bea.gov/national/xls/gdp-gdi-vintage-history.xlsx) · [Advance estimate](https://www.bea.gov/news/2024/gross-domestic-product-first-quarter-2024-advance-estimate) · [Second estimate](https://www.bea.gov/news/2024/gross-domestic-product-first-quarter-2024-second-estimate-and-corporate-profits)
