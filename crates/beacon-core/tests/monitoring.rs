@@ -48,6 +48,27 @@ fn record(history: &mut MonitorHistory, batch: ProviderBatch, day: &str) -> Opti
 }
 
 #[test]
+fn saved_fred_history_keeps_its_earlier_cutoff_checksum() {
+    let saved: MonitorHistory = serde_json::from_value(serde_json::json!({
+        "feed": "fred_rrp",
+        "observations": [{
+            "observation": { "provider": "FRED", "series_key": "RRPONTSYD", "period": "2025-01-08",
+                "revision": 1, "published_at": null, "unit": "usd_billions", "value": 1.8 },
+            "first_seen_at": "2025-01-09T00:00:01Z", "certified_at": "2025-01-09T00:00:02Z",
+            "response": { "response_sha256": "1".repeat(64), "metadata_sha256": "2".repeat(64),
+                "request_window": { "from": "2025-01-01", "through": "2025-01-15" } },
+        }],
+    }))
+    .unwrap();
+    let view = saved.as_of(date("2025-01-09")).unwrap();
+    assert_eq!(view.display_title, "FRED reverse repos (saved history)");
+    assert_eq!(
+        view.input_digest.as_deref(),
+        Some("fc0898a90403b7fb4dde83227476a69f0bd8d6320822b58e1b1f1ad0a64874b9")
+    );
+}
+
+#[test]
 fn overnight_reverse_repos_sum_only_accepted_treasury_cash() {
     let feed = Feed::NyFedOvernightRrp;
     let mut history = MonitorHistory::new(feed);

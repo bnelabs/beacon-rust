@@ -47,7 +47,8 @@ pub(super) struct Check {
 pub(super) fn run(request: Request) -> Result<Value> {
     Ok(match request {
         Request::List => json!(Feed::ALL.map(|feed| json!({
-            "feed": feed, "contract": feed.contract(), "direct": direct(feed), "snapshot": snapshot_feed(feed),
+            "feed": feed, "contract": feed.contract(), "display_title": feed.display_title(),
+            "direct": direct(feed), "snapshot": snapshot_feed(feed),
         }))),
         Request::Inspect {
             id,

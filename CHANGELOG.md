@@ -9,6 +9,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 - Collect US and euro-area funding history, train a multivariate detector in WebAssembly, and inspect its signals on a daily map. Export an offline replay with source checksums and comparisons around documented stress dates.
 - Show the number of solver steps after calculating the banking study.
 
+## [0.13.1] - 2026-12-01
+
+### Fixed
+
+- Show the saved FRED label without changing the checksum of a view at an earlier cutoff.
+
 ## [0.13.0] - 2026-12-01
 
 ### Added

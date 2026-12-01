@@ -70,7 +70,7 @@ impl Contract {
 const CONTRACTS: [Contract; Feed::ALL.len()] = [
     Contract {
         id: "fred-rrp",
-        title: "FRED reverse repos (saved history)",
+        title: "Overnight reverse repos",
         provider: "FRED",
         series_key: "RRPONTSYD",
         unit: Unit::UsdBillions,
@@ -320,6 +320,13 @@ impl Feed {
     pub fn contract(self) -> &'static Contract {
         &CONTRACTS[self as usize]
     }
+
+    pub fn display_title(self) -> &'static str {
+        match self {
+            Self::FredRrp => "FRED reverse repos (saved history)",
+            _ => self.contract().title,
+        }
+    }
 }
 
 impl FromStr for Feed {
@@ -435,6 +442,7 @@ pub struct MonitorHistory {
 #[derive(Debug, Serialize)]
 pub struct View {
     pub contract: &'static Contract,
+    pub display_title: &'static str,
     pub cutoff: DateTime<Utc>,
     pub freshness: Freshness,
     pub latest_available_period: Option<NaiveDate>,
@@ -703,6 +711,7 @@ impl MonitorHistory {
             .transpose()?;
         Ok(View {
             contract,
+            display_title: self.feed.display_title(),
             cutoff,
             freshness,
             latest_available_period,

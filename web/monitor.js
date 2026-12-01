@@ -50,7 +50,7 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
     }
     const unit = unitLabels[contract.unit] ?? contract.unit;
     element("feed-result").hidden = false;
-    element("feed-name").textContent = contract.title;
+    element("feed-name").textContent = view.display_title ?? contract.title;
     element("feed-summary").textContent = latest
       ? latest.observation.value + " " + unit + " · " + latest.observation.period + " · " + view.freshness
       : "No certified value is available by this cutoff.";
@@ -223,8 +223,8 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
     open: (chosenId) => perform("feed-status", "Reading saved series…", async () => {
       const items = await feeds();
       if (!select.options.length) {
-        select.replaceChildren(...items.map(({ contract }) =>
-          new Option(contract.title + " · " + contract.provider, contract.id)));
+        select.replaceChildren(...items.map(({ contract, display_title }) =>
+          new Option((display_title ?? contract.title) + " · " + contract.provider, contract.id)));
         select.value = "nyfed-overnight-rrp";
       }
       if (chosenId && items.some(({ contract }) => contract.id === chosenId)) select.value = chosenId;

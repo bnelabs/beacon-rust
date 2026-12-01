@@ -25,11 +25,11 @@ export function sourceCatalogue({ run, perform, currentWorkspace, useBIS, openFe
   function render() {
     const query = filter.value.trim().toLowerCase();
     get("official").replaceChildren(...(official ?? [])
-      .filter(({ contract }) => [contract.title, contract.provider, contract.series_key, contract.cadence]
+      .filter(({ contract, display_title }) => [display_title ?? contract.title, contract.provider, contract.series_key, contract.cadence]
         .some((value) => value.toLowerCase().includes(query)))
-      .map(({ contract, direct, snapshot }) => {
+      .map(({ contract, display_title, direct, snapshot }) => {
         const row = document.createElement("li");
-        const route = direct ? "Official API" : snapshot ? "Verified public copy" : "Official response files";
+        const route = direct ? "Official API" : snapshot ? "Verified public copy" : "Saved history";
         const summary = text("p", contract.provider + " · " + contract.cadence + " · " + (units[contract.unit] ?? contract.unit));
         const link = text("a", "Source details");
         link.href = contract.source_url;
@@ -37,7 +37,7 @@ export function sourceCatalogue({ run, perform, currentWorkspace, useBIS, openFe
         controls.className = "source-controls";
         controls.append(link, button("Open series", () => openFeed(contract.id)));
         const info = document.createElement("div");
-        const name = text("h3", contract.title);
+        const name = text("h3", display_title ?? contract.title);
         info.append(name, summary, text("small", route));
         row.append(info, controls);
         return row;

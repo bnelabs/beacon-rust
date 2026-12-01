@@ -227,7 +227,10 @@ test("the WASM engine certifies official source copies and retains their local r
   };
   const inspect = { action: "monitor", operation: "inspect", id: "fred-rrp", history: fred };
   assert.equal(run({ ...inspect, cutoff: "2025-01-08" }).observations.length, 0);
-  assert.equal(run({ ...inspect, cutoff: "2025-01-09" }).observations[0].observation.value, 1.8);
+  const fredView = run({ ...inspect, cutoff: "2025-01-09" });
+  assert.equal(fredView.observations[0].observation.value, 1.8);
+  assert.equal(fredView.display_title, "FRED reverse repos (saved history)");
+  assert.equal(fredView.input_digest, "fc0898a90403b7fb4dde83227476a69f0bd8d6320822b58e1b1f1ad0a64874b9");
 
   const feed = '<?xml version="1.0"?><rss version="2.0"><channel><item><title>Test policy release</title>'
     + '<link>https://www.federalreserve.gov/newsevents/pressreleases/test-release.htm</link>'

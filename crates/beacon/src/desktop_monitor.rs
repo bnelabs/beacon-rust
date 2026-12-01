@@ -149,7 +149,7 @@ impl Panel {
                 let contract = view.contract;
                 let description = format!(
                     "{} {} {} {}",
-                    contract.title, contract.provider, contract.series_key, contract.id
+                    view.display_title, contract.provider, contract.series_key, contract.id
                 )
                 .to_lowercase();
                 if !search
@@ -257,7 +257,7 @@ fn series_card(
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new(view.contract.title).size(20.0).strong());
+                ui.label(RichText::new(view.display_title).size(20.0).strong());
                 ui.label(RichText::new(view.contract.provider).small().color(MUTED));
             });
             let measure_note = match feed {

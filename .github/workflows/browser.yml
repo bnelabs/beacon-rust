@@ -112,12 +112,15 @@ jobs:
           printf '%s  %s\n' fb53489950fd362a4f23174d3ccd338c29552cf31f978608ed81997656032f79 "$workbook" | sha256sum -c
           node web/tests/pcpi.mjs "$workbook"
       - name: Test browser workflows online and offline
-        env:
-          BEACON_REVIEW_REVERSE_REPOS: ${{ inputs.review_reverse_repos }}
         run: |
           npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1
           npx --no-install playwright install --with-deps chromium webkit
           node --test web/tests/browser.mjs
+      - name: Reopen a live reverse repo refresh in the mobile browser
+        if: inputs.review_reverse_repos
+        env:
+          BEACON_REVIEW_REVERSE_REPOS: 'true'
+        run: node --test --test-name-pattern 'New York Fed reverse repos refresh' web/tests/browser.mjs
       - name: Keep the exact browser build when a check fails
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

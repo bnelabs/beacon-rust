@@ -55,10 +55,11 @@ test("New York Fed reverse repos refresh and reopen on mobile with the same rece
       }, JSON.stringify(fixture));
     }
     await page.goto(url + "#monitoring");
+    const panel = page.locator("#monitoring");
     const series = page.locator("#feed-select");
     await series.selectOption("nyfed-overnight-rrp");
-    await page.getByRole("heading", { name: "Overnight reverse repos", exact: true }).waitFor();
-    const refresh = page.getByRole("button", { name: "Refresh from source" });
+    await panel.getByRole("heading", { name: "Overnight reverse repos", exact: true }).waitFor();
+    const refresh = panel.getByRole("button", { name: "Refresh from source" });
     await refresh.click();
     await page.waitForFunction(() => {
       const status = document.querySelector("#feed-status");
@@ -78,20 +79,20 @@ test("New York Fed reverse repos refresh and reopen on mobile with the same rece
       assert.match(summary, /^0 billion USD/);
       assert.deepEqual(firstRows, [daysAgo(1) + "01", daysAgo(3) + "1.21"]);
     }
-    await page.getByText("Verification details", { exact: true }).first().click();
+    await panel.getByText("Verification details", { exact: true }).click();
     const receipt = await page.locator("#feed-proof p").filter({ hasText: "First seen " }).textContent();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await context.setOffline(true);
     await page.reload();
     await series.selectOption("nyfed-overnight-rrp");
-    await page.getByText(summary, { exact: true }).waitFor();
+    await panel.getByText(summary, { exact: true }).waitFor();
     assert.deepEqual(await rows.allTextContents(), firstRows);
     assert.equal(await page.locator("#feed-proof p").filter({ hasText: "First seen " }).textContent(), receipt);
-    await page.getByLabel("UTC cutoff").fill(daysAgo(1));
-    await page.getByRole("button", { name: "View saved data" }).click();
-    await page.getByText("No certified value is available by this cutoff.", { exact: true }).waitFor();
+    await panel.getByLabel("UTC cutoff").fill(daysAgo(1));
+    await panel.getByRole("button", { name: "View saved data" }).click();
+    await panel.getByText("No certified value is available by this cutoff.", { exact: true }).waitFor();
     await series.selectOption("fred-rrp");
-    await page.getByText("Saved FRED history.", { exact: false }).waitFor();
+    await panel.getByText("Saved FRED history.", { exact: false }).waitFor();
     assert.equal(await refresh.isVisible(), false);
     if (!live) assert.deepEqual(await page.evaluate(() => globalThis.reverseRepoTestRequests), []);
   } finally {
