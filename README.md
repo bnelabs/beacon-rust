@@ -107,6 +107,8 @@ Open **Data sources → U.S. bank failures** in the browser or **Monitoring → 
 
 Follow preliminary and final US repo balances in **Monitoring**. Search for **OFR** under **Data sources** in the browser. The series show overnight and open funding and funding outstanding beyond 30 days, with withheld amounts and the receipt time visible. [Repo series and review](docs/reviews/ofr-repo.md)
 
+Open **Provider checks** within a monitored series to see which requests had finished at the selected cutoff. Successful checks show the requested dates, reported periods and response checksum. Earlier observations stay available after a later failed request. [Monitoring review](docs/reviews/monitoring.md#provider-checks-at-a-historical-cutoff)
+
 ## Get started on Apple Silicon
 
 1. Download the app for a Mac with an Apple chip (M series) and macOS 15 or later. [Download the app](https://github.com/bnelabs/beacon-rust/releases/latest/download/BEACON-macos-arm64.zip) · [All release assets](https://github.com/bnelabs/beacon-rust/releases/latest)
@@ -152,7 +154,7 @@ Open **Models → Monthly forecast workbench** on Mac or **Forecast study → Mo
 
 Open **Models → Forecasts across three indicators** on Mac or **Forecast study** in the browser. Run the point-in-time research comparison on original monthly workbooks for industrial production, housing and payrolls. The results show the error, range coverage and training dates behind each check. [Official workbook links and review](docs/reviews/multisource-forecast.md) · [Open the browser study](https://bnelabs.github.io/beacon-rust/#forecast)
 
-Open **Models → Train liquidity models** on Mac or follow **Train liquidity models** on the browser start screen. Choose the US, euro area, UK or any combination. The forest learns typical combinations of borrowing rates, trading volumes and other funding signals from earlier sessions. The map shows unusual trading sessions after release, with the number of fields, training windows and later sessions used. [Funding model review](docs/reviews/funding-isolation-forest.md) · [Sterling funding data](docs/reviews/sterling-funding.md)
+Open **Models → Train liquidity models** on Mac or follow **Train liquidity models** on the browser start screen. Choose the US, euro area, UK or any combination. The app fits 128 decision trees per historical window (an isolation forest) using borrowing rates, trading volume and other funding signals across three trading sessions. Open a scored date to see which earlier periods trained its trees and set its alert level. When coverage is too thin to score, the forest view shows which markets need more complete data. [Funding model review](docs/reviews/funding-isolation-forest.md) · [Sterling funding data](docs/reviews/sterling-funding.md)
 
 On a scored date in **Isolation forest**, open **Test a funding shock**. Raise the borrowing premium, reduce trading volume, and compare the separate and combined scores at the same alert level. Choose the last session or all three. The map can display the combined result while the observed report keeps the published inputs. [Shock method and checks](docs/reviews/funding-shock.md)
 
