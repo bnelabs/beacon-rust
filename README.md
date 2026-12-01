@@ -33,6 +33,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![The funding map compares two forests on the same US trading sessions and shows which signals change the results](assets/screenshots/browser-repo-model.jpg)
 
+**Funding shock check on a phone**
+
+<img src="assets/screenshots/browser-funding-shock-iphone.png" alt="The September 2019 funding test shows the observed and separate scores within range and the combined three-session change above the alert level" width="360">
+
 **Fed borrowing archive**
 
 ![The March 16, 2023 Fed release showing the publication time, USD 152,853 million balance and the change from the prior Wednesday](assets/screenshots/browser-fed-borrowing.jpg)

@@ -243,4 +243,6 @@ The tagged Apple Silicon build verified a European Banking Authority case at two
 
 On an M1 Air with networking denied, the Mac bundle and WebAssembly engine moved a completed EBA job between them in both directions. Each reopened the other platform’s backup and reproduced the original report. Both engines also reproduced the four official funding shock checks. [Funding check protocol and results](funding-shock.md)
 
+The iPhone WebKit check queued the 100% EBA case while offline, canceled it, retried, restarted the page and reopened the completed report. The WebAssembly tests checked that a late result cannot overwrite a canceled attempt and that a full 64-bit seed survives the browser’s job format. [Browser tests and deployment](https://github.com/bnelabs/beacon-rust/actions/runs/46642117007)
+
 **Release decision.** The preview passed. The independent Apple Silicon runner downloaded the public archive, matched the SHA-256, opened the app in a clean account and verified offline clearing. The public ZIP checksum is `6c850250b14c93513a8d2d3bc6ffbeda1a5a4d6227cdd540049ace6f167d1db6`. Developer ID signing and notarization still need the organization’s credentials. [Public download and launch](https://github.com/bnelabs/beacon-rust/actions/runs/46641557703) · [0.27.0 release](https://github.com/bnelabs/beacon-rust/releases/tag/v0.27.0)
