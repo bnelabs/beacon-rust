@@ -117,6 +117,7 @@ mod tests {
                 clearing_jobs: Vec::new(),
                 news: Default::default(),
                 filings: Default::default(),
+                bea: Default::default(),
             })
             .unwrap();
         drop(source);

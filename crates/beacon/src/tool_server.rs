@@ -13,7 +13,8 @@ use tokio::sync::Semaphore;
 
 use crate::model_tools::{
     self, ClearingArgs, CompareWeeklyLiquidity, FitLiquidity, InspectFedBorrowing, InspectFeed,
-    InspectLiquidity, ModelArgs, RefreshFeed, SalesArgs, ScheduleFeed, ThresholdFeed, Tools,
+    InspectGdpHistory, InspectLiquidity, ModelArgs, RefreshFeed, SalesArgs, ScheduleFeed,
+    ThresholdFeed, Tools,
 };
 
 #[derive(Clone)]
@@ -48,6 +49,30 @@ pub(crate) fn serve(tools: Tools) -> Result<()> {
 
 #[tool_router]
 impl Server {
+    #[tool(
+        description = "Inspect official US output and income estimates for a quarter at a cutoff in the authorized monitoring workspace.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn monitor_gdp_history(
+        &self,
+        Parameters(args): Parameters<InspectGdpHistory>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.inspect_gdp_history(args))
+            .await
+    }
+
+    #[tool(
+        description = "Refresh the official BEA GDP and GDI workbook. Requires permission to change monitoring.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = true
+        )
+    )]
+    async fn monitor_refresh_gdp_history(&self) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.refresh_gdp_history()).await
+    }
+
     #[tool(
         description = "List the official monitoring series and their published units, freshness windows and IDs.",
         annotations(read_only_hint = true, open_world_hint = false)

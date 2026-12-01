@@ -15,6 +15,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
 
 use crate::desktop_assistant::{self, Action as AssistantAction};
+use crate::desktop_bea::{self, Action as BeaAction};
 use crate::desktop_filings::{self, Action as FilingAction};
 use crate::desktop_jobs::{self, Action as JobAction};
 use crate::desktop_liquidity;
@@ -106,6 +107,7 @@ enum MonitorTab {
     Alerts,
     News,
     Filings,
+    Bea,
 }
 
 struct Desktop {
@@ -119,6 +121,7 @@ struct Desktop {
     monitor_modified: Option<SystemTime>,
     news: desktop_news::Panel,
     filings: desktop_filings::Panel,
+    bea: desktop_bea::Panel,
     scenarios: desktop_scenarios::Panel,
     models: desktop_models::Panel,
     liquidity: desktop_liquidity::Panel,
@@ -151,6 +154,7 @@ enum Update {
         monitoring: Vec<View>,
         news: beacon_core::news::View,
         filings: Box<beacon_core::filings::View>,
+        bea: beacon_core::bea::Archive,
         legacy: Vec<legacy::Summary>,
         exposure_sources: Vec<String>,
         archived_jobs: Vec<ArchivedJobSummary>,
@@ -165,6 +169,7 @@ enum Update {
         view: Box<beacon_core::filings::View>,
         imported: Option<usize>,
     },
+    Bea(beacon_core::bea::Archive, usize),
     Scenario(desktop_scenarios::Report),
     Notice(String),
     Imported {
@@ -243,6 +248,7 @@ impl Desktop {
             monitor_modified: None,
             news: desktop_news::Panel::default(),
             filings: desktop_filings::Panel::default(),
+            bea: desktop_bea::Panel::default(),
             scenarios: desktop_scenarios::Panel::default(),
             models: desktop_models::Panel::default(),
             liquidity: desktop_liquidity::Panel::default(),
@@ -294,13 +300,14 @@ impl Desktop {
             };
             let monitoring = monitoring::views(&path, &Feed::ALL, Utc::now())?;
             let legacy = legacy::list(&path)?;
-            let (exposure_sources, archived_jobs, news, filings) = {
+            let (exposure_sources, archived_jobs, news, filings, bea) = {
                 let store = Store::open(&path)?;
                 (
                     store.legacy_exposure_sources()?,
                     store.archived_jobs()?,
                     store.news()?.as_of(Utc::now()),
                     store.filings()?.as_of(None, Utc::now()),
+                    store.bea()?,
                 )
             };
             let queue = jobs::list(&path)?;
@@ -310,6 +317,7 @@ impl Desktop {
                 monitoring,
                 news,
                 filings: Box::new(filings),
+                bea,
                 legacy,
                 exposure_sources,
                 archived_jobs,
@@ -761,6 +769,33 @@ impl Desktop {
         }
     }
 
+    fn bea_action(&mut self, ctx: &egui::Context, action: BeaAction) {
+        let db = self.db.clone();
+        let caption = match &action {
+            BeaAction::Refresh => "Checking the official BEA workbook…",
+            BeaAction::Import(_) => "Checking the BEA workbook…",
+            BeaAction::Export(_, _, _) => "Saving the selected estimates…",
+        };
+        self.work(ctx, caption, move || match action {
+            BeaAction::Refresh => {
+                let (archive, added) = crate::bea_data::refresh(&db)?;
+                Ok(Update::Bea(archive, added))
+            }
+            BeaAction::Import(path) => {
+                let (archive, added) = crate::bea_data::import(&db, &path)?;
+                Ok(Update::Bea(archive, added))
+            }
+            BeaAction::Export(view, path, csv) => {
+                if csv {
+                    export::write_bytes(view.csv()?.as_bytes(), &path)?;
+                } else {
+                    export::write_json(&view, &path)?;
+                }
+                Ok(Update::Exported(path))
+            }
+        });
+    }
+
     fn monitor_sidebar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         ui.selectable_value(
@@ -770,6 +805,11 @@ impl Desktop {
         );
         ui.selectable_value(&mut self.monitor_tab, MonitorTab::Alerts, "Alert history");
         ui.selectable_value(&mut self.monitor_tab, MonitorTab::News, "News and releases");
+        ui.selectable_value(
+            &mut self.monitor_tab,
+            MonitorTab::Bea,
+            "US output and income",
+        );
         ui.selectable_value(
             &mut self.monitor_tab,
             MonitorTab::Filings,
@@ -801,6 +841,11 @@ impl Desktop {
             MonitorTab::Filings => {
                 if let Some(action) = self.filings.sidebar(ui) {
                     self.filing_action(&ctx, action);
+                }
+            }
+            MonitorTab::Bea => {
+                if let Some(action) = self.bea.sidebar(ui) {
+                    self.bea_action(&ctx, action);
                 }
             }
         }
@@ -1656,6 +1701,7 @@ impl eframe::App for Desktop {
                 monitoring,
                 news,
                 filings,
+                bea,
                 legacy,
                 exposure_sources,
                 archived_jobs,
@@ -1673,6 +1719,8 @@ impl eframe::App for Desktop {
                 self.news.update(news, true);
                 self.filings = desktop_filings::Panel::default();
                 self.filings.update(*filings, true);
+                self.bea = desktop_bea::Panel::default();
+                self.bea.update(bea);
                 self.selected = None;
                 self.cutoff = today();
                 self.inspected = None;
@@ -1692,6 +1740,17 @@ impl eframe::App for Desktop {
                 self.reset_override();
             }
             Ok(Update::Monitoring(views)) => self.monitor.update(views),
+            Ok(Update::Bea(archive, added)) => {
+                self.bea.update(archive);
+                self.status = Some((
+                    false,
+                    match added {
+                        0 => "Workbook checked. Every estimate was already saved.".into(),
+                        1 => "One estimate added to the workspace.".into(),
+                        count => format!("{count} estimates added to the workspace."),
+                    },
+                ));
+            }
             Ok(Update::News { view, added }) => {
                 self.news.update(view, added.is_some());
                 if let Some(count) = added {
@@ -2017,6 +2076,11 @@ impl eframe::App for Desktop {
                                 }
                                 MonitorTab::Alerts => self.monitor.alert_history(ui),
                                 MonitorTab::News => self.news.workspace(ui),
+                                MonitorTab::Bea => {
+                                    if let Some(action) = self.bea.workspace(ui) {
+                                        self.bea_action(&ui.ctx().clone(), action);
+                                    }
+                                }
                                 MonitorTab::Filings => {
                                     if let Some(action) = self.filings.workspace(ui) {
                                         self.filing_action(&ui.ctx().clone(), action);

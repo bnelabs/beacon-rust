@@ -12,6 +12,7 @@ chrono.workspace = true
 chrono-tz = "0.10"
 csv.workspace = true
 parquet = { version = "=59.3.3", default-features = false, features = ["snap"] }
+quick-xml = { version = "=0.41.0", features = ["serialize"] }
 rand = { version = "=0.10.4", default-features = false, features = ["chacha"] }
 rand_distr = { version = "=0.6.0", default-features = false }
 scraper = { version = "0.24", default-features = false }
@@ -19,3 +20,4 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
 thiserror = "2"
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }

@@ -4,6 +4,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-01
+
+### Added
+
+- Follow official BEA estimates of quarterly US output and income. See how an estimate was revised, switch between publication and first local receipt, and export the selected history as CSV or JSON.
+- Renew the archive in the Mac and browser apps, preserve it in portable workspace backups, and inspect it through a local assistant with monitoring access.
+
 ## [0.14.0] - 2026-12-01
 
 ### Added

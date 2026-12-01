@@ -85,12 +85,21 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
                 "compare_weekly_liquidity",
                 "monitor_list", "monitor_inspect", "monitor_refresh", "monitor_schedule",
                 "monitor_threshold",
+                "monitor_gdp_history", "monitor_refresh_gdp_history",
             }
             assert {tool["name"] for tool in listed if not tool["annotations"]["readOnlyHint"]} == {
-                "monitor_refresh", "monitor_schedule", "monitor_threshold",
+                "monitor_refresh", "monitor_schedule", "monitor_threshold", "monitor_refresh_gdp_history",
             }
             def call(name, arguments, request_id):
                 return send("tools/call", {"name": name, "arguments": arguments}, request_id)["result"]
+
+            gdp = call("monitor_gdp_history", {"quarter": "2024Q1", "known_by": "2024-05-30"}, 35)
+            if monitoring_db:
+                assert not gdp.get("isError") and gdp["structuredContent"]["releases"] == []
+            else:
+                assert gdp["isError"]
+            if not manage:
+                assert call("monitor_refresh_gdp_history", {}, 36)["isError"]
 
             sample = call("run_clearing", {"known_by": "2025-01-06"}, 3)["structuredContent"]
             assert sample["unpaid"] == 14.0 and sample["residual"] == 0.0

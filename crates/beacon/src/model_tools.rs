@@ -18,7 +18,8 @@ use crate::store::{Store, read_bounded};
 use crate::workflow::{Selection, inspect, parse_endowment, preview};
 
 pub(crate) use monitoring::{
-    InspectFeed, MonitoringScope, RefreshFeed, ScheduleFeed, ThresholdFeed, list_monitoring,
+    InspectFeed, InspectGdpHistory, MonitoringScope, RefreshFeed, ScheduleFeed, ThresholdFeed,
+    list_monitoring,
 };
 
 #[derive(Clone, Default)]

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
+use beacon_core::bea::Clock;
 use beacon_core::monitoring::{Feed, View};
 use beacon_core::parse_cutoff;
 use chrono::Utc;
@@ -36,6 +37,17 @@ pub(crate) struct RefreshFeed {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct InspectGdpHistory {
+    /// Quarter to inspect, for example 2024Q1.
+    pub quarter: String,
+    /// Date or exact UTC cutoff. Defaults to the current time.
+    pub known_by: Option<String>,
+    /// Use when the workspace first received each estimate.
+    pub local_receipt: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct ScheduleFeed {
     /// Exact ID from monitor_list.
     pub feed: String,
@@ -65,6 +77,32 @@ pub(crate) fn list_monitoring() -> Value {
 }
 
 impl Tools {
+    pub(crate) fn inspect_gdp_history(&self, args: InspectGdpHistory) -> Result<Value> {
+        let path = self.monitoring_workspace(false)?;
+        let cutoff = args
+            .known_by
+            .as_deref()
+            .map(parse_cutoff)
+            .transpose()?
+            .unwrap_or_else(Utc::now);
+        let clock = if args.local_receipt.unwrap_or(false) {
+            Clock::Local
+        } else {
+            Clock::Public
+        };
+        let archive = Store::readonly_bea(path)?;
+        Ok(serde_json::to_value(archive.as_of(
+            cutoff,
+            clock,
+            Some(&args.quarter),
+        )?)?)
+    }
+
+    pub(crate) fn refresh_gdp_history(&self) -> Result<Value> {
+        let path = self.monitoring_workspace(true)?;
+        Ok(crate::bea_data::summary(&crate::bea_data::refresh(path)?))
+    }
+
     pub(crate) fn inspect_monitoring(&self, args: InspectFeed) -> Result<Value> {
         let workspace = self.monitoring_workspace(false)?;
         let feed = args.feed.parse()?;

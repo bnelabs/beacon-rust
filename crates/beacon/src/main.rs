@@ -1,5 +1,6 @@
 mod assistant;
 mod backup;
+mod bea_data;
 mod browser_companion;
 mod export;
 mod fed_borrowing;
@@ -22,6 +23,8 @@ mod workflow;
 mod desktop;
 #[cfg(target_os = "macos")]
 mod desktop_assistant;
+#[cfg(target_os = "macos")]
+mod desktop_bea;
 #[cfg(target_os = "macos")]
 mod desktop_estimation;
 #[cfg(target_os = "macos")]
@@ -140,6 +143,11 @@ enum Command {
     Filings {
         #[command(subcommand)]
         command: FilingsCommand,
+    },
+    /// Collect quarterly BEA estimates and inspect their release history.
+    GdpHistory {
+        #[command(subcommand)]
+        command: GdpHistoryCommand,
     },
     /// Run and replay explicitly declared systemic scenarios.
     Scenario {
@@ -324,6 +332,28 @@ enum FedBorrowingCommand {
         /// Use the archive's receipt times instead of historical publication times.
         #[arg(long)]
         local_receipt: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum GdpHistoryCommand {
+    /// Fetch and verify the official BEA workbook.
+    Refresh,
+    /// Add an official BEA workbook or a verified copy saved from the browser.
+    Import { file: PathBuf },
+    /// List the BEA estimates visible by a date or UTC timestamp.
+    Status {
+        #[arg(long)]
+        cutoff: Option<String>,
+        /// Show the release history for this quarter, for example 2024Q1.
+        #[arg(long)]
+        quarter: Option<String>,
+        /// Use when this workspace first received each estimate.
+        #[arg(long)]
+        local_receipt: bool,
+        /// Save the selected view as CSV.
+        #[arg(long)]
+        csv: Option<PathBuf>,
     },
 }
 
@@ -951,6 +981,37 @@ fn main() -> Result<()> {
                     output.as_deref(),
                 ),
                 Some(Command::Monitor { command }) => monitor(&db, command),
+                Some(Command::GdpHistory { command }) => match command {
+                    GdpHistoryCommand::Refresh => {
+                        print_json(&bea_data::summary(&bea_data::refresh(&db)?))
+                    }
+                    GdpHistoryCommand::Import { file } => {
+                        print_json(&bea_data::summary(&bea_data::import(&db, &file)?))
+                    }
+                    GdpHistoryCommand::Status {
+                        cutoff,
+                        quarter,
+                        local_receipt,
+                        csv,
+                    } => {
+                        let cutoff = cutoff
+                            .as_deref()
+                            .map(parse_cutoff)
+                            .transpose()?
+                            .unwrap_or_else(Utc::now);
+                        let clock = if local_receipt {
+                            beacon_core::bea::Clock::Local
+                        } else {
+                            beacon_core::bea::Clock::Public
+                        };
+                        let archive = Store::readonly_bea(&db)?;
+                        let view = archive.as_of(cutoff, clock, quarter.as_deref())?;
+                        if let Some(path) = csv {
+                            export::write_bytes(view.csv()?.as_bytes(), &path)?;
+                        }
+                        print_json(&view)
+                    }
+                },
                 Some(Command::News { command }) => match command {
                     NewsCommand::Status { cutoff } => {
                         let cutoff = cutoff.as_deref().map(parse_cutoff).transpose()?;
