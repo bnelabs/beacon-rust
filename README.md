@@ -67,7 +67,7 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 **European bank holdings**
 
-![The portfolio calculation on a phone showing six retained banks, seven missing positions, and which bank meets the French holdings threshold](assets/screenshots/browser-portfolio-iphone.jpg)
+![The portfolio calculation on a phone with separate inputs and result exports, six retained banks, seven missing positions, and the French holdings threshold](assets/screenshots/browser-portfolio-iphone.jpg)
 
 **Clearing on Apple Silicon**
 
@@ -165,6 +165,8 @@ Open **Models → Price change from selling → Open scenario calibration** to e
 ## Connect an assistant
 
 Use **Connections → Connect a command-line assistant (MCP)** to copy setup for Codex, Claude Code, Antigravity CLI or OpenCode. Sign in within that client using the account or plan you already use. Ask it to run the March 2023 baseline and France funding freeze. The tool receipt shows the calculation and its checksum. You can also grant the local assistant access to read monitoring or to refresh feeds and change rules.
+
+Connected assistants can run seven scenario calculations and verify saved results. Use **Save inputs** to move a case between the Mac app and browser with its settings. The tools return the same calculation summary and checksums on both platforms. [Scenario tools and file formats](docs/model-tools.md#run-and-verify-scenarios-with-an-assistant)
 
 From the browser, **Connections → Use Codex on this Mac** lets you run a task through the same Mac's signed-in Codex command-line app. Start the companion from the unzipped app and enter the address and connection code it displays. The browser shows the BEACON tool results alongside the answer. [Browser companion setup](docs/model-tools.md#use-a-signed-in-cli-from-the-browser)
 

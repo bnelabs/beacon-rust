@@ -21,6 +21,21 @@ beacon scenario replay-fire-sale scenario-result.json
 
 Use **Scenarios → Portfolio overlap** to compare positions published by the European Banking Authority or import your own portfolio file. Change the position group and minimum share to see who meets the rule. Save a full JSON report or the pair comparisons as CSV. The signed-in assistant's `run_portfolio_overlap` tool accepts a position group and minimum percent. Choose a local file in **Connections** or pass `--portfolio-file` and ask the assistant to use the selected file. In the browser, choose portfolio overlap when attaching calculation inputs. [Study and file format notes](../examples/eba-june-2025/)
 
+## Run and verify scenarios with an assistant
+
+`run_scenario` on Mac and `beacon_calculate_scenario` in the browser use the same calculations. Choose payment priority, forced sales, funding feedback, balance-sheet stress, estimated exposures, price impact, or portfolio overlap. Each tool returns a summary with the input checksum and a checksum of the complete calculation report. Balance-sheet results include the rule edition and count unavailable ratios. Estimated exposures carry their data origin.
+
+Choose **Save inputs** after a calculation. On Mac, **Scenarios → Open saved inputs** reruns those settings. To use the case with a Mac assistant, select it under **Connections → Choose files for calculations → Choose scenario case** and ask the assistant to run it. The command-line tool can run the same file directly or make it available to Codex, Claude Code, Antigravity CLI or OpenCode.
+
+```sh
+beacon scenario run-case beacon-scenario-inputs.json > result.json
+beacon mcp --scenario-case beacon-scenario-inputs.json
+```
+
+Call `run_scenario` with `{"use_selected_case":true}` to use the selected file, or supply a `method` and inline `input_json` and optional settings in a tool call. Case files carry `schema_version` set to `1`, the `method`, the `input`, and optional `settings` and `saved_fit` objects. The selected file stays local. The assistant receives the calculation summary. [Tool discovery and call format](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
+
+Use **Save result** for replay. Pass the result JSON and method to `verify_scenario` on Mac or `beacon_verify_scenario` in a browser that supports connected tools. Both rerun the calculation and check the saved results and their inputs. The MCP and browser tools accept inline reports up to 512 KiB. The command-line replay commands and the browser's **Workspaces** page open full report files. [Scenario formats and examples](scenarios.md)
+
 ## Run the archived forecast study
 
 Open **Models → Forecasts across three indicators** or **Forecast study** in the browser. Save the result as JSON and use its `input` object with the local `fit_forecast_study` tool. The browser offers **Save input JSON** for its `beacon_fit_forecast_study` tool. Both fit the provided archives offline and return the input checksum, method errors, range coverage, and source receipts. [Study and source files](reviews/multisource-forecast.md)

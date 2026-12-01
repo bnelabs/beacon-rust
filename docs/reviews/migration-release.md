@@ -229,4 +229,8 @@ The release added four dated US repo feeds. The Apple Silicon suite passed on th
 
 The tagged build passed the Apple Silicon suite, checks against BEACON 6.2.4 and hosted benchmarks. A fresh extraction on an M1 Air reproduced the new funding model results from the Linux CLI and the public browser. The separate public-download job verified the published zip, launched it in a fresh macOS account and replayed the offline clearing check. The archive SHA-256 is `e093031858288ef620c8d3e904fb41b056c9b4f19c8876f2aea8301d342ff0d1`. Developer ID signing and notarization remain open. [Funding model and replay](repo-funding-model.md) · [Public download and launch](https://github.com/bnelabs/beacon-rust/actions/runs/46625522398) · [Release](https://github.com/bnelabs/beacon-rust/releases/tag/v0.25.0)
 
+## 0.26.0 preview
+
+The tagged revision passed the hosted suite on an arm64 macOS 26 runner. The published ZIP matched the tested archive. A separate hosted Mac downloaded it without authentication, opened it in an empty workspace account, and checked offline clearing and replay. The archive SHA-256 is `6849db74de7b792c02dad176c05f5b829c48910f1b752bd76625471d7fa015d9`. On the M1 Air the bundled CLI reproduced the public browser's portfolio case from its exported inputs. Developer ID signing and notarization remain open. [Public launch check](https://github.com/bnelabs/beacon-rust/actions/runs/46630770278) · [Exact scenario checks](scenario-depth.md#scenario-tools-and-saved-inputs) · [Release](https://github.com/bnelabs/beacon-rust/releases/tag/v0.26.0)
+
 **Release decision.** The preview passed. Developer ID distribution still needs the organization’s signing credentials. [Distribution setup](../macos-distribution.md)
