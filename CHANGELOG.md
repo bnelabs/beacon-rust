@@ -8,6 +8,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 - Put the release type first in the repo selector. Round dollar amounts in the monitoring summary to three decimal places.
 
+## [0.27.0] - 2026-12-01
+
+### Added
+
+- Check how the fitted isolation forest responds to a higher borrowing premium and lower volume on the same scored date. Compare the separate and combined effects and show the combined check on the map.
+- Save scenario input files in the calculation queue. Cancel, retry, restore and reopen the verified results in the original scenario view.
+
 ## [0.26.0] - 2026-12-01
 
 ### Added

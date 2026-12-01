@@ -122,6 +122,10 @@ enum Request {
         market: liquidity::Market,
         day: NaiveDate,
     },
+    TestFundingShock {
+        input: Box<liquidity::Input>,
+        settings: liquidity::shock::Settings,
+    },
     CompareWeeklyFunding {
         funding: Box<liquidity::Report>,
         borrowing: Box<primary_credit::Archive>,
@@ -570,6 +574,9 @@ fn run(request: Request) -> Result<Value> {
         Request::ReplayLiquidity { report } => serde_json::to_value(report.replay()?)?,
         Request::ExplainLiquidity { input, market, day } => {
             serde_json::to_value(liquidity::explain(&input, market, day)?)?
+        }
+        Request::TestFundingShock { input, settings } => {
+            serde_json::to_value(liquidity::shock::evaluate(&input, settings)?)?
         }
         Request::CompareWeeklyFunding { funding, borrowing } => {
             use liquidity::weekly::{Input, Report};

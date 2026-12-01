@@ -1,7 +1,8 @@
 use anyhow::{Context, Result, ensure};
 use beacon_core::{
-    Assumptions, Dataset, EndowmentOverride, Run, parse_cutoff,
-    queue::{Entry, Job, Request, State, run_sha256},
+    Assumptions, Dataset, EndowmentOverride, parse_cutoff,
+    queue::{Entry, Job, Output, Replayed, Request, State},
+    scenario::Case,
 };
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -15,6 +16,10 @@ pub(super) enum Command {
         dataset: Box<Dataset>,
         cutoff: String,
         starting_cash: Option<EndowmentOverride>,
+    },
+    AddScenario {
+        entries: Vec<Entry>,
+        case: Box<Case>,
     },
     Retry {
         entries: Vec<Entry>,
@@ -35,8 +40,11 @@ pub(super) enum Command {
     Finish {
         job: Box<Job>,
         started: DateTime<Utc>,
-        result: Option<Box<Run>>,
+        result: Option<Output>,
         failure: Option<String>,
+    },
+    Result {
+        job: Box<Job>,
     },
 }
 
@@ -54,6 +62,11 @@ pub(super) fn run(command: Command) -> Result<Value> {
                     endowment_override: starting_cash,
                 },
             )?;
+            let key = format!("request:{}", request.sha256()?);
+            add(&entries, key, request, None)?
+        }
+        Command::AddScenario { entries, case } => {
+            let request = Request::scenario(*case)?;
             let key = format!("request:{}", request.sha256()?);
             add(&entries, key, request, None)?
         }
@@ -101,9 +114,7 @@ pub(super) fn run(command: Command) -> Result<Value> {
             };
             serde_json::to_value(job)?
         }
-        Command::Calculate { request } => {
-            serde_json::to_value(Run::new(request.inputs, request.assumptions)?)?
-        }
+        Command::Calculate { request } => serde_json::to_value(request.calculate()?)?,
         Command::Finish {
             mut job,
             started,
@@ -117,8 +128,12 @@ pub(super) fn run(command: Command) -> Result<Value> {
             let finished_at = Utc::now().max(started);
             job.entry.state = match (result, failure) {
                 (Some(result), None) => {
-                    let result = result.replay()?;
-                    let result_sha256 = run_sha256(&result)?;
+                    let result = match result {
+                        Output::Clearing(run) => Output::Clearing(Box::new(run.replay()?)),
+                        scenario @ Output::Scenario(_) => scenario,
+                    };
+                    result.verify_for(&job.request)?;
+                    let result_sha256 = result.sha256()?;
                     job.result = Some(result);
                     State::Completed {
                         started_at: started,
@@ -136,6 +151,10 @@ pub(super) fn run(command: Command) -> Result<Value> {
             job.verify()?;
             serde_json::to_value(job)?
         }
+        Command::Result { job } => match job.replay()? {
+            Replayed::Clearing(report) => json!({"report": report}),
+            Replayed::Scenario { method, report } => json!({"method": method, "report": report}),
+        },
     })
 }
 
@@ -156,13 +175,15 @@ fn add(entries: &[Entry], key: String, request: Request, retry_of: Option<u64>) 
         .checked_add(1)
         .filter(|&id| id <= 9_007_199_254_740_991)
         .context("Cannot create another browser job ID.")?;
+    let (title, cutoff, scenario_method) = request.description();
     let job = Job {
         entry: Entry {
             id,
             idempotency_key: key,
             request_sha256,
-            dataset_title: request.inputs.manifest.title.clone(),
-            cutoff: request.inputs.as_of,
+            dataset_title: title.to_owned(),
+            cutoff,
+            scenario_method,
             created_at: Utc::now(),
             retry_of,
             state: State::Queued,

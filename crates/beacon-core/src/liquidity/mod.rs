@@ -2,6 +2,7 @@
 pub mod isolation;
 mod patterns;
 pub mod repo;
+pub mod shock;
 mod sources;
 mod sterling;
 pub mod weekly;

@@ -1,5 +1,6 @@
 use super::*;
 use chrono::{Days, Utc};
+use std::fmt::Write as _;
 
 const STERLING_HEADER: &str = "DATE,IUDSOIA,IUDZLS6,IUDZLS7,IUDZLS8,IUDZLS9,IUDZLT2,IUDBEDR";
 
@@ -286,4 +287,116 @@ fn nyfed_can_withhold_percentiles_while_publishing_the_median_and_volume() {
     assert_eq!(batch.observations[0].value, Some(2.49));
     assert_eq!(batch.observations[1].value, None);
     assert_eq!(batch.observations[2].value, Some(1136.0));
+}
+
+#[test]
+fn shock_rescores_the_held_out_pattern_with_the_original_alert_level() {
+    let selection = Selection {
+        from: date(2022, 1, 1),
+        through: date(2023, 11, 30),
+        markets: vec![Market::UnitedKingdom],
+    };
+    let mut raw = format!("{STERLING_HEADER}\n");
+    for (index, day) in selection
+        .from
+        .iter_days()
+        .take_while(|&day| day <= selection.through)
+        .enumerate()
+    {
+        if matches!(day.weekday(), chrono::Weekday::Sat | chrono::Weekday::Sun) {
+            continue;
+        }
+        let rate = 2.0 + (index % 13) as f64 / 100.0;
+        let volume = 60_000 + index % 11 * 100;
+        writeln!(
+            raw,
+            "{},{rate},1.80,1.95,2.15,2.30,{volume},2.00",
+            day.format("%d %b %Y")
+        )
+        .unwrap();
+    }
+    let part = plan(&selection).unwrap()[0].part;
+    let input = Input {
+        selection,
+        batches: vec![
+            Batch::collect(
+                part,
+                raw.as_bytes(),
+                crate::parse_cutoff("2023-12-04").unwrap(),
+            )
+            .unwrap(),
+        ],
+        repo_balances: None,
+    };
+    let report = Report::fit(input.clone()).unwrap();
+    let forest = report.markets[0].isolation.as_ref().unwrap();
+    let observed = forest.scores.last().unwrap();
+    let settings = shock::Settings {
+        market: Market::UnitedKingdom,
+        day: observed.day,
+        widening_bps: 0.0,
+        volume_drop_percent: 0.0,
+        duration: shock::Duration::LastSession,
+    };
+    let unchanged = shock::evaluate(&input, settings).unwrap();
+    assert_eq!(unchanged.observed.score, observed.score);
+    assert_eq!(unchanged.observed.alert, observed.alert);
+    assert_eq!(unchanged.alert_above, forest.alert_levels[observed.fit]);
+    assert_eq!(unchanged.combined, unchanged.observed);
+    assert_eq!(unchanged.input_sha256, report.input_sha256);
+
+    let changed_settings = shock::Settings {
+        widening_bps: 100.0,
+        volume_drop_percent: 100.0,
+        duration: shock::Duration::AllThree,
+        ..settings
+    };
+    let changed = shock::evaluate(&input, changed_settings).unwrap();
+    assert_eq!(changed.observed, unchanged.observed);
+    assert_eq!(changed.alert_above, unchanged.alert_above);
+    assert!(changed.training_through < changed.calibration_through);
+    assert!(changed.calibration_through < changed.days[0]);
+    assert_eq!(changed.changes.len(), 3);
+    for change in &changed.changes {
+        assert_eq!(change.volume_after_vs_median_percent, -100.0);
+        assert!((change.premium_after_bps - change.premium_before_bps - 100.0).abs() < 1e-9);
+    }
+    assert_ne!(changed.rates_only.score, changed.volume_only.score);
+    assert_ne!(changed.combined.score, changed.observed.score);
+    let mut later = input.clone();
+    let target = date(2023, 10, 2);
+    let request = shock::Settings {
+        day: target,
+        ..changed_settings
+    };
+    let initial = shock::evaluate(&input, request).unwrap();
+    for row in &mut later.batches[0].observations {
+        if row.day > target && row.signal == Signal::SoniaVolume {
+            row.value = Some(70_000.0);
+        }
+    }
+    let mut after_later_revision = shock::evaluate(&later, request).unwrap();
+    assert_ne!(after_later_revision.input_sha256, initial.input_sha256);
+    after_later_revision.input_sha256 = initial.input_sha256.clone();
+    assert_eq!(after_later_revision, initial);
+    assert!(
+        shock::evaluate(
+            &input,
+            shock::Settings {
+                volume_drop_percent: 101.0,
+                ..settings
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        shock::evaluate(
+            &input,
+            shock::Settings {
+                day: date(2022, 1, 3),
+                ..settings
+            }
+        )
+        .is_err()
+    );
 }

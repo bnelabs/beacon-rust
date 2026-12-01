@@ -27,6 +27,18 @@ export const fundingInputs = {
   additionalProperties: false,
   required: ["from", "through", "markets"],
 };
+export const fundingShockInputs = {
+  type: "object",
+  properties: {
+    market: { type: "string", enum: Object.keys(names) },
+    day: { type: "string", description: "A scored trading date in YYYY-MM-DD." },
+    widening_bps: { type: "number", minimum: 0, maximum: 1000 },
+    volume_drop_percent: { type: "number", minimum: 0, maximum: 100 },
+    all_three: { type: "boolean", description: "Apply both changes to all three sessions instead of the final session only." },
+  },
+  additionalProperties: false,
+  required: ["market", "day", "widening_bps", "volume_drop_percent"],
+};
 const reasons = {
   missing: "Required observations missing",
   contingency: "ECB contingency calculation",
@@ -297,6 +309,9 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   const canvas = get("map");
   const view = get("view");
   const buildLabel = submit.textContent.trim();
+  const shockForm = get("shock-form");
+  const shockMarket = get("shock-market");
+  const shockStatus = get("shock-status");
   const today = new Date().toISOString().slice(0, 10);
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   get("from").max = yesterday;
@@ -313,8 +328,25 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   let running;
   let resume;
   let revision = 0;
+  let shockRevision = 0;
+  let shockResult;
 
   const mapDates = () => view.value === "repo" ? repoDates : dates;
+
+  async function testFundingShock({ market, day, widening_bps, volume_drop_percent, all_three }) {
+    const workspace = currentWorkspace();
+    const current = report ?? (await readWorkspace(workspace)).liquidity_report;
+    if (!current || workspace !== currentWorkspace()) throw Error("Open a funding report in this workspace first.");
+    const result = await run({
+      action: "test_funding_shock",
+      input: current.input,
+      settings: { market, day, widening_bps, volume_drop_percent, duration: all_three ? "all_three" : "last_session" },
+    });
+    if (workspace !== currentWorkspace() || result.input_sha256 !== current.input_sha256) {
+      throw Error("The workspace or the saved input checksum changed.");
+    }
+    return result;
+  }
 
   function status(message, error = false) {
     readout.classList.toggle("error", error);
@@ -322,6 +354,10 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   }
 
   function draw() {
+    const mappedShock = view.value === "isolation" && get("shock-map").checked ? shockResult : undefined;
+    const note = get("shock-map-note");
+    note.hidden = !mappedShock;
+    note.textContent = mappedShock ? "Map shows the combined test for " + names[mappedShock.settings.market] + "." : "";
     if (!outlines) return;
     if (view.value === "repo") {
       const score = repoComparison?.scores.find(({ days }) => days.at(-1) === calendar.value);
@@ -329,12 +365,31 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       return;
     }
     showMap(canvas, outlines, rows.map(({ market, session, pattern, isolation }) =>
-      ({ market, session: { daily: session, pattern, isolation }[view.value] })));
+      ({ market, session: mappedShock?.settings.market === market
+        ? mappedShock.combined : { daily: session, pattern, isolation }[view.value] })));
+  }
+
+  function resetShock() {
+    shockRevision++;
+    shockResult = undefined;
+    get("shock-map").checked = false;
+    get("shock-result").hidden = true;
+    get("shock-map-note").hidden = true;
+    shockStatus.textContent = "";
+    shockStatus.classList.remove("error");
   }
 
   function setDay(value) {
     calendar.value = value;
     if (!report) return;
+    resetShock();
+    const available = view.value === "isolation"
+      ? report.markets.filter(({ isolation }) => isolation?.scores.some(({ day }) => day === value))
+      : [];
+    get("shock").hidden = available.length === 0;
+    const selected = shockMarket.value;
+    shockMarket.replaceChildren(...available.map(({ market }) => new Option(names[market], market)));
+    if (available.some(({ market }) => market === selected)) shockMarket.value = selected;
     get("previous").disabled = !mapDates().some((date) => date < value);
     get("next").disabled = !mapDates().some((date) => date > value);
     get("calendar").textContent = value ? "Trading date " + value + ". Map locations represent whole markets."
@@ -392,7 +447,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       + (next.input.batches.length + (repoComparison?.sources.length ?? 0)) + " batches · " + from + " to " + through;
     get("training-summary").replaceChildren(...next.markets.map(({ market, features, isolation, sessions }) => {
       const detail = isolation?.scores.length
-        ? number.format(isolation.alert_levels.length) + " forest fits · " + number.format(isolation.scores.length) + " later sessions compared"
+        ? number.format(isolation.alert_levels.length) + " fits with " + isolation.trees + " trees each · " + number.format(isolation.scores.length) + " later sessions compared"
         : number.format(sessions.length) + " later sessions scored by single-session matching";
       const row = item("li");
       row.append(item("strong", names[market]), " · " + features.length + " signals · " + detail);
@@ -642,6 +697,54 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     }
   });
 
+  shockForm.addEventListener("input", () => {
+    resetShock();
+    draw();
+  });
+  shockForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    resetShock();
+    const attempt = shockRevision;
+    const button = get("shock-run");
+    button.disabled = true;
+    draw();
+    shockStatus.textContent = "Checking the fitted model…";
+    try {
+      const result = await testFundingShock({
+        market: shockMarket.value, day: calendar.value,
+        widening_bps: get("shock-rate").valueAsNumber,
+        volume_drop_percent: get("shock-volume").valueAsNumber,
+        all_three: get("shock-duration").value === "all_three",
+      });
+      if (attempt !== shockRevision) return;
+      shockResult = result;
+      get("shock-threshold").textContent = "Unusual above " + result.alert_above.toFixed(4) +
+        ". The alert level was set using data through " + result.calibration_through + ".";
+      get("shock-scores").replaceChildren(...[
+        ["Observed", result.observed],
+        ["Higher premium", result.rates_only],
+        ["Lower volume", result.volume_only],
+        ["Both changes", result.combined],
+      ].flatMap(([label, reading]) => [
+        item("dt", label), item("dd", reading.score.toFixed(4) + (reading.alert ? " · Unusual" : " · Within range")),
+      ]));
+      get("shock-result").hidden = false;
+      get("shock-map").checked = true;
+      shockStatus.textContent = "";
+      draw();
+    } catch (error) {
+      if (attempt !== shockRevision) return;
+      shockStatus.classList.add("error");
+      shockStatus.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  get("shock-map").addEventListener("change", draw);
+  get("shock-save").addEventListener("click", () => {
+    if (shockResult) download("beacon-funding-shock.json", JSON.stringify(shockResult), "application/json");
+  });
+
   get("stop").addEventListener("click", () => running?.abort());
   view.addEventListener("change", () => {
     setDay(view.value === "repo" && !repoDates.includes(calendar.value) ? repoDates.at(-1) ?? calendar.value : calendar.value);
@@ -716,7 +819,9 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   return {
     open,
     fitFunding,
+    testFundingShock,
     clear() {
+      resetShock();
       revision++;
       running?.abort();
       resume = undefined;

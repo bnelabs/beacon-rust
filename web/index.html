@@ -623,7 +623,10 @@
               <details>
                 <summary>Open saved inputs</summary>
                 <label>Saved scenario inputs (JSON) <input id="scenario-open-case" type="file" accept=".json"></label>
-                <button id="scenario-run-case" type="button">Run saved inputs</button>
+                <div class="actions">
+                  <button id="scenario-run-case" type="button">Run saved inputs</button>
+                  <button id="scenario-queue-case" type="button">Queue saved inputs</button>
+                </div>
               </details>
             </form>
             <p id="scenario-status" class="status" role="status"></p>
@@ -778,7 +781,7 @@
       <section id="liquidity" hidden>
         <header class="section-head">
           <h1>Liquidity stress</h1>
-          <p>Train on borrowing rates and trading volumes. Map unusual trading sessions and compare the models on the same dates.</p>
+          <p>Train a model on several funding signals across three trading sessions. Map unusual conditions and check how the model responds to a funding shock.</p>
           <div class="actions">
             <a href="#fed-borrowing" class="section-link">Check bank borrowing from the Fed</a>
             <a href="#weekly-funding" class="section-link">Compare weekly US funding</a>
@@ -812,7 +815,7 @@
             </details>
             <details>
               <summary>Method and model card</summary>
-              <p>Matching compares six US signals or five euro-area or UK signals with similar earlier observations. The isolation forest learns how those signals usually move together over three sessions.</p>
+              <p>Each isolation forest fits 128 trees to earlier three-session patterns, using six US funding signals or five euro-area or UK signals. The matching methods check the same dates.</p>
               <p>Earlier dates set the alert levels. Compare the three methods on the same historical dates. <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/funding-isolation-forest.md">Read the forest study</a></p>
               <p>The New York Fed, European Central Bank and Bank of England provide the source data. The calculation runs on your device. Historical data may include later corrections.</p>
               <p>Alert levels vary by market. The map covers wholesale funding conditions and uses one point per market.</p>
@@ -846,6 +849,34 @@
               </div>
               <p id="liquidity-calendar" class="quiet">Dates show trading sessions. See the market cards for data coverage.</p>
               <p id="liquidity-model-note" class="quiet" hidden>Research comparison · Each forest learns from earlier funding patterns. Another earlier period sets its alert level before it scores later sessions.</p>
+              <details id="liquidity-shock" class="result" hidden>
+                <summary>Test a funding shock</summary>
+                <p class="quiet">Change two inputs on this date and see how the same fitted model responds. The observed report keeps the published inputs.</p>
+                <form id="liquidity-shock-form">
+                  <div class="liquidity-dates">
+                    <label>Market <select id="liquidity-shock-market"></select></label>
+                    <label>Apply changes to <select id="liquidity-shock-duration">
+                      <option value="last_session">Selected session</option>
+                      <option value="all_three">All three sessions</option>
+                    </select></label>
+                    <label>Increase the borrowing premium (basis points)
+                      <input id="liquidity-shock-rate" type="number" inputmode="decimal" min="0" max="1000" step="any" value="25" required>
+                    </label>
+                    <label>Reduce trading volume (%)
+                      <input id="liquidity-shock-volume" type="number" inputmode="decimal" min="0" max="100" step="any" value="30" required>
+                    </label>
+                  </div>
+                  <button id="liquidity-shock-run" type="submit">Calculate shock response</button>
+                </form>
+                <p id="liquidity-shock-status" class="status" role="status"></p>
+                <div id="liquidity-shock-result" hidden>
+                  <p id="liquidity-shock-threshold" class="quiet"></p>
+                  <dl id="liquidity-shock-scores" class="liquidity-signals"></dl>
+                  <label class="liquidity-option"><input id="liquidity-shock-map" type="checkbox"> Show both changes on the map</label>
+                  <button id="liquidity-shock-save" type="button">Export shock check</button>
+                </div>
+              </details>
+              <p id="liquidity-shock-map-note" class="quiet" hidden></p>
               <canvas id="liquidity-map" width="640" height="260" aria-label="Wholesale funding map. Values and coverage are listed below."></canvas>
               <div class="liquidity-legend"><span><i class="stress"></i> Unusual</span><span><i></i> Within range</span><span><i class="missing"></i> No score</span></div>
               <div id="liquidity-day-results" class="liquidity-market-cards"></div>
@@ -948,7 +979,7 @@
 
       <section id="jobs" hidden>
         <header class="section-head">
-          <h1>Saved clearing jobs</h1>
+          <h1>Saved jobs</h1>
           <p>Keep the exact inputs for later, check a completed result, or retry a failed run.</p>
         </header>
         <div class="columns">
@@ -963,7 +994,7 @@
           </section>
           <aside aria-labelledby="queue-guide-title">
             <h2 id="queue-guide-title">Save a run</h2>
-            <p>Open a saved dataset in Import data, choose a cutoff, then select Save as a job. Jobs stay in the workspace when you close the page.</p>
+            <p>Open a saved dataset in Import data, choose a cutoff, then select Save as a job. In Scenarios you can also queue a saved input file. Jobs stay in the workspace when you close the page.</p>
             <a href="#data">Choose a dataset</a>
           </aside>
         </div>

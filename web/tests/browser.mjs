@@ -218,6 +218,40 @@ test("the browser trains both US forests on official data and reopens the compar
   const day = "2023-03-15";
   let expected;
   let limits;
+  let desktopShock;
+  async function checkShock(page, name) {
+    await page.getByLabel("Map view").selectOption("isolation");
+    await page.getByLabel("Market date").fill("2019-09-13");
+    const panel = page.locator("#liquidity-shock");
+    await panel.getByText("Test a funding shock", { exact: true }).click();
+    await panel.getByLabel("Apply changes to").selectOption("all_three");
+    await panel.getByRole("button", { name: "Calculate shock response" }).click();
+    const mapNote = page.locator("#liquidity-shock-map-note");
+    await page.getByText("Map shows the combined test for United States.", { exact: true }).waitFor();
+    const values = panel.locator("dd");
+    assert.equal(await values.count(), 4);
+    assert.ok(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
+    await panel.screenshot({ path: "dist/browser-review/funding-shock-" + name + ".png" });
+    const [saved] = await Promise.all([
+      page.waitForEvent("download"), panel.getByRole("button", { name: "Export shock check" }).click(),
+    ]);
+    const actual = JSON.parse(await readFile(await saved.path(), "utf8"));
+    const original = JSON.parse(buffer);
+    const forest = original.markets[0].isolation;
+    const observed = forest.scores.find(({ day }) => day === "2019-09-13");
+    assert.deepEqual(actual.observed, { score: observed.score, alert: observed.alert });
+    assert.equal(actual.alert_above, forest.alert_levels[observed.fit]);
+    assert.equal(actual.input_sha256, original.input_sha256);
+    assert.equal(actual.changes.length, 3);
+    assert.notEqual(actual.combined.score, actual.observed.score);
+    if (desktopShock) assert.deepEqual(actual, desktopShock);
+    else {
+      desktopShock = actual;
+      await writeFile("dist/browser-review/funding-shock.json", JSON.stringify(actual));
+    }
+    await panel.getByRole("checkbox", { name: "Show both changes on the map" }).uncheck();
+    await mapNote.waitFor({ state: "hidden" });
+  }
   async function checkDate(page) {
     await page.getByRole("heading", { name: "Funding stress map", exact: true }).waitFor();
     assert.equal(await page.getByLabel("Map view").inputValue(), "repo");
@@ -277,6 +311,7 @@ test("the browser trains both US forests on official data and reopens the compar
     await page.locator("#liquidity-day-results").getByText("No score", { exact: true }).waitFor();
     await checkDate(page);
     await page.screenshot({ path: "dist/browser-review/repo-model-desktop.png", fullPage: true });
+    await checkShock(page, "desktop");
     assert.deepEqual(errors, []);
     await writeFile("dist/browser-review/repo-model-report.json", buffer);
   } finally {
@@ -298,6 +333,7 @@ test("the browser trains both US forests on official data and reopens the compar
       await page.reload();
       const card = await checkDate(page);
       await card.screenshot({ path: "dist/browser-review/repo-model-" + file + ".png" });
+      await checkShock(page, file);
       assert.deepEqual(errors, []);
     } finally {
       await mobile.close();
@@ -347,7 +383,7 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
       const label = market.market === "us" ? "United States" : "Euro area";
       assert.equal(await summary.locator("li").filter({ hasText: label }).textContent(),
         label + " · " + market.features.length + " signals · " + market.isolation.alert_levels.length
-        + " forest fits · " + market.isolation.scores.length.toLocaleString("en-US") + " later sessions compared");
+        + " fits with " + market.isolation.trees + " trees each · " + market.isolation.scores.length.toLocaleString("en-US") + " later sessions compared");
       assert.ok(market.sessions.length > 100);
       assert.ok(market.fits.every((entry) =>
         entry.training_through < entry.calibration_from && entry.calibration_through < entry.first_score));
@@ -1408,6 +1444,22 @@ test("the EBA source opens a portfolio calculation and exports and replays on a 
     await page.getByRole("button", { name: "Run saved inputs", exact: true }).click();
     await page.getByText("Saved scenario inputs recalculated.", { exact: true }).waitFor();
     assert.equal(await chooser.inputValue(), "portfolio_overlap");
+    assert.deepEqual(JSON.parse(await readDownload("Save result")), JSON.parse(exported));
+
+    await page.getByRole("button", { name: "Queue saved inputs", exact: true }).click();
+    await page.getByRole("heading", { name: "Saved jobs", exact: true }).waitFor();
+    const jobs = page.locator("#queue-list");
+    const first = jobs.locator("article").filter({ hasText: "Job 1 · Portfolio overlap" });
+    await first.getByRole("button", { name: "Cancel job" }).click();
+    await first.getByText(/Canceled.*saved scenario inputs/).waitFor();
+    await first.getByRole("button", { name: "Retry job" }).click();
+    const retry = jobs.locator("article").filter({ hasText: "Job 2 · Portfolio overlap" });
+    await retry.getByText(/Queued.*saved scenario inputs/).waitFor();
+    await page.reload();
+    await retry.getByText(/Queued.*saved scenario inputs/).waitFor();
+    await page.getByRole("button", { name: "Process queued jobs" }).click();
+    await retry.getByRole("button", { name: "View result" }).click();
+    await page.getByText(/0 institutions hold.*100% cutoff/).waitFor();
     assert.deepEqual(JSON.parse(await readDownload("Save result")), JSON.parse(exported));
 
     await page.getByRole("link", { name: "Workspaces", exact: true }).click();

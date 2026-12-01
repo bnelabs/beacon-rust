@@ -183,6 +183,30 @@ test("saved jobs keep exact inputs and fence results from canceled attempts", ()
   assert.equal(run({ action: "verify_backup", archive }).state.clearing_jobs.length, 2);
 });
 
+test("a saved EBA scenario uses the same queue and opens the original calculation", () => {
+  const method = "portfolio_overlap";
+  const report = run({ action: "scenario", kind: method });
+  const saved = run({ action: "scenario_inputs", kind: method, report });
+  const queue = (operation, args) => run({ action: "queue", operation, ...args });
+  const { job } = queue("add_scenario", { entries: [], case: saved });
+  assert.equal(job.entry.scenario_method, method);
+  assert.equal(job.entry.cutoff, undefined);
+  assert.equal(queue("add_scenario", { entries: [job.entry], case: saved }).existing, job.entry.id);
+  const started = queue("start", { job });
+  const canceled = queue("cancel", { job: started });
+  const result = queue("calculate", { request: job.request });
+  assert.deepEqual(result.report, report);
+  assert.equal(queue("finish", { job: canceled, started: started.entry.state.started_at, result }), null);
+  const copy = queue("retry", { entries: [canceled.entry], original: canceled }).job;
+  const retried = queue("start", { job: copy });
+  assert.throws(() => queue("finish", { job: retried, started: retried.entry.state.started_at,
+    result: { ...result, case_sha256: "0".repeat(64) } }), /does not match the saved job inputs/);
+  const completed = queue("finish", { job: retried, started: retried.entry.state.started_at, result });
+  const archive = run({ action: "backup", state: { datasets: [], monitoring: [], clearing_jobs: [canceled, completed] } });
+  const restored = run({ action: "verify_backup", archive }).state.clearing_jobs.at(-1);
+  assert.deepEqual(queue("result", { job: restored }), { method, report });
+});
+
 test("the browser imports portable snapshots, exposures and job attachments", () => {
   const read = (kind, name) => readFileSync(new URL("../../fixtures/legacy-" + kind + "/" + name, import.meta.url));
   const expected = [["snapshot", "panel.csv", "legacy"], ["exposure", "matrix.csv", "legacy_exposures"], ["job", "summary.json", "legacy_jobs"]];

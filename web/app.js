@@ -13,7 +13,7 @@ import { gdpHistory } from "./bea.js";
 import { bankFailures } from "./bank-failures.js";
 import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
-import { fundingInputs, liquidityWorkbench } from "./liquidity.js";
+import { fundingInputs, fundingShockInputs, liquidityWorkbench } from "./liquidity.js";
 import { outlookStudy } from "./outlook.js";
 import { monthlyWorkbench } from "./monthly.js";
 import { fedBorrowing } from "./fed-borrowing.js";
@@ -39,7 +39,7 @@ const releases = releaseHistory({ run, currentWorkspace: () => workspaceId, perf
 const filings = filingHistory({ run, currentWorkspace: () => workspaceId, perform });
 const gdp = gdpHistory({ run, download, perform, currentWorkspace: () => workspaceId });
 const failures = bankFailures({ run, download, perform, currentWorkspace: () => workspaceId });
-const queue = jobQueue({ run, currentWorkspace: () => workspaceId, perform, status, showResult: showDataResult });
+const queue = jobQueue({ run, currentWorkspace: () => workspaceId, perform, status, showResult: showJobResult });
 const archives = legacyArchives({ run, currentWorkspace: () => workspaceId, perform, download });
 const dataMap = networkPanel(get("data-map"), run);
 const studyMap = networkPanel(get("study-map"), run, true);
@@ -549,15 +549,45 @@ get("scenario-run-case").addEventListener("click", ({ currentTarget }) => {
     const kind = saved.method;
     const fitCheck = kind === "price_fit" ? await run({ action: "check_price_fit", report }) : undefined;
     if (revision !== scenarioRun) return;
-    if (scenarioKind !== kind) {
-      const method = get("method");
-      method.value = kind;
-      method.dispatchEvent(new Event("change"));
-    }
-    showScenario(kind, report, fitCheck);
+    openScenarioResult(kind, report, fitCheck);
     return "Saved scenario inputs recalculated.";
   }, currentTarget);
 });
+
+get("scenario-queue-case").addEventListener("click", ({ currentTarget }) => {
+  const workspace = workspaceId;
+  void perform("scenario-status", "Saving the exact scenario inputs…", async () => {
+    const saved = await fileJson("scenario-open-case");
+    const id = await queue.addScenario(workspace, saved);
+    if (workspaceId !== workspace) return;
+    location.hash = "jobs";
+    status("queue-status", "Job " + id + " saved with these inputs.");
+    return "";
+  }, currentTarget);
+});
+
+async function showJobResult({ method, report }, workspace) {
+  if (!method) {
+    showDataResult(report);
+    location.hash = "data";
+    requestAnimationFrame(() => get("data-result").scrollIntoView());
+    return;
+  }
+  const fitCheck = method === "price_fit" ? await run({ action: "check_price_fit", report }) : undefined;
+  if (workspaceId !== workspace) return;
+  openScenarioResult(method, report, fitCheck);
+  location.hash = "scenarios";
+  requestAnimationFrame(() => get("scenario-result").scrollIntoView());
+}
+
+function openScenarioResult(kind, report, fitCheck) {
+  if (scenarioKind !== kind) {
+    const method = get("method");
+    method.value = kind;
+    method.dispatchEvent(new Event("change"));
+  }
+  showScenario(kind, report, fitCheck);
+}
 
 function showScenario(kind, report, fitCheck) {
   reports.set("scenario", report);
@@ -748,6 +778,12 @@ async function registerPublicTools(context) {
     inputSchema: fundingInputs,
     annotations: { readOnlyHint: true, untrustedContentHint: false },
     execute: async (input) => reply(await liquidity.fitFunding(input)),
+  }, {
+    name: "beacon_test_funding_shock",
+    description: "Compare a higher borrowing premium and lower volume on a scored date in the current funding report. Returns separate and combined scores using the same fitted forest and alert level.",
+    inputSchema: fundingShockInputs,
+    annotations: { readOnlyHint: true, untrustedContentHint: false },
+    execute: async (input) => reply(await liquidity.testFundingShock(input)),
   }, {
     name: "beacon_calculate_scenario",
     description: "Run a BEACON scenario or fit price impact using the supplied JSON input. Returns calculation checksums and a result summary.",

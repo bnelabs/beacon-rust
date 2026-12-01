@@ -40,7 +40,7 @@ An Apple Silicon app for checking financial data, seeing what was known on a cho
 | **Monitoring** | Refresh official rates, credit measures and US consumer prices. Set a refresh schedule while the workspace is open. Review cached values, threshold alerts and Federal Reserve releases offline. |
 | **Scenarios** | Compare payment priority, forced sales, funding stress, regulatory measures and scenarios with estimated links. Replay results with the original inputs and settings. |
 | **Models** | Fit how sales affect a price, compare errors on later sales, verify a saved fit and read model cards. |
-| **Jobs and Workspace** | Save and replay clearing jobs, bring in supported BEACON 6.2.4 exports, and verify or restore a portable workspace backup. |
+| **Jobs and Workspace** | Save and replay clearing and scenario jobs, bring in supported BEACON 6.2.4 exports, and verify or restore a portable workspace backup. |
 | **Connections** | Let a model you select call BEACON's local calculations. Browse Hugging Face or connect the assistant you already use. |
 
 The [scenario guide](docs/scenarios.md) explains what each calculation needs. The [capability review](docs/capability-parity.md) tracks original workflows that are still being migrated.
