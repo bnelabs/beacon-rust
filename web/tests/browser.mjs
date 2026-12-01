@@ -471,7 +471,7 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
       const reply = await tools.beacon_run_march_2023_study.execute({ scenario: "france_funding_freeze" });
       return [Object.keys(tools).sort(), JSON.parse(reply.content[0].text)];
     });
-    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_forecast_study", "beacon_fit_funding", "beacon_read_model_cards", "beacon_run_march_2023_study"]);
+    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_forecast_study", "beacon_fit_funding", "beacon_preview_source", "beacon_read_model_cards", "beacon_run_march_2023_study"]);
     assert.equal(assisted.result.institutions.filter((row) => row.defaulted).length, 8);
     const history = await readFile("fixtures/fire-sale/calibration.json", "utf8");
     const fitted = await page.evaluate(async (input_json) => {
@@ -1197,3 +1197,147 @@ for (const [phone, engine] of [["iPhone 15", webkit], ["Pixel 7", chromium]]) {
     timeout: 75_000, skip: !process.env.BEACON_OUTLOOK_BOOKS,
   }, () => checkOutlookOnPhone(phone, engine));
 }
+
+async function exportSourceView(page) {
+  const [file] = await Promise.all([
+    page.waitForEvent("download"), page.getByRole("button", { name: "Save JSON", exact: true }).click(),
+  ]);
+  return JSON.parse(await readFile(await file.path(), "utf8"));
+}
+
+test("a custom CSV feed on Android preserves revisions, refuses drift and keeps keys out of the workspace", {
+  timeout: 65_000,
+}, async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext(devices["Pixel 7"]);
+    await context.addInitScript(() => {
+      window.testSourceTools = {};
+      Object.defineProperty(document, "modelContext", {
+        value: { registerTool: async (tool) => { window.testSourceTools[tool.name] = tool; } },
+      });
+    });
+    const endpoint = "https://data.example.org/monthly.csv";
+    const base = "date,rate,unit\n2024-01-31,5.411,percent\n2024-03-31,,percent\n";
+    let response = base;
+    const requests = [];
+    await context.route(endpoint, async (route) => {
+      const cors = {
+        "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, OPTIONS",
+        "Access-Control-Allow-Headers": "X-API-Key", "Content-Type": "text/csv",
+      };
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+      requests.push(route.request().headers()["x-api-key"]);
+      await route.fulfill({ headers: cors, body: response });
+    });
+    const page = await context.newPage();
+    await page.goto(url + "#sources");
+    await page.getByRole("link", { name: "Connect a CSV or JSON feed" }).click();
+    await page.getByRole("button", { name: "Set up a different source" }).click();
+    for (const [field, contents] of [
+      ["title", "My monthly rate"], ["endpoint", endpoint], ["id", "my-monthly-rate"],
+      ["provider", "Review-Provider"], ["series_key", "Review/Monthly/Rate"], ["value_field", "rate"],
+    ]) {
+      await page.locator("#owned-" + field).fill(contents);
+    }
+    await page.getByLabel("Format", { exact: true }).selectOption("csv");
+    await page.getByText("Verify the provider's unit field (optional)", { exact: true }).click();
+    await page.getByLabel("Unit field", { exact: true }).fill("unit");
+    await page.getByLabel("Expected unit", { exact: true }).fill("percent");
+    await page.getByText("Access key for the next request (optional)", { exact: true }).click();
+    await page.getByLabel("Key type").selectOption("api-key");
+    await page.getByLabel("Access key", { exact: true }).fill("review-only-key");
+    await page.getByRole("button", { name: "Preview source", exact: true }).click();
+    await page.getByText(/2 of 2 rows selected · 1 blank value/).waitFor();
+    await page.getByText("1 unreported periods inside the date range", { exact: true }).waitFor();
+    assert.deepEqual(requests, ["review-only-key"]);
+    assert.equal(await page.getByLabel("Access key", { exact: true }).inputValue(), "");
+    assert.equal(await page.locator("#owned-saved").isVisible(), false);
+    await page.getByRole("button", { name: "Save this source and data" }).click();
+    await page.getByText("2 saved dates · 1 blank values").waitFor();
+    const initial = await exportSourceView(page);
+    const previewReceipt = await page.evaluate(async ([settings_json, response]) => {
+      const { content } = await window.testSourceTools.beacon_preview_source.execute({ settings_json, response });
+      return JSON.parse(content[0].text);
+    }, [JSON.stringify(initial.source), base]);
+    assert.equal(previewReceipt.response_sha256, initial.observations[0].response_sha256);
+
+    response = base.replace("2024-03-31,,", "2024-03-31,5.379,");
+    await page.getByRole("button", { name: "Refresh saved source" }).click();
+    await page.getByText("2 saved dates · 0 blank values").waitFor();
+    const revised = await exportSourceView(page);
+    assert.equal(revised.observations[1].observation.revision, 2);
+    assert.equal(revised.observations[0].first_seen_at, initial.observations[0].first_seen_at);
+    response = response.replace("5.379,percent", "5.379,bp");
+    await page.getByRole("button", { name: "Refresh saved source" }).click();
+    await page.getByText("Row 2 uses an unexpected unit.").waitFor();
+    assert.deepEqual((await exportSourceView(page)).observations, revised.observations);
+    assert.deepEqual(requests, ["review-only-key", undefined, undefined]);
+
+    await page.getByRole("link", { name: "Workspaces", exact: true }).click();
+    const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#backup").click()]);
+    const saved = await readFile(await file.path());
+    assert.ok(!saved.toString().includes("review-only-key"));
+    assert.equal(JSON.parse(saved).state.custom_sources[0].records.length, 3);
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    await page.reload();
+    await page.locator("#restore-file").setInputFiles({ name: "saved.beacon-backup", mimeType: "application/json", buffer: saved });
+    await page.locator("#restore-form button").click();
+    await page.getByText("Backup verified and opened as a separate workspace.").waitFor();
+    await page.goto(url + "#custom-sources");
+    await page.getByRole("heading", { name: "My monthly rate", exact: true }).waitFor();
+    await page.getByLabel("Known by (UTC)").fill(initial.cutoff);
+    await page.getByRole("button", { name: "View saved source" }).click();
+    await page.getByText("2 saved dates · 1 blank values").waitFor();
+    const reopened = await exportSourceView(page);
+    assert.equal(reopened.input_digest, initial.input_digest);
+    assert.deepEqual(reopened.observations, initial.observations);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("iPhone checks the live Treasury Bills feed, saves the preview and reopens the same data offline", {
+  timeout: 65_000, skip: process.env.REVIEW_CUSTOM_SOURCES !== "true",
+}, async () => {
+  const browser = await webkit.launch();
+  try {
+    const context = await browser.newContext(devices["iPhone 15"]);
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(url + "#custom-sources");
+    await page.getByRole("button", { name: "Use Treasury Bills settings" }).click();
+    await page.getByLabel("HTTPS data address").waitFor();
+    const endpoint = await page.getByLabel("HTTPS data address").inputValue();
+    const original = await fetch(endpoint, { signal: AbortSignal.timeout(12_000) });
+    assert.ok(original.ok);
+    const provider = await original.json();
+    assert.equal(provider.meta["total-pages"], 1);
+    await page.getByRole("button", { name: "Preview source", exact: true }).click();
+    await page.getByText(new RegExp(provider.data.length + " of " + provider.data.length + " rows selected · 0 blank")).waitFor();
+    assert.equal(await page.locator("#owned-saved").isVisible(), false);
+    await page.getByRole("button", { name: "Save this source and data" }).click();
+    await page.getByText(provider.data.length + " saved dates · 0 blank values").waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const first = await exportSourceView(page);
+    assert.deepEqual(first.observations.map(({ observation: row }) => [row.period, row.value]),
+      provider.data.map((row) => [row.record_date, Number(row.avg_interest_rate_amt)]));
+    assert.ok(first.observations.every(({ observation: row }) => row.unit === "percent" && row.published_at === null));
+    await page.getByRole("button", { name: "Refresh saved source" }).click();
+    await page.getByText("0 new or revised observations saved.", { exact: true }).waitFor();
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    await page.reload();
+    await page.getByText(provider.data.length + " saved dates · 0 blank values").waitFor();
+    const reopened = await exportSourceView(page);
+    assert.deepEqual(reopened.observations, first.observations);
+    assert.equal(reopened.unreported_periods, 0);
+    assert.deepEqual(errors, []);
+    await mkdir("dist/browser-review", { recursive: true });
+    await page.screenshot({ path: "dist/browser-review/custom-source-iphone.png", fullPage: true });
+  } finally {
+    await browser.close();
+  }
+});

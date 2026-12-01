@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::legacy::jobs::ArchivedJob;
 use crate::queue::Job;
-use crate::{Dataset, Result, bea, digest, filings, invalid, news};
+use crate::{Dataset, Result, bea, custom_source, digest, filings, invalid, news};
 use crate::{
     legacy::ImportedSnapshot, legacy::exposure::ImportedExposure, monitoring::MonitorHistory,
 };
@@ -40,6 +40,8 @@ pub struct State {
     pub filings: filings::History,
     #[serde(default, skip_serializing_if = "bea::Archive::is_empty")]
     pub bea: bea::Archive,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_sources: Vec<custom_source::History>,
 }
 
 impl Archive {
@@ -61,6 +63,9 @@ impl Archive {
             .legacy_jobs
             .sort_unstable_by(|a, b| a.archive_id.cmp(&b.archive_id));
         state.clearing_jobs.sort_unstable_by_key(|job| job.entry.id);
+        state
+            .custom_sources
+            .sort_unstable_by(|a, b| a.source().id.cmp(&b.source().id));
         state.validate()?;
         let content_sha256 = digest(&(VERSION, created_at, &state))?;
         Ok(Self {
@@ -144,6 +149,13 @@ impl State {
         self.news.validate_stored()?;
         self.filings.validate_stored()?;
         self.bea.verify()?;
+        let mut sources = BTreeSet::new();
+        for history in &self.custom_sources {
+            if !sources.insert(history.source().id.as_str()) {
+                return Err(invalid("The backup repeats a custom source ID."));
+            }
+            history.validate_stored()?;
+        }
         Ok(())
     }
 }

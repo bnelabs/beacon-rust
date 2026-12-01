@@ -13,6 +13,10 @@ on:
         description: Verify the three original workbooks in a phone browser
         type: boolean
         default: false
+      review_custom_sources:
+        description: Check live Treasury data in the phone browser
+        type: boolean
+        default: false
       review_liquidity:
         description: Run the historical funding review against both official providers
         type: boolean
@@ -147,6 +151,8 @@ jobs:
           DIGESTS
           echo "BEACON_OUTLOOK_BOOKS=$RUNNER_TEMP/outlook" >> "$GITHUB_ENV"
       - name: Test browser workflows online and offline
+        env:
+          REVIEW_CUSTOM_SOURCES: ${{ inputs.review_custom_sources }}
         run: |
           npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1
           npx --no-install playwright install --with-deps chromium webkit

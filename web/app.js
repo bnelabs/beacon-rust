@@ -19,6 +19,7 @@ import { weeklyFunding } from "./weekly-funding.js";
 import { remoteTools } from "./mcp-panel.js";
 import { companionPanel } from "./companion.js";
 import { sourceCatalogue } from "./sources.js";
+import { customSources } from "./custom-sources.js";
 import { calculate, calculationInputs, toolJson } from "./calculation-tools.js";
 
 const get = (id) => document.getElementById(id);
@@ -31,6 +32,7 @@ let intendedFeed;
 const pages = Array.from(document.querySelectorAll("main > section"));
 const monitor = monitoring({ run, currentWorkspace: () => workspaceId, perform, status });
 const sources = sourceCatalogue({ run, perform, currentWorkspace: () => workspaceId, useBIS, openFeed, importRemote });
+const custom = customSources({ run, perform, download, currentWorkspace: () => workspaceId });
 const releases = releaseHistory({ run, currentWorkspace: () => workspaceId, perform });
 const filings = filingHistory({ run, currentWorkspace: () => workspaceId, perform });
 const gdp = gdpHistory({ run, download, perform, currentWorkspace: () => workspaceId });
@@ -57,6 +59,7 @@ function navigate() {
   }
   if (page.id === "scenarios" && !get("models").children.length) void loadModels();
   if (page.id === "sources") void sources.open();
+  if (page.id === "custom-sources") void custom.open();
   if (page.id === "monitoring") {
     const feed = intendedFeed;
     intendedFeed = undefined;
@@ -276,6 +279,7 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   workspaceId = target.value;
   clearDataView();
   monitor.clear();
+  custom.clear();
   releases.clear();
   filings.clear();
   gdp.clear();
@@ -592,6 +596,7 @@ get("restore-form").addEventListener("submit", (event) => {
     workspaceId = id;
     clearDataView();
     monitor.clear();
+    custom.clear();
     releases.clear();
     filings.clear();
     gdp.clear();

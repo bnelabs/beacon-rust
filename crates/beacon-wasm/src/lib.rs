@@ -2,10 +2,10 @@ use anyhow::{Context, Result};
 use beacon_core::forecast::training;
 use beacon_core::{
     Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, bea, calibration,
-    estimation, filings, fire_sale, forecast, funding, layered, liquidity, outlook, parse_cutoff,
-    portfolio, primary_credit, regulatory, study,
+    custom_source, estimation, filings, fire_sale, forecast, funding, layered, liquidity, outlook,
+    parse_cutoff, portfolio, primary_credit, regulatory, study,
 };
-use chrono::{Datelike, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -127,6 +127,23 @@ enum Request {
     },
     VerifyBackup {
         archive: backup::Archive,
+    },
+    CustomSourceDefaults {
+        treasury: bool,
+    },
+    CustomSourceAddress {
+        source: Box<custom_source::Source>,
+    },
+    CustomSourceView {
+        history: Box<custom_source::History>,
+        cutoff: Option<String>,
+        #[serde(default)]
+        csv: bool,
+    },
+    CustomSourceFailure {
+        history: Box<custom_source::History>,
+        started_at: DateTime<Utc>,
+        health: beacon_core::monitoring::Health,
     },
     Models {
         id: Option<String>,
@@ -270,6 +287,39 @@ struct FilingImport {
     history: Option<filings::History>,
     company: Option<String>,
     older_file: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SourceImport {
+    source: custom_source::Source,
+    started_at: DateTime<Utc>,
+    received_at: DateTime<Utc>,
+    previous: Option<custom_source::History>,
+    save: bool,
+}
+
+#[wasm_bindgen]
+pub fn check_custom_source(options: &str, body: &[u8]) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let options: SourceImport = serde_json::from_str(options)?;
+        let checked = custom_source::Checked::read(
+            options.source,
+            body,
+            options.started_at,
+            options.received_at,
+        )?;
+        let result = if options.save {
+            let at = Utc::now().max(options.received_at);
+            let (history, inserted) =
+                custom_source::History::accept(options.previous, checked, at)?;
+            json!({ "inserted": inserted, "view": history.as_of(at)?, "history": history })
+        } else {
+            serde_json::to_value(checked.preview)?
+        };
+        Ok(serde_json::to_string(&result)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }
 
 #[wasm_bindgen]
@@ -462,6 +512,38 @@ fn run(request: Request) -> Result<Value> {
         Request::VerifyBackup { archive } => {
             archive.verify()?;
             serde_json::to_value(archive)?
+        }
+        Request::CustomSourceDefaults { treasury } => serde_json::to_value(if treasury {
+            custom_source::Source::treasury()
+        } else {
+            custom_source::Source::default()
+        })?,
+        Request::CustomSourceAddress { source } => json!({ "url": source.endpoint()?.as_str() }),
+        Request::CustomSourceView {
+            history,
+            cutoff,
+            csv,
+        } => {
+            let at = cutoff
+                .as_deref()
+                .map(parse_cutoff)
+                .transpose()?
+                .unwrap_or_else(Utc::now);
+            let view = history.as_of(at)?;
+            if csv {
+                json!({"csv": view.csv()?})
+            } else {
+                serde_json::to_value(view)?
+            }
+        }
+        Request::CustomSourceFailure {
+            mut history,
+            started_at,
+            health,
+        } => {
+            let at = Utc::now().max(started_at);
+            history.record_failure(started_at, at, health);
+            json!({"view": history.as_of(at)?, "history": history})
         }
         Request::Models { id } => match id {
             Some(id) => {

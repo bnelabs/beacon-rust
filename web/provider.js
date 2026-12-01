@@ -1,4 +1,4 @@
-export async function providerBytes(url, { accept, limit = 512 * 1024, signal } = {}) {
+export async function providerBytes(url, { accept, headers = {}, limit = 512 * 1024, signal } = {}) {
   const controller = new AbortController();
   signal?.throwIfAborted();
   const abort = () => controller.abort();
@@ -6,13 +6,18 @@ export async function providerBytes(url, { accept, limit = 512 * 1024, signal } 
   const timeout = setTimeout(() => controller.abort(), 12_000);
   try {
     const response = await fetch(url, {
-      headers: accept ? { Accept: accept } : {},
+      headers: accept ? { ...headers, Accept: accept } : headers,
       credentials: "omit",
       redirect: "error",
+      referrerPolicy: "no-referrer",
       cache: "no-store",
       signal: controller.signal,
     });
-    if (!response.ok) throw new Error("Source returned HTTP " + response.status + ".");
+    if (!response.ok) {
+      const error = new Error("Source returned HTTP " + response.status + ".");
+      error.status = response.status;
+      throw error;
+    }
     return await responseBytes(response, limit);
   } catch (error) {
     if (error.name === "AbortError" || error.name === "TypeError") {

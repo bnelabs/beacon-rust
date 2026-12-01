@@ -190,6 +190,7 @@
         <header class="section-head">
           <h1>Data sources</h1>
           <p>Choose a ready-to-use dataset or a series to follow. Add your own source when you have a provider.</p>
+          <a class="section-link" href="#custom-sources">Connect a CSV or JSON feed</a>
         </header>
         <div class="columns">
           <section aria-labelledby="sources-ready-title">
@@ -258,6 +259,101 @@
             <p id="sources-custom-status" class="status" role="status"></p>
             <ul id="sources-custom" class="source-list"></ul>
             <p><a href="#data">Open local files</a> · <a href="#connections">Connect to a tool server</a></p>
+          </aside>
+        </div>
+      </section>
+
+      <section id="custom-sources" hidden>
+        <header class="section-head">
+          <h1>Your data sources</h1>
+          <p>Choose a numeric series from a CSV or JSON feed. Check its dates, units and missing values before saving.</p>
+          <div class="actions">
+            <button type="button" class="primary" id="owned-treasury">Use Treasury Bills settings</button>
+            <button type="button" id="owned-new">Set up a different source</button>
+            <a href="https://fiscaldata.treasury.gov/datasets/average-interest-rates-treasury-securities/">US Treasury source</a>
+          </div>
+        </header>
+        <div class="columns">
+          <section aria-label="Saved and checked sources">
+            <section id="owned-saved" hidden>
+              <form id="owned-view">
+                <label>Saved source <select id="owned-picker"></select></label>
+                <label>Known by (UTC) <input id="owned-cutoff" placeholder="Now or YYYY-MM-DD"></label>
+                <div class="actions">
+                  <button>View saved source</button>
+                  <button type="button" id="owned-refresh">Refresh saved source</button>
+                </div>
+              </form>
+            </section>
+            <p id="owned-status" class="status" role="status"></p>
+            <section id="owned-preview" class="result" hidden>
+              <h2>Preview</h2>
+              <div id="owned-sample"></div>
+              <button type="button" id="owned-save" class="primary">Save this source and data</button>
+            </section>
+            <section id="owned-result" class="result" hidden>
+              <div id="owned-result-body"></div>
+              <div class="actions">
+                <button type="button" id="owned-csv">Save CSV</button>
+                <button type="button" id="owned-json">Save JSON</button>
+              </div>
+            </section>
+          </section>
+          <aside aria-label="Source settings">
+            <form id="owned-settings" hidden>
+              <h2>Source settings</h2>
+              <label>Name <input id="owned-title" maxlength="240" required></label>
+              <label>HTTPS data address <input id="owned-endpoint" type="url" maxlength="2048" required></label>
+              <label>Format <select id="owned-format"><option value="json">JSON</option><option value="csv">CSV</option></select></label>
+              <label>Frequency
+                <select id="owned-cadence"><option value="daily">Daily</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annual</option><option value="irregular">Irregular</option></select>
+              </label>
+              <details id="owned-fields">
+                <summary>Series identity, fields and units</summary>
+                <label>Source ID <input id="owned-id" maxlength="160"></label>
+                <label>Provider ID <input id="owned-provider" maxlength="160"></label>
+                <label>Series key <input id="owned-series_key" maxlength="160"></label>
+                <label>Source information page (optional) <input id="owned-source_page" type="url" maxlength="2048"></label>
+                <label>Unit
+                  <select id="owned-unit">
+                    <option value="percent">Percent</option><option value="percent_of_gdp">Percent of GDP</option>
+                    <option value="percentage_points">Percentage points</option><option value="basis_points">Basis points</option>
+                    <option value="USD">US dollars</option><option value="usd_billions">Billions of US dollars</option>
+                    <option value="EUR">Euros</option><option value="GBP">British pounds</option><option value="JPY">Japanese yen</option>
+                    <option value="CHF">Swiss francs</option><option value="TRY">Turkish lira</option><option value="CAD">Canadian dollars</option>
+                    <option value="AUD">Australian dollars</option><option value="ratio">Ratio</option><option value="index">Index</option>
+                    <option value="index_1982_84">Index (1982–84 = 100)</option><option value="count">Count</option><option value="contracts">Contracts</option>
+                  </select>
+                </label>
+                <label id="owned-path-field">JSON rows path (blank for a top-level list) <input id="owned-rows_path" maxlength="240"></label>
+                <label>Date field (YYYY-MM-DD) <input id="owned-period_field" maxlength="240"></label>
+                <label>Value field <input id="owned-value_field" maxlength="240"></label>
+                <label>Publication timestamp field (optional) <input id="owned-published_field" maxlength="240"></label>
+                <details>
+                  <summary>Keep rows where a field matches (optional)</summary>
+                  <label>Field <input id="owned-select-field" maxlength="240"></label>
+                  <label>Exact value <input id="owned-select-value" maxlength="240"></label>
+                </details>
+                <details>
+                  <summary>Verify the provider's unit field (optional)</summary>
+                  <label>Unit field <input id="owned-unit_check-field" maxlength="240"></label>
+                  <label>Expected unit <input id="owned-unit_check-value" maxlength="240"></label>
+                </details>
+                <label>Mark as stale after this many days <input id="owned-fresh_days" type="number" min="1" max="3660"></label>
+              </details>
+              <button class="primary" value="online">Preview source</button>
+              <details>
+                <summary>Use a downloaded response</summary>
+                <label>Downloaded CSV or JSON <input id="owned-file" type="file" accept=".csv,.json"></label>
+                <button value="file">Preview a downloaded file</button>
+              </details>
+            </form>
+            <details id="owned-access" hidden>
+              <summary>Access key for the next request (optional)</summary>
+              <label>Key type <select id="owned-auth-kind"><option value="bearer">Bearer token</option><option value="api-key">X-API-Key</option></select></label>
+              <label>Access key <input id="owned-secret" type="password" maxlength="4096" autocomplete="off"></label>
+            </details>
+            <p><a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/custom-sources.md">Help connecting a data source</a></p>
           </aside>
         </div>
       </section>
