@@ -43,6 +43,6 @@ The [regulatory process review](regulatory.md) records the supported historical 
 
 ## Network review and readiness
 
-The [network estimation review](network-estimation.md) records the shared hand case, the structural draws, and the native map and export checks. The original country risk feeds, provider-specific institution profiles and portfolio overlap are tracked in the [capability parity ledger](../capability-parity.md).
+The [network estimation review](network-estimation.md) records the shared hand case, the structural draws, and the native map and export checks. The [portfolio overlap review](portfolio-overlap.md) checks the shared calculation against official exposures and the pinned original kernel. The original country risk feeds and provider-specific institution profiles are tracked in the [capability parity ledger](../capability-parity.md).
 
 Reviewed through `a54d3e5` on 30 November 2026. **The core scenario milestone is accepted.** It has independent clearing, fire-sale, funding, balance sheet and estimation fixtures, deterministic replay, and native review of reported and estimated exposure paths. Migration and release work can begin.

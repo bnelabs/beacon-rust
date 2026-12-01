@@ -38,6 +38,12 @@ const ISSUERS: [(&str, &str, &str); 12] = [
     ("43", "US", "United States"),
 ];
 
+pub fn sample() -> Result<Case> {
+    Ok(serde_json::from_slice(include_bytes!(
+        "../../../../examples/eba-june-2025/portfolio-case.json"
+    ))?)
+}
+
 pub fn prepare(bytes: &[u8]) -> Result<Case> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err(invalid(

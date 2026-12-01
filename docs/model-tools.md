@@ -17,6 +17,10 @@ beacon scenario fire-sale --price-fit price-fit.json > scenario-result.json
 beacon scenario replay-fire-sale scenario-result.json
 ```
 
+## Compare portfolio holdings
+
+Use **Scenarios → Portfolio overlap** to compare positions published by the European Banking Authority or import your own portfolio file. Change the position group and minimum share to see who meets the rule. Save a full JSON report or the pair comparisons as CSV. The signed-in assistant's `run_portfolio_overlap` tool accepts a position group and minimum percent. Choose a local file in **Connections** or pass `--portfolio-file` and ask the assistant to use the selected file. In the browser, choose portfolio overlap when attaching calculation inputs. [Study and file format notes](../examples/eba-june-2025/)
+
 ## Connect a command-line assistant
 
 Open **Connections**, expand **Connect a command-line assistant (MCP)**, and copy the setup for the client you already use. Sign in inside that client with your usual account. BEACON starts as a local tool and needs no API key for this path. A new connection can use the sample data. Select a workspace or individual files when you want that assistant to use them.

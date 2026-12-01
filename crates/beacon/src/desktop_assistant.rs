@@ -39,6 +39,7 @@ pub(crate) struct Panel {
     monitoring_access: MonitoringAccess,
     sale_history: Option<PathBuf>,
     fire_sale_scenario: Option<PathBuf>,
+    portfolio_file: Option<PathBuf>,
     pub(crate) result: Option<Box<Report>>,
     setup_feedback: Option<String>,
 }
@@ -68,6 +69,7 @@ impl Panel {
         self.setup_feedback = None;
         self.sale_history = None;
         self.fire_sale_scenario = None;
+        self.portfolio_file = None;
         self.result = None;
     }
 
@@ -304,19 +306,21 @@ impl Panel {
                     &mut self.share_workspace,
                     "Allow access to this workspace's dataset summaries",
                 );
-                egui::CollapsingHeader::new("Choose files for a price-impact fit").show(ui, |ui| {
+                egui::CollapsingHeader::new("Choose files for calculations").show(ui, |ui| {
                     choose_file(ui, "Choose sale history…", &mut self.sale_history);
                     choose_file(
                         ui,
                         "Choose fire-sale scenario…",
                         &mut self.fire_sale_scenario,
                     );
+                    choose_file(ui, "Choose portfolio file…", &mut self.portfolio_file);
                 });
             });
         let tools = Tools {
             workspace: self.share_workspace.then(|| db.to_path_buf()),
             sale_history: self.sale_history.clone(),
             fire_sale_scenario: self.fire_sale_scenario.clone(),
+            portfolio_file: self.portfolio_file.clone(),
             monitoring: None,
             ..Tools::default()
         };
@@ -432,6 +436,7 @@ fn show_report(ui: &mut egui::Ui, report: &Report) {
                 "describe_models" => "Read model cards",
                 "fit_sale_impact" => "Fit price impact",
                 "run_fitted_fire_sale" => "Run forced sales with the fit",
+                "run_portfolio_overlap" => "Compare portfolio holdings",
                 _ => "Unknown tool",
             };
             egui::CollapsingHeader::new(label).show(ui, |ui| {

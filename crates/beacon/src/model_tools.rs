@@ -27,6 +27,7 @@ pub(crate) struct Tools {
     pub workspace: Option<PathBuf>,
     pub sale_history: Option<PathBuf>,
     pub fire_sale_scenario: Option<PathBuf>,
+    pub portfolio_file: Option<PathBuf>,
     pub monitoring: Option<MonitoringScope>,
     pub allow_public_funding: bool,
     pub funding_report: Option<PathBuf>,
@@ -55,6 +56,17 @@ pub(crate) struct SalesArgs {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct PortfolioArgs {
+    /// Use only the portfolio file selected when starting this connection. Otherwise use the public EBA study.
+    pub use_selected_file: Option<bool>,
+    /// Optional instrument ID to check. Give the minimum percent as well.
+    pub instrument: Option<String>,
+    /// Optional share of a holder's analyzed positions, from 0 to 100 percent.
+    pub minimum_percent: Option<f64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct ModelArgs {
     /// Optional ID to show one card. Omit to read the model inventory.
     pub id: Option<String>,
@@ -74,8 +86,49 @@ impl Tools {
             "inspect_fed_borrowing" => self.inspect_fed_borrowing(serde_json::from_str(arguments)?),
             "fit_sale_impact" => self.fit_impact(serde_json::from_str(arguments)?),
             "run_fitted_fire_sale" => self.run_fitted_sale(serde_json::from_str(arguments)?),
+            "run_portfolio_overlap" => self.portfolio(serde_json::from_str(arguments)?),
             _ => bail!("BEACON does not provide that tool."),
         }
+    }
+
+    pub(crate) fn portfolio(&self, args: PortfolioArgs) -> Result<Value> {
+        use beacon_core::portfolio::{Report, UnwindRequest};
+        let selected = if args.use_selected_file.unwrap_or(false) {
+            Some(self.portfolio_file.as_deref().context(
+                "Choose a portfolio file when starting the connection with --portfolio-file.",
+            )?)
+        } else {
+            None
+        };
+        let mut case = crate::scenarios::portfolio_case(selected)?;
+        match (args.instrument, args.minimum_percent) {
+            (Some(instrument), Some(percent)) => {
+                case.settings.unwind = Some(UnwindRequest {
+                    instrument,
+                    minimum_share: percent / 100.0,
+                });
+            }
+            (None, None) => {}
+            _ => bail!("Give the instrument ID and minimum percent together."),
+        }
+        let report = Report::run(case)?;
+        let input = &report.case.input;
+        let mut pairs: Vec<_> = report.pairs.iter().collect();
+        pairs.sort_by(|a, b| b.signed_cosine.total_cmp(&a.signed_cosine));
+        Ok(json!({
+            "recipe": report.recipe, "input_sha256": report.input_sha256,
+            "observed_on": input.observed_on, "source": input.source,
+            "currency": input.currency, "scale": input.scale,
+            "quality": report.quality, "system": report.system, "unwind": report.unwind,
+            "instruments": report.instruments.iter().map(|row| json!({"id": input.instruments[row.column].id,
+                "name": input.instruments[row.column].name, "gross_exposure": row.gross_exposure,
+                "holders": row.holders, "effective_holders": row.effective_holders})).collect::<Vec<_>>(),
+            "highest_overlap": pairs.iter().take(5).map(|pair| json!({
+                "left": input.institutions[pair.left], "right": input.institutions[pair.right],
+                "signed_cosine": pair.signed_cosine, "name_overlap": pair.name_overlap,
+                "same_side_overlap": pair.same_side_overlap,
+            })).collect::<Vec<_>>(),
+        }))
     }
 
     pub(crate) fn list_datasets(&self) -> Result<Value> {

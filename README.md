@@ -59,6 +59,8 @@ Check financial data, see what was known on a chosen date, and test how losses m
 4. Choose **Liquidity stress** to collect official overnight funding data and build a map of unusual activity. Check documented stress dates and compare single-session matching, three-session matching and the isolation forest. For each forest score, see how it changes when a funding signal stays at its earlier typical level. [Open liquidity stress](https://bnelabs.github.io/beacon-rust/#liquidity) · [Backtest design and results](docs/reviews/funding-isolation-forest.md)
 5. Add the 2018–2026 Fed release history and open **Compare weekly US funding** to check four methods on the same weeks. Export a weekly report to replay the comparison offline. [Open weekly comparison](https://bnelabs.github.io/beacon-rust/#weekly-funding)
 
+Open **Data sources → European banks’ government exposures** or **Scenarios → Portfolio overlap**. Compare the holdings reported to the European Banking Authority in June 2025, see where the data is incomplete, and recalculate the amount held above a threshold you choose. [Data and replay instructions](examples/eba-june-2025/)
+
 Open **US output and income** from **Data sources** in the browser or **Monitoring** on Mac. Choose a quarter and cutoff to see the GDP and income estimates available at that time. [Open GDP release history](https://bnelabs.github.io/beacon-rust/#gdp-history) · [Try the May 2024 revision](docs/reviews/bea-output-and-income.md#check-a-revision-one-second-apart)
 
 ## Get started on Apple Silicon
@@ -75,7 +77,7 @@ Open **US output and income** from **Data sources** in the browser or **Monitori
 | **Clearing** | See what institutions owe, what they can pay, and who falls short. Inspect the exact data visible by your chosen date. |
 | **Monitoring** | Refresh official rates, credit measures and US consumer prices. Set a refresh schedule while the workspace is open. Review cached values, threshold alerts, Federal Reserve releases and imported SEC filings offline. |
 | **Liquidity stress** | Check unusual overnight funding activity across the US and euro area. See the earlier trading sessions behind a score, and inspect when Fed borrowing figures were public. |
-| **Scenarios** | Compare payment priority, forced sales, funding stress, regulatory measures and scenarios with estimated links. Replay results with the original inputs and settings. |
+| **Scenarios** | Compare payment priority, forced sales, funding stress, regulatory measures estimated links and common holdings. Replay results with the original inputs and settings. |
 | **Models** | Fit how sales affect a price, compare errors on later sales, verify a saved fit and read model cards. |
 | **Jobs and Workspace** | Save and replay clearing jobs, bring in supported BEACON 6.2.4 exports, and verify or restore a portable workspace backup. |
 | **Connections** | Let a model you select call BEACON's local calculations. Browse Hugging Face or connect the assistant you already use. |

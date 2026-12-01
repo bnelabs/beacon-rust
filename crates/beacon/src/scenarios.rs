@@ -131,9 +131,18 @@ pub fn replay_estimate_network(path: &Path) -> Result<beacon_core::estimation::R
     Ok(exported.replay()?)
 }
 
-pub fn run_portfolio_overlap(path: &Path) -> Result<portfolio::Report> {
-    let case = serde_json::from_slice(&read_bounded(path, portfolio::MAX_INPUT_BYTES)?)?;
-    Ok(portfolio::Report::run(case)?)
+pub(crate) fn portfolio_case(path: Option<&Path>) -> Result<portfolio::Case> {
+    match path {
+        Some(path) => Ok(serde_json::from_slice(&read_bounded(
+            path,
+            portfolio::MAX_INPUT_BYTES,
+        )?)?),
+        None => Ok(portfolio::eba::sample()?),
+    }
+}
+
+pub fn run_portfolio_overlap(path: Option<&Path>) -> Result<portfolio::Report> {
+    Ok(portfolio::Report::run(portfolio_case(path)?)?)
 }
 
 pub fn replay_portfolio_overlap(path: &Path) -> Result<portfolio::Report> {

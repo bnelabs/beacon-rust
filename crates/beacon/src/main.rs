@@ -42,6 +42,8 @@ mod desktop_network;
 #[cfg(target_os = "macos")]
 mod desktop_news;
 #[cfg(target_os = "macos")]
+mod desktop_portfolio;
+#[cfg(target_os = "macos")]
 mod desktop_probe;
 #[cfg(target_os = "macos")]
 mod desktop_scenarios;
@@ -177,6 +179,9 @@ enum Command {
         /// A fire-sale scenario this connection may run with the fit.
         #[arg(long, value_name = "FILE")]
         fire_sale_scenario: Option<PathBuf>,
+        /// A holdings file this connection may analyze.
+        #[arg(long, value_name = "FILE")]
+        portfolio_file: Option<PathBuf>,
         /// Let the connection fetch the official public funding data and train.
         #[arg(long)]
         allow_public_funding: bool,
@@ -202,6 +207,9 @@ enum Command {
         /// A fire-sale scenario the browser connection may run with the fit.
         #[arg(long, value_name = "FILE")]
         fire_sale_scenario: Option<PathBuf>,
+        /// A holdings file the local browser companion may analyze.
+        #[arg(long, value_name = "FILE")]
+        portfolio_file: Option<PathBuf>,
     },
     /// Use a chosen inference provider to run BEACON tools.
     Assistant {
@@ -585,6 +593,8 @@ enum AssistantCommand {
         sale_history: Option<PathBuf>,
         #[arg(long, value_name = "FILE")]
         fire_sale_scenario: Option<PathBuf>,
+        #[arg(long, value_name = "FILE")]
+        portfolio_file: Option<PathBuf>,
         #[command(flatten)]
         monitoring: MonitoringToolArgs,
     },
@@ -608,6 +618,8 @@ enum AssistantCommand {
         sale_history: Option<PathBuf>,
         #[arg(long, value_name = "FILE")]
         fire_sale_scenario: Option<PathBuf>,
+        #[arg(long, value_name = "FILE")]
+        portfolio_file: Option<PathBuf>,
     },
 }
 
@@ -702,10 +714,10 @@ enum ScenarioCommand {
     ReplayEstimateNetwork { result: PathBuf },
     /// Recompute and verify a layered run from exported JSON.
     ReplayLayered { result: PathBuf },
-    /// Compare holdings and flag concentrated positions.
+    /// Compare holdings from a file or run the public EBA study.
     PortfolioOverlap {
         #[arg(long, value_name = "FILE")]
-        input: PathBuf,
+        input: Option<PathBuf>,
         #[arg(long, value_name = "NEW_CSV")]
         csv: Option<PathBuf>,
     },
@@ -792,7 +804,7 @@ fn main() -> Result<()> {
                 print_json(&scenarios::replay_layers(&result)?)
             }
             ScenarioCommand::PortfolioOverlap { input, csv } => {
-                let report = scenarios::run_portfolio_overlap(&input)?;
+                let report = scenarios::run_portfolio_overlap(input.as_deref())?;
                 if let Some(path) = csv {
                     export::write_bytes(report.pairs_csv()?.as_bytes(), &path)?;
                 }
@@ -855,6 +867,7 @@ fn main() -> Result<()> {
         Some(Command::Mcp {
             sale_history,
             fire_sale_scenario,
+            portfolio_file,
             allow_public_funding,
             funding_report,
             fed_borrowing_archive,
@@ -863,6 +876,7 @@ fn main() -> Result<()> {
             workspace: args.db,
             sale_history,
             fire_sale_scenario,
+            portfolio_file,
             monitoring: monitoring.into_scope(),
             allow_public_funding,
             funding_report,
@@ -873,6 +887,7 @@ fn main() -> Result<()> {
             codex,
             sale_history,
             fire_sale_scenario,
+            portfolio_file,
         }) => browser_companion::serve(
             port,
             codex,
@@ -880,6 +895,7 @@ fn main() -> Result<()> {
                 workspace: args.db,
                 sale_history,
                 fire_sale_scenario,
+                portfolio_file,
                 monitoring: None,
                 ..model_tools::Tools::default()
             },
@@ -1162,6 +1178,7 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
             client,
             sale_history,
             fire_sale_scenario,
+            portfolio_file,
             monitoring,
         } => print_json(&client.setup(
             &std::env::current_exe()?,
@@ -1169,6 +1186,7 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
                 workspace,
                 sale_history,
                 fire_sale_scenario,
+                portfolio_file,
                 monitoring: monitoring.into_scope(),
                 ..model_tools::Tools::default()
             },
@@ -1194,6 +1212,7 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
             task,
             sale_history,
             fire_sale_scenario,
+            portfolio_file,
         } => {
             let key = assistant_key(connection.provider);
             let connection =
@@ -1202,6 +1221,7 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
                 workspace,
                 sale_history,
                 fire_sale_scenario,
+                portfolio_file,
                 monitoring: None,
                 ..model_tools::Tools::default()
             };

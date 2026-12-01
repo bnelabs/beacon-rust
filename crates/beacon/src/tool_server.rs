@@ -13,8 +13,8 @@ use tokio::sync::Semaphore;
 
 use crate::model_tools::{
     self, ClearingArgs, CompareWeeklyLiquidity, FitLiquidity, InspectFedBorrowing, InspectFeed,
-    InspectGdpHistory, InspectLiquidity, ModelArgs, RefreshFeed, SalesArgs, ScheduleFeed,
-    ThresholdFeed, Tools,
+    InspectGdpHistory, InspectLiquidity, ModelArgs, PortfolioArgs, RefreshFeed, SalesArgs,
+    ScheduleFeed, ThresholdFeed, Tools,
 };
 
 #[derive(Clone)]
@@ -49,6 +49,17 @@ pub(crate) fn serve(tools: Tools) -> Result<()> {
 
 #[tool_router]
 impl Server {
+    #[tool(
+        description = "Compare holdings offline, measure overlap and check a concentration threshold. Uses the public EBA study or a portfolio file explicitly selected for this connection.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn run_portfolio_overlap(
+        &self,
+        Parameters(args): Parameters<PortfolioArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.portfolio(args)).await
+    }
+
     #[tool(
         description = "Inspect official US output and income estimates for a quarter at a cutoff in the authorized monitoring workspace.",
         annotations(read_only_hint = true, open_world_hint = false)

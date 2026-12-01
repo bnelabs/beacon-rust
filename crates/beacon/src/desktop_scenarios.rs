@@ -6,12 +6,13 @@ use beacon_core::estimation::Run as EstimationRun;
 use beacon_core::fire_sale::{Outcome, Run as FireSaleRun};
 use beacon_core::funding::{Driver, Outcome as FundingOutcome, Run as FundingRun};
 use beacon_core::layered::{DefaultCause, LayeredRun};
+use beacon_core::portfolio;
 use beacon_core::regulatory::{Ratio, Run as RegulatoryRun, Threshold};
 use eframe::egui::{self, Color32, RichText};
 
 use crate::desktop::{ACCENT, ALERT, MUTED, utc};
 use crate::desktop_estimation::estimation_result;
-use crate::desktop_network;
+use crate::{desktop_network, desktop_portfolio};
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -22,6 +23,7 @@ pub enum Kind {
     Regulatory,
     Estimation,
     Calibration,
+    Portfolio,
 }
 
 impl Kind {
@@ -33,6 +35,7 @@ impl Kind {
             Self::Regulatory => "Balance sheet stress",
             Self::Estimation => "Estimate missing links",
             Self::Calibration => "Fit price impact",
+            Self::Portfolio => "Portfolio overlap",
         }
     }
 }
@@ -46,12 +49,15 @@ pub enum Report {
     Regulatory(Box<RegulatoryRun>),
     Estimation(Box<EstimationRun>),
     Calibration(Box<calibration::Report>),
+    Portfolio(Box<portfolio::Report>),
 }
 
 pub enum Action {
     Run(Kind, Option<PathBuf>),
     RunCalibrated { input: PathBuf, fit: PathBuf },
     Save(PathBuf),
+    RecheckPortfolio(Box<portfolio::Case>),
+    SavePortfolioPairs(PathBuf),
 }
 
 #[derive(Default)]
@@ -60,6 +66,7 @@ pub struct Panel {
     kind: Kind,
     selected_detail: usize,
     network_map: desktop_network::Panel,
+    portfolio: desktop_portfolio::Panel,
 }
 
 impl Panel {
@@ -72,6 +79,9 @@ impl Panel {
     }
 
     pub fn show_run(&mut self, run: Report) {
+        if let Report::Portfolio(report) = &run {
+            self.portfolio.update(report);
+        }
         self.run = Some(Arc::new(run));
         self.selected_detail = 0;
     }
@@ -89,6 +99,7 @@ impl Panel {
                     Kind::Funding,
                     Kind::Regulatory,
                     Kind::Estimation,
+                    Kind::Portfolio,
                     Kind::Calibration,
                 ] {
                     ui.selectable_value(&mut self.kind, kind, kind.label());
@@ -107,6 +118,10 @@ impl Panel {
             ),
             Kind::Estimation => ("Run estimation example", "BEACON Estimated Network.json"),
             Kind::Calibration => ("Fit the sample prices", "BEACON Price Impact Fit.json"),
+            Kind::Portfolio => (
+                "Run the June 2025 EBA study",
+                "BEACON Portfolio Overlap.json",
+            ),
         };
         let example =
             egui::Button::new(RichText::new(example_label).strong().color(Color32::WHITE))
@@ -114,10 +129,10 @@ impl Panel {
         if ui.add(example).clicked() {
             return Some(Action::Run(self.kind, None));
         }
-        let open_label = if self.kind == Kind::Calibration {
-            "Open sale history…"
-        } else {
-            "Open scenario JSON…"
+        let open_label = match self.kind {
+            Kind::Calibration => "Open sale history…",
+            Kind::Portfolio => "Open portfolio JSON…",
+            _ => "Open scenario JSON…",
         };
         if ui.button(open_label).clicked()
             && let Some(path) = rfd::FileDialog::new()
@@ -150,6 +165,19 @@ impl Panel {
         {
             return Some(Action::Save(path));
         }
+        if let Some(Report::Portfolio(report)) = self.run.as_deref() {
+            if ui.button("Export pair CSV…").clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Portfolio comparison", &["csv"])
+                    .set_file_name("BEACON Portfolio Pairs.csv")
+                    .save_file()
+            {
+                return Some(Action::SavePortfolioPairs(path));
+            }
+            if let Some(case) = self.portfolio.sidebar(ui, report) {
+                return Some(Action::RecheckPortfolio(Box::new(case)));
+            }
+        }
         None
     }
 
@@ -176,6 +204,10 @@ impl Panel {
                 calibration_result(ui, report);
                 return;
             }
+            Some(Report::Portfolio(report)) => {
+                self.portfolio.workspace(ui, report);
+                return;
+            }
             None => {
                 ui.heading(self.kind.label());
                 ui.label(match self.kind {
@@ -185,6 +217,7 @@ impl Panel {
                     Kind::Regulatory => "Compare a bank’s reserves, funding and leverage before and after a loss.",
                     Kind::Estimation => "Estimate who owes whom when you know each bank’s totals. Compare how different estimates affect payments.",
                     Kind::Calibration => "Estimate how much a sale changes the price, then check the estimate against later sales.",
+                    Kind::Portfolio => "Compare shared holdings using the published June 2025 EBA study or one dated portfolio file in a single currency.",
                 });
                 ui.label(RichText::new("Start with the sample on the left. You can open your own scenario file once you know which model you want.").color(MUTED));
                 return;

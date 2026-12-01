@@ -4,6 +4,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-01
+
+### Added
+
+- Compare portfolio holdings on Mac and in the browser using the June 2025 European Banking Authority disclosure or a local portfolio file. See which institutions and position groups are present, compare their holdings, and check how much meets a threshold you choose.
+- Export all pair comparisons to CSV, save and replay the full JSON result, and run the calculation through local assistant tools.
+
 ## [0.15.0] - 2026-12-01
 
 ### Added

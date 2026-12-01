@@ -881,6 +881,9 @@ impl Desktop {
                                 scenarios::fit_price_impact(path.as_deref())?,
                             ))
                         }
+                        desktop_scenarios::Kind::Portfolio => desktop_scenarios::Report::Portfolio(
+                            Box::new(scenarios::run_portfolio_overlap(path.as_deref())?),
+                        ),
                     };
                     Ok(Update::Scenario(report))
                 });
@@ -904,6 +907,26 @@ impl Desktop {
                 };
                 self.work(ctx, "Writing replayable JSON…", move || {
                     export::write_json(run.as_ref(), &path)?;
+                    Ok(Update::Exported(path))
+                });
+            }
+            ScenarioAction::RecheckPortfolio(case) => {
+                self.work(ctx, "Checking the concentration threshold…", move || {
+                    let run = beacon_core::portfolio::Report::run(*case)?;
+                    Ok(Update::Scenario(desktop_scenarios::Report::Portfolio(
+                        Box::new(run),
+                    )))
+                });
+            }
+            ScenarioAction::SavePortfolioPairs(path) => {
+                let Some(run) = self.scenarios.run.clone() else {
+                    return;
+                };
+                self.work(ctx, "Writing the pair comparisons…", move || {
+                    let desktop_scenarios::Report::Portfolio(report) = run.as_ref() else {
+                        anyhow::bail!("Run a portfolio comparison before exporting.");
+                    };
+                    export::write_bytes(report.pairs_csv()?.as_bytes(), &path)?;
                     Ok(Update::Exported(path))
                 });
             }
