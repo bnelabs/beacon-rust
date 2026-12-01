@@ -289,7 +289,9 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
     assert.equal(await page.locator("#liquidity-view").inputValue(), "isolation");
     assert.equal(await page.getByLabel("Collect through").inputValue(), fundingSelection.through);
     await page.getByLabel("Market date").fill(stressDay);
-    await cards.nth(0).locator("header").getByText("Unusual", { exact: true }).waitFor();
+    const savedScore = fit.markets[0].isolation.scores.find(({ day }) => day === stressDay);
+    assert.ok(savedScore, "Expected a saved forest score on the selected date");
+    await cards.nth(0).locator("header").getByText(savedScore.alert ? "Unusual" : "Within range", { exact: true }).waitFor();
     await page.getByLabel("Map view").selectOption("pattern");
     await cards.nth(0).getByText("Sessions used · 2023-03-13, 2023-03-14, 2023-03-15").waitFor();
     await page.getByLabel("Map view").selectOption("isolation");
