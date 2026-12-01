@@ -426,21 +426,36 @@ fn prepare_market(market: Market, batches: &[Batch]) -> MarketHistory {
         Market::UnitedKingdom => Source::Sterling.signals(),
     };
     for (day, signals) in days {
+        let sterling_fallback = market == Market::UnitedKingdom
+            && signals.get(&SoniaVolume).copied().flatten() == Some(0.0);
+        let unavailable = |signal: Signal| {
+            signals.get(&signal).copied().flatten().is_none()
+                || (sterling_fallback
+                    && matches!(
+                        signal,
+                        SoniaP10 | SoniaP25 | SoniaP75 | SoniaP90 | SoniaVolume
+                    ))
+        };
         source_fields += signals.len();
-        withheld_fields += signals.values().filter(|value| value.is_none()).count();
+        withheld_fields += signals
+            .keys()
+            .filter(|&&signal| unavailable(signal))
+            .count();
         if market == Market::EuroArea && signals.keys().all(|signal| *signal == EcbDeposit) {
             continue;
         }
         let missing = required
             .iter()
             .copied()
-            .filter(|signal| signals.get(signal).copied().flatten().is_none())
+            .filter(|&signal| unavailable(signal))
             .collect::<Vec<_>>();
         let get = |signal: Signal| signals[&signal].expect("required signal was verified");
-        let exclusion = if !missing.is_empty() {
-            Some(ExclusionReason::Missing)
-        } else if market == Market::EuroArea && get(EstrContingency) == 1.0 {
+        let exclusion = if sterling_fallback
+            || (market == Market::EuroArea && missing.is_empty() && get(EstrContingency) == 1.0)
+        {
             Some(ExclusionReason::Contingency)
+        } else if !missing.is_empty() {
+            Some(ExclusionReason::Missing)
         } else if (market == Market::EuroArea && get(EstrP75) < get(EstrP25))
             || (market == Market::UnitedKingdom
                 && [SoniaP10, SoniaP25, SoniaP75, SoniaP90]

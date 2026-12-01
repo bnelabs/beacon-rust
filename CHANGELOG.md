@@ -4,6 +4,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-01
+
+### Added
+
+- Fit and compare the funding detectors for the United Kingdom. BEACON uses Bank of England rates, rate percentiles, trading volume and Bank Rate to score five sterling signals. The map includes documented UK market episodes, coverage, export and offline replay.
+- Open UK funding from the browser's source catalogue and refit from the cached official copy. The local assistant and browser calculation tools can fit the same model and return its receipt.
+
 ## [0.16.0] - 2026-12-01
 
 ### Added

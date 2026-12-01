@@ -31,9 +31,13 @@ assert.deepEqual(batch.observations, rows.flatMap(({ date, values }) =>
 
 const usable = rows.filter(({ values: [base, p10, p25, p75, p90, volume, policy] }) =>
   [base, p10, p25, p75, p90, volume, policy].every((value) => value !== null) &&
-  p10 <= p25 && p25 <= p75 && p75 <= p90);
+  volume > 0 && p10 <= p25 && p25 <= p75 && p75 <= p90);
 const [market] = report.markets;
 assert.equal(market.market, "united_kingdom");
+const contingency = market.excluded.find((row) => row.day === "2023-02-10");
+assert.equal(contingency.reason, "contingency");
+assert.deepEqual(contingency.missing, keys.slice(1, 6));
+assert.ok(!market.sessions.some((row) => row.day === "2023-02-10"));
 const dates = new Map(usable.slice(20).map((row, i) => [row.date, i + 20]));
 for (const session of market.sessions) {
   const index = dates.get(session.day);

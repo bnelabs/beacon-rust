@@ -80,7 +80,7 @@ Open **US output and income** from **Data sources** in the browser or **Monitori
 | --- | --- |
 | **Clearing** | See what institutions owe, what they can pay, and who falls short. Inspect the exact data visible by your chosen date. |
 | **Monitoring** | Refresh official rates, credit measures and US consumer prices. Set a refresh schedule while the workspace is open. Review cached values, threshold alerts, Federal Reserve releases and imported SEC filings offline. |
-| **Liquidity stress** | Check unusual overnight funding activity across the US and euro area. See the earlier trading sessions behind a score, and inspect when Fed borrowing figures were public. |
+| **Liquidity stress** | Check unusual overnight funding activity across the US, euro area and UK. See the earlier trading sessions behind a score, and inspect when Fed borrowing figures were public. |
 | **Scenarios** | Compare payment priority, forced sales, funding stress, regulatory measures estimated links and common holdings. Replay results with the original inputs and settings. |
 | **Models** | Fit how sales affect a price, compare errors on later sales, verify a saved fit and read model cards. |
 | **Jobs and Workspace** | Save and replay clearing jobs, bring in supported BEACON 6.2.4 exports, and verify or restore a portable workspace backup. |
@@ -102,7 +102,9 @@ Open **Monitoring → Company filings** on the Mac or **Data sources → SEC com
 
 ## Understand a model result
 
-Open **Liquidity stress**, choose one or both markets, and select **Build funding stress map**. The models learn typical combinations of borrowing rates, trading volumes and other funding signals from earlier sessions. Choose **Three-session pattern** to see how activity developed over several days and compare it with a single-session score on the same dates. Export the JSON to replay it offline on the Mac or in the browser. [Daily method](docs/reviews/liquidity-stress.md) · [Three-session study](docs/reviews/funding-patterns.md)
+Open **Liquidity stress**, choose one or more markets, and select **Build funding stress map**. The models learn typical combinations of borrowing rates, trading volumes and other funding signals from earlier sessions. For the UK, choose **United Kingdom** or open **UK overnight funding** in the browser’s source catalogue. Its Bank of England data cover unsecured overnight sterling trades from 23 April 2018. [Sterling funding review](docs/reviews/sterling-funding.md)
+
+Choose **Three-session pattern** to see how activity developed over several days and compare it with a single-session score on the same dates. Export the JSON to replay it offline on the Mac or in the browser. [Daily method](docs/reviews/liquidity-stress.md) · [Three-session study](docs/reviews/funding-patterns.md)
 
 Choose **Show closest earlier sessions** on a market card to inspect a score. Open **Fed borrowing archive** and add the March 2023 releases to compare the balance just before and at the moment the Fed published it. Import more dated Fed HTML files or export a separate archive JSON for offline work. [Fed borrowing releases](https://www.federalreserve.gov/releases/h41/)
 
