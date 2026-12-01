@@ -40,7 +40,9 @@ The model also missed the increases to USD 28.224 billion on 18 March 2020 and U
 
 ## First forward record and replay
 
-The hosted workflow issued the 2 December 2026 research forecast on 1 December at 07:19 UTC. The last borrowing balance was USD 8.886 billion. The bank-balance trees estimated USD 8.397 billion with a range from USD 4.769 billion to USD 14.306 billion. The receipt freezes all five estimates, their cutoff, the input fingerprints and the archive receipt times. The outcome is pending. The forecast stays off the alert map. [Dated forecast receipt](../../fixtures/discount-window/forecast-2026-12-02.json) · [Timestamped hosted run](https://github.com/bnelabs/beacon-rust/actions/runs/46596670150)
+The hosted workflow issued the 2 December 2026 research forecast on 1 December at 07:19 UTC. The last borrowing balance was USD 8.886 billion. The bank-balance trees estimated USD 8.397 billion with a range from USD 4.769 billion to USD 14.306 billion. The receipt freezes all five estimates and their cutoff. Its fingerprints tie it to the archives, which carry the receipt times. The outcome is pending. The forecast stays off the alert map. [Dated forecast receipt](../../fixtures/discount-window/forecast-2026-12-02.json) · [Timestamped hosted run](https://github.com/bnelabs/beacon-rust/actions/runs/46596670150)
+
+The full Apple Silicon suite passed. The verified arm64 bundle replayed the study twice offline on an M1 Air and produced the same file each time. It matched the Linux run’s inputs, dates, alerts and release decision. Over 5,928 floating-point values, the largest absolute difference between the two platforms was `1.42e-13`. [Hosted Apple Silicon checks](https://github.com/bnelabs/beacon-rust/actions/runs/46597077454)
 
 With a `beacon` executable built from the current source, run this at the repository root to reproduce the historical report offline. Use a new output filename.
 
