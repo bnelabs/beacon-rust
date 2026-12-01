@@ -15,6 +15,7 @@ use crate::{fed_borrowing, liquidity};
 enum FundingMarket {
     Us,
     EuroArea,
+    UnitedKingdom,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -24,7 +25,7 @@ pub(crate) struct FitLiquidity {
     from: String,
     /// Last date in YYYY-MM-DD, inclusive, through yesterday.
     through: String,
-    /// One or both funding markets.
+    /// Choose the United States, euro area or United Kingdom funding markets.
     markets: Vec<FundingMarket>,
     /// An optional trading date to inspect after fitting, in YYYY-MM-DD.
     day: Option<String>,
@@ -71,6 +72,7 @@ impl Tools {
                 .map(|market| match market {
                     FundingMarket::Us => Market::Us,
                     FundingMarket::EuroArea => Market::EuroArea,
+                    FundingMarket::UnitedKingdom => Market::UnitedKingdom,
                 })
                 .collect(),
         };

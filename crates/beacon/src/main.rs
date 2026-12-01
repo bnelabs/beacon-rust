@@ -283,6 +283,7 @@ enum LiquidityCommand {
 enum LiquidityMarket {
     Us,
     EuroArea,
+    UnitedKingdom,
 }
 
 impl From<LiquidityMarket> for beacon_core::liquidity::Market {
@@ -290,6 +291,7 @@ impl From<LiquidityMarket> for beacon_core::liquidity::Market {
         match value {
             LiquidityMarket::Us => Self::Us,
             LiquidityMarket::EuroArea => Self::EuroArea,
+            LiquidityMarket::UnitedKingdom => Self::UnitedKingdom,
         }
     }
 }

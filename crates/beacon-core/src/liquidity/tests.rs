@@ -1,6 +1,79 @@
 use super::*;
 use chrono::{Days, Utc};
 
+const STERLING_HEADER: &str = "DATE,IUDSOIA,IUDZLS6,IUDZLS7,IUDZLS8,IUDZLS9,IUDZLT2,IUDBEDR";
+
+#[test]
+fn sterling_contract_keeps_published_values_and_separate_receipts() {
+    let raw = format!(
+        "{STERLING_HEADER}\n27 Sep 2022,2.189,2.16,2.18,2.2,2.21,58122,2.25\n28 Sep 2022,2.1891,2.16,2.18,2.2,2.21,56229,2.25\n"
+    );
+    let selection = Selection {
+        markets: vec![Market::UnitedKingdom],
+        from: date(2022, 9, 28),
+        through: date(2022, 9, 28),
+    };
+    let plan = plan(&selection).unwrap();
+    let part = plan[0].part;
+    assert_eq!(part.source, Source::Sterling);
+    assert!(
+        plan[0]
+            .url
+            .contains("SeriesCodes=IUDSOIA,IUDZLS6,IUDZLS7,IUDZLS8,IUDZLS9,IUDZLT2,IUDBEDR")
+    );
+    let original = crate::parse_cutoff("2022-10-03").unwrap();
+    let here = crate::parse_cutoff("2022-10-04").unwrap();
+    assert!(Batch::collect(part, raw.as_bytes(), here).is_err());
+    let receipt = PublishedCopy {
+        from: date(2022, 9, 27),
+        through: date(2022, 9, 28),
+        retrieved_at: original,
+    };
+    let checksum = crate::sha256(raw.as_bytes());
+    let accepted =
+        Batch::collect_sterling_copy(part, raw.as_bytes(), &checksum, receipt.clone(), here)
+            .unwrap();
+    assert_eq!(accepted.observations.len(), 7);
+    assert_eq!(accepted.retrieved_at, here);
+    assert_eq!(accepted.published_copy.unwrap().retrieved_at, original);
+    assert_eq!(accepted.observations[0].value, Some(2.1891));
+    assert_eq!(accepted.observations[5].value, Some(56_229.0));
+    assert!(
+        Batch::collect_sterling_copy(
+            part,
+            raw.as_bytes(),
+            &checksum,
+            receipt.clone(),
+            original - chrono::Duration::days(1)
+        )
+        .is_err()
+    );
+    assert!(
+        Batch::collect_sterling_copy(part, raw.as_bytes(), &"0".repeat(64), receipt, here).is_err()
+    );
+    let bad_header = raw.replace("IUDZLS9", "IUDZLS8");
+    assert!(Batch::collect(part, bad_header.as_bytes(), here).is_err());
+}
+
+#[test]
+fn sterling_marks_missing_or_crossed_rates_and_checks_volume_units() {
+    let raw = format!(
+        "{STERLING_HEADER}\n27 Sep 2022,2.189,2.17,2.16,2.2,2.21,58122,2.25\n28 Sep 2022,2.1891,2.16,,2.2,2.21,56229,2.25\n"
+    );
+    let part = Part {
+        source: Source::Sterling,
+        from: date(2022, 9, 27),
+        through: date(2022, 9, 28),
+    };
+    let batch = Batch::collect(part, raw.as_bytes(), Utc::now()).unwrap();
+    let history = prepare_market(Market::UnitedKingdom, &[batch]);
+    assert_eq!(history.withheld_fields, 1);
+    assert_eq!(history.excluded[0].reason, ExclusionReason::UnorderedRates);
+    assert_eq!(history.excluded[1].missing, [Signal::SoniaP25]);
+    let scaled = raw.replace("58122", "58.122");
+    assert!(Batch::collect(part, scaled.as_bytes(), Utc::now()).is_err());
+}
+
 #[test]
 fn provider_parts_pin_period_and_identity() {
     let market = Market::Us;

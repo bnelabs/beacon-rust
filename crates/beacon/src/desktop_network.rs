@@ -353,7 +353,7 @@ fn draw_arc(painter: &egui::Painter, from: Pos2, to: Pos2, stroke: Stroke) {
 
 pub(crate) fn funding_map(
     ui: &mut egui::Ui,
-    markets: impl Iterator<Item = (&'static str, [f32; 2], Option<bool>)>,
+    markets: impl Iterator<Item = (&'static str, [f32; 2], Option<bool>, bool)>,
 ) {
     let width = ui.available_width().max(80.0);
     let (response, painter) = ui.allocate_painter(
@@ -361,7 +361,7 @@ pub(crate) fn funding_map(
         egui::Sense::hover(),
     );
     draw_background(&painter, response.rect);
-    for (name, coordinate, alert) in markets {
+    for (name, coordinate, alert, label_above) in markets {
         let point = project(response.rect, coordinate);
         match alert {
             Some(true) => {
@@ -375,9 +375,14 @@ pub(crate) fn funding_map(
                 painter.circle_stroke(point, 5.0, Stroke::new(1.8, MUTED));
             }
         }
+        let (offset, anchor) = if label_above {
+            (-13.0, egui::Align2::CENTER_BOTTOM)
+        } else {
+            (13.0, egui::Align2::CENTER_TOP)
+        };
         painter.text(
-            point + egui::vec2(0.0, 13.0),
-            egui::Align2::CENTER_TOP,
+            point + egui::vec2(0.0, offset),
+            anchor,
             name,
             egui::FontId::proportional(12.0),
             crate::desktop::INK,

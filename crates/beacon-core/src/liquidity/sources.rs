@@ -1,4 +1,4 @@
-use super::{Market, Selection, date};
+use super::{Market, Selection, date, sterling};
 use crate::{Result, invalid, sha256, valid_sha256};
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,7 @@ pub enum Source {
     UsUnsecured,
     EuroFunding,
     EuroPolicy,
+    Sterling,
 }
 
 impl Source {
@@ -20,10 +21,11 @@ impl Source {
         match self {
             Self::UsSecured | Self::UsUnsecured => Market::Us,
             Self::EuroFunding | Self::EuroPolicy => Market::EuroArea,
+            Self::Sterling => Market::UnitedKingdom,
         }
     }
 
-    fn signals(self) -> &'static [Signal] {
+    pub(super) fn signals(self) -> &'static [Signal] {
         match self {
             Self::UsSecured => &[
                 Signal::Sofr,
@@ -42,6 +44,7 @@ impl Source {
                 Signal::EstrContingency,
             ],
             Self::EuroPolicy => &[Signal::EcbDeposit],
+            Self::Sterling => &sterling::SIGNALS,
         }
     }
 }
@@ -64,12 +67,20 @@ pub enum Signal {
     EstrConcentration,
     EstrContingency,
     EcbDeposit,
+    Sonia,
+    SoniaP10,
+    SoniaP25,
+    SoniaP75,
+    SoniaP90,
+    SoniaVolume,
+    BoeBankRate,
 }
 
 impl Signal {
     fn valid(self, value: f64) -> bool {
         match self {
             Self::SofrVolume | Self::EstrVolume => (0.01..=1.0e12).contains(&value),
+            Self::SoniaVolume => value.fract() == 0.0 && (1.0..=1.0e9).contains(&value),
             Self::EstrBanks => (1.0..=1.0e6).contains(&value) && value.fract() == 0.0,
             Self::EstrConcentration | Self::SofrTail | Self::EffrTail => {
                 (0.0..=100.0).contains(&value)
@@ -90,14 +101,20 @@ pub struct Part {
 
 impl Part {
     fn check(&self) -> Result<()> {
+        let year_difference = self.through.year() - self.from.year();
+        let maximum_difference = if self.source == Source::Sterling {
+            11
+        } else {
+            0
+        };
         if self.from < self.source.market().first_day()
             || self.through < self.from
-            || self.from.year() != self.through.year()
+            || year_difference > maximum_difference
             || (self.source == Source::UsSecured
                 && self.from.month0() / 6 != self.through.month0() / 6)
         {
             return Err(invalid(
-                "A funding data request must cover part of one supported calendar year.",
+                "A funding data request has unsupported dates or spans too many years.",
             ));
         }
         Ok(())
@@ -125,6 +142,11 @@ impl Part {
                 "https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV",
                 "text/csv",
             ),
+            Source::Sterling => (
+                "Bank of England · Sterling overnight funding",
+                sterling::ENDPOINT,
+                "text/csv",
+            ),
         };
         let query = if self.source.market() == Market::Us {
             format!(
@@ -132,6 +154,8 @@ impl Part {
                 self.from.format("%m/%d/%Y"),
                 self.through.format("%m/%d/%Y")
             )
+        } else if self.source == Source::Sterling {
+            sterling::query(self.from, self.through)
         } else {
             format!(
                 "startPeriod={}&endPeriod={}&format=csvdata",
@@ -168,6 +192,17 @@ pub fn plan(selection: &Selection) -> Result<Vec<Request>> {
         let sources = match market {
             Market::Us => [Source::UsSecured, Source::UsUnsecured],
             Market::EuroArea => [Source::EuroFunding, Source::EuroPolicy],
+            Market::UnitedKingdom => {
+                requests.push(
+                    Part {
+                        source: Source::Sterling,
+                        from: start,
+                        through: selection.through,
+                    }
+                    .request(),
+                );
+                continue;
+            }
         };
         for year in start.year()..=selection.through.year() {
             let from = start.max(date(year, 1, 1));
@@ -228,6 +263,16 @@ pub struct Batch {
     pub retrieved_at: DateTime<Utc>,
     pub raw_sha256: String,
     pub observations: Vec<Observation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_copy: Option<PublishedCopy>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublishedCopy {
+    pub from: NaiveDate,
+    pub through: NaiveDate,
+    pub retrieved_at: DateTime<Utc>,
 }
 
 impl Batch {
@@ -241,6 +286,7 @@ impl Batch {
         let mut observations = match part.source {
             Source::UsSecured | Source::UsUnsecured => parse_nyfed(part.source, raw)?,
             Source::EuroFunding | Source::EuroPolicy => parse_ecb(part.source, raw)?,
+            Source::Sterling => sterling::parse(raw)?,
         };
         observations.sort_by_key(|record| (record.day, record.signal));
         let batch = Self {
@@ -248,20 +294,64 @@ impl Batch {
             retrieved_at,
             raw_sha256: sha256(raw),
             observations,
+            published_copy: None,
         };
+        batch.validate()?;
+        Ok(batch)
+    }
+
+    pub fn collect_sterling_copy(
+        part: Part,
+        raw: &[u8],
+        expected_sha256: &str,
+        copy: PublishedCopy,
+        retrieved_at: DateTime<Utc>,
+    ) -> Result<Self> {
+        let source = Part {
+            source: Source::Sterling,
+            from: copy.from,
+            through: copy.through,
+        };
+        let mut batch = Self::collect(source, raw, copy.retrieved_at)?;
+        if batch.raw_sha256 != expected_sha256 {
+            return Err(invalid(
+                "The Bank of England source copy's checksum differs.",
+            ));
+        }
+        batch.part = part;
+        batch.retrieved_at = retrieved_at;
+        batch.published_copy = Some(copy);
+        batch
+            .observations
+            .retain(|row| (part.from..=part.through).contains(&row.day));
         batch.validate()?;
         Ok(batch)
     }
 
     pub(super) fn validate(&self) -> Result<()> {
         self.part.check()?;
+        let days = (self.part.through - self.part.from).num_days() as usize + 1;
         if !valid_sha256(&self.raw_sha256)
             || self.part.through > self.retrieved_at.date_naive()
-            || self.observations.len() > 366 * self.part.source.signals().len()
+            || self.observations.len() > days * self.part.source.signals().len()
         {
             return Err(invalid(
                 "The funding data batch has an invalid checksum, receipt time or row count.",
             ));
+        }
+        if let Some(copy) = &self.published_copy
+            && (self.part.source != Source::Sterling
+                || copy.from < Market::UnitedKingdom.first_day()
+                || self.part.from < copy.from
+                || self.part.through > copy.through
+                || copy.through > copy.retrieved_at.date_naive()
+                || copy.retrieved_at > self.retrieved_at
+                || copy.through.year() - copy.from.year() > 11)
+        {
+            return Err(invalid(format!(
+                "The Bank of England source copy covers {} through {}. Choose dates inside the available range.",
+                copy.from, copy.through
+            )));
         }
         let mut previous = None;
         for record in &self.observations {

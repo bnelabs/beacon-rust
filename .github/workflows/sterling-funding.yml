@@ -1,0 +1,46 @@
+name: Review Bank of England funding history
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Download the official seven series
+        run: |
+          mkdir -p dist/sterling
+          curl --fail --silent --show-error --compressed --max-time 18 --max-filesize 262144             --get 'https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp'             --data-urlencode 'csv.x=yes' --data-urlencode 'Datefrom=23/Apr/2018'             --data-urlencode 'Dateto=31/Oct/2026'             --data-urlencode 'SeriesCodes=IUDSOIA,IUDZLS6,IUDZLS7,IUDZLS8,IUDZLS9,IUDZLT2,IUDBEDR'             --data-urlencode 'CSVF=TN' --data-urlencode 'UsingCodes=Y' --data-urlencode 'VPD=Y'             -o dist/sterling/source.csv
+      - name: Build and check the shared engine and CLI
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt
+          rustup override set 1.99.1
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --locked --release -p beacon-core liquidity
+          cargo build --locked --release -p beacon
+      - name: Compare the fitted result with the original series and earlier window
+        run: |
+          set -euo pipefail
+          start="$(date +%s%3N)"
+          target/release/beacon liquidity fit --market united-kingdom --from 2018-04-23 --through 2026-10-31             --output dist/sterling/report.json
+          finish="$(date +%s%3N)"
+          printf 'Collection, fitting and export took %s milliseconds.\n' "$((finish-start))"
+          target/release/beacon liquidity fit --market united-kingdom --from 2018-04-23 --through 2022-12-31             --output "$RUNNER_TEMP/sterling-earlier.json"
+          target/release/beacon liquidity replay dist/sterling/report.json > "$RUNNER_TEMP/sterling-replay.json"
+          cmp "$RUNNER_TEMP/sterling-replay.json" dist/sterling/report.json
+          target/release/beacon liquidity explain dist/sterling/report.json --market united-kingdom --day 2022-09-28             > dist/sterling/explanation.json
+          node tests/verify_sterling_funding.mjs dist/sterling/source.csv dist/sterling/report.json             "$RUNNER_TEMP/sterling-earlier.json" | tee dist/sterling/evidence.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sterling-funding-evidence
+          path: dist/sterling
+          if-no-files-found: error
+          retention-days: 30

@@ -20,6 +20,7 @@ pub(crate) struct Panel {
     through: String,
     us: bool,
     euro_area: bool,
+    united_kingdom: bool,
     day: String,
     view: View,
     report: Option<Arc<Report>>,
@@ -91,6 +92,7 @@ impl Default for Panel {
             through: liquidity::yesterday().to_string(),
             us: true,
             euro_area: true,
+            united_kingdom: false,
             day: String::new(),
             view: View::Daily,
             report: None,
@@ -110,6 +112,7 @@ fn name(market: Market) -> &'static str {
     match market {
         Market::Us => "United States",
         Market::EuroArea => "Euro area",
+        Market::UnitedKingdom => "United Kingdom",
     }
 }
 
@@ -117,6 +120,7 @@ fn position(market: Market) -> [f32; 2] {
     match market {
         Market::Us => [-99.0, 40.0],
         Market::EuroArea => [11.0, 49.0],
+        Market::UnitedKingdom => [-2.5, 54.0],
     }
 }
 
@@ -152,6 +156,7 @@ impl Panel {
         self.through = selection.through.to_string();
         self.us = selection.markets.contains(&Market::Us);
         self.euro_area = selection.markets.contains(&Market::EuroArea);
+        self.united_kingdom = selection.markets.contains(&Market::UnitedKingdom);
         self.day = report
             .markets
             .iter()
@@ -185,6 +190,7 @@ impl Panel {
         ui.heading("Funding data");
         ui.checkbox(&mut self.us, "United States");
         ui.checkbox(&mut self.euro_area, "Euro area");
+        ui.checkbox(&mut self.united_kingdom, "United Kingdom");
         ui.add_space(7.0);
         ui.label("Collect from");
         ui.add(egui::TextEdit::singleline(&mut self.from).hint_text("YYYY-MM-DD"));
@@ -234,6 +240,7 @@ impl Panel {
         let markets = [
             self.us.then_some(Market::Us),
             self.euro_area.then_some(Market::EuroArea),
+            self.united_kingdom.then_some(Market::UnitedKingdom),
         ]
         .into_iter()
         .flatten()
@@ -267,11 +274,19 @@ impl Panel {
         }
         let Some(report) = &self.report else {
             ui.add_space(12.0);
-            ui.label("Choose markets and a date range. BEACON collects official data from the New York Fed and the European Central Bank, then fits the model on this Mac.");
+            ui.label("Choose markets and a date range. BEACON collects official data from the New York Fed, European Central Bank and Bank of England. It fits the models on this Mac.");
             ui.label("Open a saved report to inspect results offline.");
             return None;
         };
         ui.add_space(9.0);
+        if report
+            .input
+            .selection
+            .markets
+            .contains(&Market::UnitedKingdom)
+        {
+            ui.label(RichText::new("The UK view covers unsecured sterling overnight funding. The dates refer to London trading sessions. The free database publishes the rate by 10 a.m. on the second business day after trading.").small().color(MUTED));
+        }
         if report
             .markets
             .iter()
@@ -327,6 +342,7 @@ impl Panel {
                         name(market.market),
                         position(market.market),
                         self.view.alert(market, date),
+                        market.market == Market::UnitedKingdom,
                     )
                 }),
             );
@@ -451,6 +467,11 @@ impl Panel {
             ui.monospace(&report.recipe);
             ui.label("Input SHA-256");
             ui.monospace(&report.input_sha256);
+            if report.input.selection.markets.contains(&Market::UnitedKingdom) {
+                ui.label(beacon_core::liquidity::SONIA_ATTRIBUTION);
+                ui.label("The Bank of England owns the registered Bank of England and SONIA trade marks.");
+                ui.hyperlink_to("Bank of England source terms", "https://www.bankofengland.co.uk/legal#bank-of-england-database");
+            }
             for market in &report.markets {
                 ui.label(format!("{} · {} source fields · {} unavailable fields · {} excluded dates · {} scored", name(market.market),
                     market.source_fields, market.withheld_fields, market.excluded.len(), market.sessions.len()));
@@ -579,6 +600,7 @@ impl Panel {
                         name(Market::Us),
                         position(Market::Us),
                         joint.map(|score| score.alert),
+                        false,
                     )),
                 );
                 for score in &week.scores {
