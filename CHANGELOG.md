@@ -8,6 +8,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 - Recheck the public Apple Silicon download from a fresh Mac after publishing. The Developer ID workflow reuses a tested bundle and requires an Apple ticket plus a separate verification before publication.
 
+## [0.25.0] - 2026-12-01
+
+### Added
+
+- Grade previously recorded Fed borrowing forecasts against dated public outcomes. The research report checks the saved estimates, records missing outcomes, and applies the forward study's minimum evidence rules.
+
 ## [0.24.0] - 2026-12-01
 
 ### Added

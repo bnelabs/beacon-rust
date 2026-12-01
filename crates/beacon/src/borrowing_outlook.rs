@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, ensure};
 use beacon_core::outlook::bank_balance::{self, Archive, Release};
 use beacon_core::outlook::discount_window;
+use beacon_core::parse_cutoff;
 use beacon_core::primary_credit::{Calendar, MAX_CALENDAR_BYTES};
 use chrono::{Datelike, NaiveDate, Utc};
 use clap::Subcommand;
@@ -57,6 +58,20 @@ pub(crate) enum Command {
         #[arg(long, value_name = "NEW_FILE")]
         output: PathBuf,
     },
+    /// Check the saved forecasts and score outcomes the workspace has received.
+    Score {
+        /// Each directory contains forecast-receipt.json, banks.json and primary-credit.json.
+        #[arg(long, required = true, value_name = "DIRECTORY")]
+        issued: Vec<PathBuf>,
+        /// A separate archive of the original Fed releases used for grading.
+        #[arg(long)]
+        outcomes: PathBuf,
+        /// Grade the releases known by this UTC date or timestamp. Defaults to now.
+        #[arg(long)]
+        cutoff: Option<String>,
+        #[arg(long, value_name = "NEW_FILE")]
+        output: PathBuf,
+    },
 }
 
 pub(crate) fn run(command: Command) -> Result<()> {
@@ -99,7 +114,52 @@ pub(crate) fn run(command: Command) -> Result<()> {
             let receipt = discount_window::issue(&credit, &banks, target, Utc::now())?;
             export::write_json(&receipt, &output)
         }
+        Command::Score {
+            issued,
+            outcomes,
+            cutoff,
+            output,
+        } => {
+            let now = Utc::now();
+            let cutoff = cutoff
+                .as_deref()
+                .map(parse_cutoff)
+                .transpose()?
+                .unwrap_or(now);
+            ensure!(cutoff <= now, "The grading cutoff is in the future.");
+            let outcomes = fed_borrowing::open(&outcomes)?;
+            score(&issued, &outcomes, cutoff, &output)
+        }
     }
+}
+
+fn score(
+    issued: &[PathBuf],
+    outcomes: &beacon_core::primary_credit::Archive,
+    cutoff: chrono::DateTime<Utc>,
+    output: &std::path::Path,
+) -> Result<()> {
+    ensure!(
+        (1..=discount_window::MAX_RECEIPTS).contains(&issued.len()),
+        "Choose between 1 and 1,040 forecast directories."
+    );
+    let receipts: Vec<_> = issued
+        .iter()
+        .map(|directory| {
+            read_bounded(
+                &directory.join("forecast-receipt.json"),
+                discount_window::MAX_RECEIPT_BYTES as u64,
+            )
+        })
+        .collect::<Result<_>>()?;
+    let mut verified = Vec::with_capacity(issued.len());
+    for (directory, receipt) in issued.iter().zip(&receipts) {
+        let banks = open_banks(&directory.join("banks.json"))?;
+        let credit = fed_borrowing::open(&directory.join("primary-credit.json"))?;
+        verified.push(discount_window::verify_issuance(receipt, &credit, &banks)?);
+    }
+    let review = discount_window::grade(&verified, outcomes, cutoff)?;
+    export::write_json(&review, output)
 }
 
 fn open_banks(path: &std::path::Path) -> Result<Archive> {

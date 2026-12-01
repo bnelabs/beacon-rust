@@ -1,0 +1,98 @@
+name: Grade the registered Fed borrowing forecast
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  grade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EVIDENCE: dist/discount-window-score
+      ISSUANCE_COMMIT: 05d19d9d1add8e474f68f2319917127314d71617
+      ISSUANCE_RUN: "46596670150"
+      TARGET_WEDNESDAY: "2026-12-02"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build the grader and test its two clocks
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+          rustup override set 1.99.1
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --release -p beacon-core outlook::discount_window
+          cargo build --locked --release -p beacon
+      - name: Read the published forecast and its original evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          issuance="$RUNNER_TEMP/issued-forecast"
+          mkdir -p "$issuance" "$EVIDENCE"
+          root=fixtures/discount-window
+          git show "$ISSUANCE_COMMIT:$root/forecast-$TARGET_WEDNESDAY.json" > "$issuance/forecast-receipt.json"
+          git show "$ISSUANCE_COMMIT:$root/h41-through-2026-11-25.json" > "$issuance/primary-credit.json"
+          git show "$ISSUANCE_COMMIT:$root/h8-through-2026-11-27.json" > "$issuance/banks.json"
+          (
+            cd "$issuance"
+            sha256sum -c <<'SHA'
+          1f1ae5dba3baaf8bded2b1978e32e3631f5d78f930eb22a70cdca380504dc846  forecast-receipt.json
+          abd2d2861443162471ad939492717f005adfcf60879fc48feee5b0f351399308  primary-credit.json
+          ceccf4ccc45826720125c0e60726e0c67b211e22f0301d4d1d737b1ebf8ded94  banks.json
+          SHA
+          )
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ISSUANCE_RUN" \
+            --jq '{id,created_at,updated_at,conclusion,head_sha,html_url}' > "$EVIDENCE/issuance-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ISSUANCE_RUN/artifacts" \
+            --jq '.artifacts[] | select(.name == "discount-window-evidence") | {name,created_at,expired}' \
+            > "$EVIDENCE/issuance-artifact.json"
+          jq -e '.conclusion == "success" and .updated_at < "2026-12-02T05:00:00Z"' "$EVIDENCE/issuance-run.json"
+          if jq -e 'select(.expired == false)' "$EVIDENCE/issuance-artifact.json" > /dev/null; then
+            gh run download "$ISSUANCE_RUN" --name discount-window-evidence --dir "$RUNNER_TEMP/issuance-artifact"
+            cmp "$issuance/forecast-receipt.json" "$RUNNER_TEMP/issuance-artifact/forecast-receipt.json"
+          fi
+          cp "$issuance/forecast-receipt.json" "$EVIDENCE/forecast-receipt.json"
+      - name: Check the official calendar and grade the same saved forecasts
+        run: |
+          set -euo pipefail
+          beacon=target/release/beacon
+          issuance="$RUNNER_TEMP/issued-forecast"
+          from=$(date -u -d "$TARGET_WEDNESDAY 6 days ago" +%F)
+          through=$(date -u -d "$TARGET_WEDNESDAY 7 days" +%F)
+          today=$(TZ=America/New_York date +%F)
+          if [[ "$today" < "$through" ]]; then through="$today"; fi
+          "$beacon" fed-borrowing collect-range --from "$from" --through "$through" \
+            --output "$EVIDENCE/outcomes.json" > "$EVIDENCE/collection.json"
+          cutoff=$(date -u '+%FT%T.%NZ')
+          "$beacon" borrowing-outlook score --issued "$issuance" \
+            --outcomes "$EVIDENCE/outcomes.json" --cutoff "$cutoff" --output "$EVIDENCE/review.json"
+          "$beacon" borrowing-outlook score --issued "$issuance" \
+            --outcomes "$EVIDENCE/outcomes.json" --cutoff "$cutoff" --output "$RUNNER_TEMP/replayed.json"
+          cmp "$EVIDENCE/review.json" "$RUNNER_TEMP/replayed.json"
+          jq -e '.verified_receipts == 1 and .missing_receipts_through_last_target == 0 and
+            .minimum_weeks_met == false and .prospective_gate == false and .paired_errors == null' "$EVIDENCE/review.json"
+          jq -e --slurpfile saved "$EVIDENCE/forecast-receipt.json" '.weeks[0].receipt == $saved[0]' "$EVIDENCE/review.json"
+          jq -e '.scored_weeks + .pending_weeks == 1 and
+            (if .scored_weeks == 1 then
+               .weeks[0].status == "scored" and
+               .weeks[0].outcome.source.observed_on == .weeks[0].receipt.forecast.target_wednesday and
+               .weeks[0].outcome.source.usd_millions / 1000 == .weeks[0].outcome.observed_usd_billions
+             else
+               .weeks[0].status == "awaiting_outcome" and .weeks[0].outcome == null and .methods == null
+             end)' "$EVIDENCE/review.json"
+          jq '{known_by, verified_receipts, scored_weeks, pending_weeks, observed_surges,
+            targets:[.weeks[] | {date:.receipt.forecast.target_wednesday,status,receipt_sha256}]}' "$EVIDENCE/review.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: discount-window-score
+          path: dist/discount-window-score
+          if-no-files-found: warn
+          retention-days: 90

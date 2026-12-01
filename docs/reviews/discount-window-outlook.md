@@ -44,6 +44,21 @@ The hosted workflow issued the 2 December 2026 research forecast on 1 December a
 
 The full Apple Silicon suite passed. The verified arm64 bundle replayed the study twice offline on an M1 Air and produced the same file each time. It matched the Linux run’s inputs, dates, alerts and release decision. Over 5,928 floating-point values, the largest absolute difference between the two platforms was `1.42e-13`. [Hosted Apple Silicon checks](https://github.com/bnelabs/beacon-rust/actions/runs/46597077454)
 
+### Grade a recorded forecast
+
+Put the issued JSON file and the two original source archives in one folder, named `forecast-receipt.json`, `banks.json` and `primary-credit.json`. Pass that folder with `--issued`. Repeat the flag for additional target weeks. Give the grader a separate archive of H.4.1 outcomes. Save each receipt and its input archives before the target begins so the record can be checked later. [Frozen first forecast and inputs](../../fixtures/discount-window/README.md)
+
+```sh
+beacon borrowing-outlook score --issued issued-2026-12-02 \
+  --outcomes later-h41-releases.json --output forward-review.json
+```
+
+The grader refits the recipe using the original archives and checks the saved forecast. It uses the saved numbers for grading. Its check allows an absolute difference of `1e-10` for floating-point estimates replayed on another platform. Dates, methods, decisions and fingerprints must match exactly. A successful replay checks consistency with the original archives. The original hosted receipt or another independent publication record establishes when those bytes were registered.
+
+For each target, the report waits until the outcome was both released and received by the chosen cutoff. Use `--cutoff` to replay an earlier review. A pending week contributes no errors or alerts. The report counts Wednesdays without a saved forecast from the first planned target through the latest recorded target. Compare forecast errors and alert counts on the same weeks. The forward comparison reports paired uncertainty after 26 scored weeks and applies the original tests, including the eight distinct surge episodes. [Fed release schedule](https://www.federalreserve.gov/releases/h41/)
+
+The hosted grading workflow reads the first receipt from the published issuance commit, checks its checksum against the original hosted receipt, and checks the Fed calendar around that target. Its evidence retains the normalized outcome archive, the receipt and the grading cutoff.
+
 With a `beacon` executable built from the current source, run this at the repository root to reproduce the historical report offline. Use a new output filename.
 
 ```sh

@@ -1,11 +1,17 @@
 //! Registered one-week forecast study for the Fed's aggregate primary credit balance.
 
+mod prospective;
+
 use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
 use chrono_tz::America::New_York;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{bank_balance, bootstrap_bounds, mean, trees};
 use crate::{Result, invalid, primary_credit};
+
+pub use prospective::{
+    MAX_RECEIPT_BYTES, MAX_RECEIPTS, ProspectiveReview, VerifiedIssuance, grade, verify_issuance,
+};
 
 pub const RECIPE: &str = "discount-window-weekly-1";
 pub const FIRST_TARGET: NaiveDate = day(2018, 4, 4);
@@ -22,7 +28,7 @@ const fn day(year: i32, month: u32, day: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(year, month, day).expect("fixed study date")
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Method {
     CarryForward,
@@ -64,6 +70,16 @@ pub struct Gates {
     pub paired_error: bool,
     pub surge_ranking: bool,
     pub quiet_week_alerts: bool,
+}
+
+impl Gates {
+    fn passed(&self) -> bool {
+        self.minimum_episodes
+            && self.range_coverage
+            && self.paired_error
+            && self.surge_ranking
+            && self.quiet_week_alerts
+    }
 }
 
 #[derive(Serialize)]
@@ -113,22 +129,26 @@ pub struct HistoricalWeek<'a> {
     pub outcome_source_sha256: &'a str,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct ProspectiveReceipt<'a> {
-    pub recipe: &'static str,
+    pub recipe: &'a str,
     pub issued_at: DateTime<Utc>,
     pub credit_archive_sha256: &'a str,
     pub bank_archive_sha256: &'a str,
     pub calibration_weeks: usize,
+    #[serde(borrow)]
     pub forecast: Forecast<'a>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Forecast<'a> {
     pub target_wednesday: NaiveDate,
     pub cutoff: DateTime<Utc>,
     pub training_weeks: usize,
     pub previous_usd_billions: f64,
+    #[serde(borrow)]
     pub credit_input_sha256: [&'a str; 2],
     pub bank_input_sha256: &'a str,
     pub bank_cover_date: NaiveDate,
@@ -138,7 +158,8 @@ pub struct Forecast<'a> {
     pub predictions: [Prediction; 5],
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Prediction {
     pub method: Method,
     pub usd_billions: f64,
@@ -183,28 +204,14 @@ pub fn study<'a>(
     let methods =
         std::array::from_fn(|index| metrics(scored, index, radii[index], evaluation_surges));
     let paired_errors = std::array::from_fn(|index| paired(scored, index));
-    let candidate = &methods[CANDIDATE];
-    let quiet = evaluation_weeks - evaluation_surges;
-    let gates = Gates {
-        minimum_episodes: surge_episodes >= 8,
-        range_coverage: candidate.range_covered * 100 >= evaluation_weeks * 85,
-        paired_error: [0, 2, 3]
-            .iter()
-            .all(|&index| paired_errors[index].upper_95_usd_billions < 0.0),
-        surge_ranking: candidate.average_precision.is_some_and(|precision| {
-            methods[..CANDIDATE].iter().all(|method| {
-                method
-                    .average_precision
-                    .is_some_and(|reference| precision > reference)
-            })
-        }),
-        quiet_week_alerts: quiet > 0 && candidate.false_alerts * 52 <= 4 * quiet,
-    };
-    let retrospective_gate = gates.minimum_episodes
-        && gates.range_coverage
-        && gates.paired_error
-        && gates.surge_ranking
-        && gates.quiet_week_alerts;
+    let gates = comparison_gates(
+        evaluation_weeks,
+        evaluation_surges,
+        surge_episodes,
+        &methods,
+        Some(&paired_errors),
+    );
+    let retrospective_gate = gates.passed();
     Ok(Study {
         recipe: RECIPE,
         credit_archive_sha256: &credit.input_sha256,
@@ -228,6 +235,15 @@ pub fn issue<'a>(
     target: NaiveDate,
     issued_at: DateTime<Utc>,
 ) -> Result<ProspectiveReceipt<'a>> {
+    Ok(issue_with_ranges(credit, banks, target, issued_at)?.0)
+}
+
+fn issue_with_ranges<'a>(
+    credit: &'a primary_credit::Archive,
+    banks: &'a bank_balance::Archive,
+    target: NaiveDate,
+    issued_at: DateTime<Utc>,
+) -> Result<(ProspectiveReceipt<'a>, [f64; 5])> {
     if target.weekday() != Weekday::Wed
         || target < FIRST_PROSPECTIVE
         || target.year() > 9999
@@ -276,14 +292,17 @@ pub fn issue<'a>(
     })?;
     let estimate = fit(inputs, &rows)
         .ok_or_else(|| invalid("At least 78 complete training weeks are required."))?;
-    Ok(ProspectiveReceipt {
-        recipe: RECIPE,
-        issued_at,
-        credit_archive_sha256: &credit.input_sha256,
-        bank_archive_sha256: &banks.input_sha256,
-        calibration_weeks,
-        forecast: estimate.forecast(inputs, Some(radii)),
-    })
+    Ok((
+        ProspectiveReceipt {
+            recipe: RECIPE,
+            issued_at,
+            credit_archive_sha256: &credit.input_sha256,
+            bank_archive_sha256: &banks.input_sha256,
+            calibration_weeks,
+            forecast: estimate.forecast(inputs, Some(radii)),
+        },
+        radii,
+    ))
 }
 
 #[derive(Clone, Copy)]
@@ -321,10 +340,13 @@ struct Row<'a> {
 
 impl Row<'_> {
     fn surge(&self) -> bool {
-        let prior = self.inputs.previous.usd_millions;
-        let delta = self.outcome.usd_millions - prior;
-        delta >= 2_000 && i128::from(delta) * 4 >= i128::from(prior)
+        is_surge(self.inputs.previous.usd_millions, self.outcome.usd_millions)
     }
+}
+
+fn is_surge(prior: i64, outcome: i64) -> bool {
+    let delta = outcome - prior;
+    delta >= 2_000 && i128::from(delta) * 4 >= i128::from(prior)
 }
 
 fn eastern_midnight(date: NaiveDate) -> DateTime<Utc> {
@@ -587,10 +609,7 @@ fn metrics(scored: &[HistoricalWeek<'_>], method: usize, radius: f64, surges: us
             .range_usd_billions
             .expect("only evaluation weeks are scored for coverage");
         width += high - low;
-        covered += usize::from(
-            week.observed_usd_billions >= low - 1.0e-10
-                && week.observed_usd_billions <= high + 1.0e-10,
-        );
+        covered += usize::from(within_range(week.observed_usd_billions, [low, high]));
         correctly_flagged += usize::from(estimate.surge_flag && week.observed_surge);
         false_alerts += usize::from(estimate.surge_flag && !week.observed_surge);
         ranking.push((
@@ -608,6 +627,38 @@ fn metrics(scored: &[HistoricalWeek<'_>], method: usize, radius: f64, surges: us
         average_precision: (surges > 0).then(|| average_precision(&mut ranking, surges)),
         correctly_flagged,
         false_alerts,
+    }
+}
+
+fn within_range(observed: f64, [low, high]: [f64; 2]) -> bool {
+    observed >= low - 1.0e-10 && observed <= high + 1.0e-10
+}
+
+fn comparison_gates(
+    weeks: usize,
+    surges: usize,
+    episodes: usize,
+    methods: &[Metrics; 5],
+    paired_errors: Option<&[PairedError; 4]>,
+) -> Gates {
+    let candidate = &methods[CANDIDATE];
+    let quiet = weeks - surges;
+    Gates {
+        minimum_episodes: episodes >= 8,
+        range_coverage: candidate.range_covered * 100 >= weeks * 85,
+        paired_error: paired_errors.is_some_and(|errors| {
+            [0, 2, 3]
+                .iter()
+                .all(|&index| errors[index].upper_95_usd_billions < 0.0)
+        }),
+        surge_ranking: candidate.average_precision.is_some_and(|precision| {
+            methods[..CANDIDATE].iter().all(|method| {
+                method
+                    .average_precision
+                    .is_some_and(|reference| precision > reference)
+            })
+        }),
+        quiet_week_alerts: quiet > 0 && candidate.false_alerts * 52 <= 4 * quiet,
     }
 }
 
