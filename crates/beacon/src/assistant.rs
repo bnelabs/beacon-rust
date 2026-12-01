@@ -212,7 +212,7 @@ impl Connection {
             })
         }).collect();
         let mut messages = vec![
-            json!({"role":"system","content":"You are a BEACON risk assistant. Use the provided tools for model work. Explain results in plain English, preserve units and the information cutoff, and label sample data as synthetic. Never claim calculations that a tool did not return."}),
+            json!({"role":"system","content":"You are a BEACON risk assistant. Use the provided tools for model work. In plain English, report the units, dates, and assumptions supplied by the tools. Describe public studies by their named sources and identify fictional fixtures as fictional. Report only calculations returned by a tool."}),
             json!({"role":"user","content":task}),
         ];
         let mut receipts = Vec::new();
