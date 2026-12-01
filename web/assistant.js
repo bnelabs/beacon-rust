@@ -1,5 +1,6 @@
 import { calculate, scenarioMethods, toolJson } from "./calculation-tools.js";
 import { readWorkspace } from "./workspace.js";
+import { fundingInputs } from "./liquidity.js";
 
 const bases = {
   openai: "https://api.openai.com/v1/",
@@ -21,6 +22,8 @@ const publicTools = [
   contract("run_march_2023_study", "Run the public BIS banking study. Set funding_freeze to model the loss of France's assumed outside cash.",
     { funding_freeze: { type: "boolean" } }, ["funding_freeze"]),
   contract("read_model_cards", "Read the available BEACON model cards."),
+  contract("fit_public_funding", "Collect and fit the official history for selected markets. Return scores, input units and checksums.",
+    fundingInputs.properties, fundingInputs.required),
   contract("fit_sample_price_impact", "Fit the bundled sale history and compare later errors with two baselines."),
   contract("run_sample_scenario", "Run one of BEACON's bundled risk scenarios.",
     { kind: { type: "string", enum: scenarios } }, ["kind"]),
@@ -51,7 +54,7 @@ function summary(report) {
   };
 }
 
-export function assistantConnections({ run, currentWorkspace, perform, showStudy }) {
+export function assistantConnections({ run, currentWorkspace, perform, showStudy, fitFunding }) {
   const get = (id) => document.getElementById("assistant-" + id);
   const provider = get("provider");
   const model = get("model");
@@ -139,6 +142,7 @@ export function assistantConnections({ run, currentWorkspace, perform, showStudy
       return summary(await showStudy(args.funding_freeze));
     }
     if (name === "read_model_cards") return run({ action: "models" });
+    if (name === "fit_public_funding") return fitFunding(args);
     if (name === "fit_sample_price_impact") return calculate(run, "price_fit");
     if (name === "run_sample_scenario") return calculate(run, args.kind);
     if (name === "run_attached_calculation" && attached) return calculate(run, attached.method, attached);

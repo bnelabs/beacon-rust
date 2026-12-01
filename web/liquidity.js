@@ -5,13 +5,26 @@ import { readWorkspace, updateWorkspace } from "./workspace.js";
 
 const get = (name) => document.getElementById("liquidity-" + name);
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-const names = { us: "United States", euro_area: "Euro area" };
-const anchors = { us: [-99, 40], euro_area: [11, 49] };
+const names = { us: "United States", euro_area: "Euro area", united_kingdom: "United Kingdom" };
+const anchors = { us: [-99, 40], euro_area: [11, 49], united_kingdom: [-2.5, 54] };
+const sterlingCopy = "./public-feeds/sterling-funding.json";
 const sources = {
   us_secured: "New York Fed · Secured",
   us_unsecured: "New York Fed · Unsecured",
   euro_funding: "ECB · Euro short-term rate",
   euro_policy: "ECB · Deposit facility",
+  sterling: "Bank of England · Sterling overnight funding",
+};
+export const fundingInputs = {
+  type: "object",
+  properties: {
+    from: { type: "string", description: "First collection date, in YYYY-MM-DD." },
+    through: { type: "string", description: "Last collection date, in YYYY-MM-DD." },
+    markets: { type: "array", items: { type: "string", enum: Object.keys(names) }, minItems: 1, maxItems: 3, uniqueItems: true },
+    day: { type: "string", description: "Optional trading date to inspect. Defaults to the latest scored date." },
+  },
+  additionalProperties: false,
+  required: ["from", "through", "markets"],
 };
 const reasons = {
   missing: "Required observations missing",
@@ -69,7 +82,7 @@ export function showMap(canvas, outlines, markets) {
     drawing.fillStyle = "#182733";
     drawing.font = "600 12px system-ui";
     drawing.textAlign = "center";
-    drawing.fillText(names[market], x, y + 28);
+    drawing.fillText(names[market], x, market === "united_kingdom" ? y - 15 : y + 28);
   }
 }
 
@@ -200,8 +213,26 @@ function isolationCard({ market, isolation, pattern, result }) {
   return card;
 }
 
+async function loadBatch(run, request, signal) {
+  const published = request.part.source === "sterling";
+  const url = published ? new URL(sterlingCopy, document.baseURI).href : request.url;
+  const payload = await providerBytes(url, {
+    accept: published ? "application/json" : request.accept,
+    limit: request.max_bytes,
+    signal,
+  });
+  signal?.throwIfAborted();
+  return run({ action: "collect_liquidity", part: request.part, payload, published }, [payload.buffer]);
+}
+
 export function liquidityWorkbench({ run, download, currentWorkspace }) {
   const form = get("form");
+  document.getElementById("sources-open-sterling").addEventListener("click", () => {
+    for (const input of form.querySelectorAll("input[name=market]")) {
+      input.checked = input.value === "united_kingdom";
+    }
+    location.hash = "liquidity";
+  });
   const submit = form.querySelector("button.primary");
   const indicator = get("progress");
   const output = get("result");
@@ -287,6 +318,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     }).catch(() => { if (report === current) get("calendar").textContent += " Map outlines could not load."; });
     showEpisodes();
 
+    const sterling = markets.includes("united_kingdom");
+    get("sterling-note").hidden = !sterling;
     const proof = get("proof");
     const quality = next.markets.map((market) => [
       names[market.market], number.format(market.source_fields), number.format(market.withheld_fields),
@@ -307,8 +340,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       patterns.scores.filter(({ alert }) => alert).length,
       patterns.scores.filter(({ single_day_alert }) => single_day_alert).length,
     ]);
-    const receipts = next.input.batches.map(({ part, raw_sha256, observations, retrieved_at }) =>
-      [sources[part.source], part.from + " to " + part.through, observations.length, retrieved_at, raw_sha256]);
+    const receipts = next.input.batches.map(({ part, raw_sha256, observations, retrieved_at, published_copy }) =>
+      [sources[part.source], part.from + " to " + part.through, observations.length, published_copy?.retrieved_at ?? retrieved_at, retrieved_at, raw_sha256]);
     const checksums = item("p", "Model " + next.recipe + " · Input SHA-256 " + next.input_sha256, "quiet liquidity-hash");
     proof.replaceChildren(checksums,
       table("Data coverage", ["Market", "Source fields", "Unavailable fields", "Complete sessions before scoring", "Excluded dates"], quality),
@@ -317,7 +350,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       table("Historical checks against a one-spread rule", ["Window", "Market", "Sessions", "Model alerts", "Rule alerts"], checks),
       table("Earlier fitting periods", ["Market", "Training", "Setting alert level", "Later sessions", "Alert above"], fitRows),
       table("Unscored dates with partial or special data", ["Market", "Date", "Reason", "Missing fields"], missing),
-      table("Provider receipts", ["Source", "Period", "Fields", "Collected at (UTC)", "Response SHA-256"], receipts));
+      table("Provider receipts", ["Source", "Period", "Fields", "Source checked (UTC)", "Received here (UTC)", "Response SHA-256"], receipts));
   }
 
   function showEpisodes() {
@@ -391,9 +424,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
         status("Checked " + collected.length + " of " + requests.length + " batches. Collecting "
           + request.label + " (" + request.part.from.slice(0, 4) + ").");
         try {
-          const payload = await providerBytes(request.url, { accept: request.accept, limit: request.max_bytes, signal: operation.signal });
-          operation.signal.throwIfAborted();
-          collected.push(await run({ action: "collect_liquidity", part: request.part, payload }, [payload.buffer]));
+          collected.push(await loadBatch(run, request, operation.signal));
         } catch (error) {
           operation.signal.throwIfAborted();
           throw new Error(request.label + " · " + request.part.from + " to " + request.part.through + ". " + error.message);
@@ -493,8 +524,37 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     }
   }
 
+  async function fitFunding({ from, through, markets, day }) {
+    const selection = { from, through, markets };
+    if (through >= today) throw new Error("Choose a date through yesterday so providers have time to publish.");
+    const requests = await run({ action: "liquidity_plan", selection });
+    const batches = [];
+    for (const request of requests) batches.push(await loadBatch(run, request));
+    const result = await run({ action: "fit_liquidity", input: { selection, batches } });
+    return {
+      recipe: result.recipe,
+      input_checksum: result.input_sha256,
+      selection,
+      receipts: batches.map(({ part, retrieved_at, raw_sha256, published_copy }) =>
+        ({ part, retrieved_at, raw_sha256, published_copy })),
+      markets: result.markets.map((market) => {
+        const date = day ?? market.sessions.at(-1)?.day ?? null;
+        const session = market.sessions.find((row) => row.day === date);
+        return {
+          market: market.market, date, scored_sessions: market.sessions.length,
+          unavailable_fields: market.withheld_fields, excluded_dates: market.excluded.length,
+          daily: session ? { score: session.score, alert: session.alert,
+            signals: market.features.map((feature, i) =>
+              ({ label: feature.label, unit: feature.unit, value: session.values[i] })) } : null,
+          isolation: market.isolation?.scores.find((row) => row.day === date) ?? null,
+        };
+      }),
+    };
+  }
+
   return {
     open,
+    fitFunding,
     clear() {
       revision++;
       running?.abort();

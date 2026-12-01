@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatch, finish_monitor, finish_releases, import_archive, import_csv, import_fed_borrowing, import_filings, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
+import { collect_sterling_copy, dispatch, finish_monitor, finish_releases, import_archive, import_csv, import_fed_borrowing, import_filings, initSync, render_report } from "../../dist/site/pkg/beacon_wasm.js";
 
 initSync({ module: readFileSync(new URL("../../dist/site/pkg/beacon_wasm_bg.wasm", import.meta.url)) });
 const run = (request) => JSON.parse(dispatch(JSON.stringify(request)));
@@ -272,4 +272,28 @@ test("European bank positions recalculate a holder rule and replay the full pair
   assert.equal(strict.unwind.share_of_instrument, 0);
   strict.pairs[0].signed_cosine = 0.123;
   assert.throws(() => run({ action: "portfolio_pairs", report: strict }), /did not reproduce/);
+});
+
+test("the published sterling copy fits five inputs, preserves both receipts and replays", () => {
+  const publicCopy = readFileSync(new URL("../../dist/site/public-feeds/sterling-funding.json", import.meta.url));
+  const selection = { from: "2018-04-23", through: "2026-10-31", markets: ["united_kingdom"] };
+  const [request] = run({ action: "liquidity_plan", selection });
+  assert.match(request.url, /SeriesCodes=IUDSOIA,IUDZLS6,IUDZLS7,IUDZLS8,IUDZLS9,IUDZLT2,IUDBEDR/);
+  const batch = JSON.parse(collect_sterling_copy(JSON.stringify(request.part), publicCopy));
+  assert.equal(batch.part.source, "sterling");
+  assert.ok(batch.published_copy.through >= batch.part.through);
+  assert.ok(Date.parse(batch.published_copy.retrieved_at) <= Date.parse(batch.retrieved_at));
+  assert.equal(batch.raw_sha256, JSON.parse(publicCopy).sha256);
+  const report = run({ action: "fit_liquidity", input: { selection, batches: [batch] } });
+  const [market] = report.markets;
+  assert.equal(market.market, "united_kingdom");
+  assert.equal(market.features.length, 5);
+  assert.ok(market.sessions.length > 1700);
+  assert.ok(market.isolation.scores.length > 1700);
+  const pattern = market.patterns.scores.find(({ days }) => days.at(-1) === "2022-09-28");
+  assert.ok(pattern);
+  assert.ok(market.patterns.fits[pattern.fit].calibration_through < pattern.days[0]);
+  assert.deepEqual(run({ action: "replay_liquidity", report }), report);
+  const invalid = { ...JSON.parse(publicCopy), sha256: "0".repeat(64) };
+  assert.throws(() => collect_sterling_copy(JSON.stringify(request.part), Buffer.from(JSON.stringify(invalid))), /checksum/);
 });

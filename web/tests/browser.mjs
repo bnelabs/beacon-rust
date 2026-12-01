@@ -471,7 +471,7 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
       const reply = await tools.beacon_run_march_2023_study.execute({ scenario: "france_funding_freeze" });
       return [Object.keys(tools).sort(), JSON.parse(reply.content[0].text)];
     });
-    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_read_model_cards", "beacon_run_march_2023_study"]);
+    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_funding", "beacon_read_model_cards", "beacon_run_march_2023_study"]);
     assert.equal(assisted.result.institutions.filter((row) => row.defaulted).length, 8);
     const history = await readFile("fixtures/fire-sale/calibration.json", "utf8");
     const fitted = await page.evaluate(async (input_json) => {
@@ -480,6 +480,16 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
     }, history);
     assert.equal(fitted.later_events, 2);
     assert.equal(fitted.verification.usable, true);
+    const funding = await page.evaluate(async () => {
+      const reply = await window.testPublicTools.beacon_fit_funding.execute({
+        from: "2018-04-23", through: "2022-12-31", markets: ["united_kingdom"], day: "2022-09-28",
+      });
+      return JSON.parse(reply.content[0].text);
+    });
+    assert.equal(funding.markets[0].market, "united_kingdom");
+    assert.equal(funding.markets[0].daily.signals.length, 5);
+    assert.equal(funding.markets[0].isolation.day, "2022-09-28");
+    assert.ok(funding.receipts[0].published_copy.retrieved_at);
     const [result] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save JSON" }).click()]);
     assert.equal(result.suggestedFilename(), "bis-march-2023-result.json");
     for (const [label, extension] of [["Save PDF", ".pdf"], ["Save workbook", ".xlsx"]]) {
@@ -1074,6 +1084,50 @@ test("the EBA source opens a portfolio calculation and exports and replays on a 
     await page.locator("#replay-file").setInputFiles({ name: "portfolio.json", mimeType: "application/json", buffer: Buffer.from(exported) });
     await page.getByRole("button", { name: "Verify and replay" }).click();
     await page.getByText("Verified. The calculation reproduced the saved result.", { exact: true }).waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("UK funding opens from Data sources and fits again offline on a phone", { timeout: 65_000 }, async () => {
+  await mkdir("dist/browser-review", { recursive: true });
+  const browser = await webkit.launch();
+  try {
+    const context = await browser.newContext(devices["iPhone 15"]);
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(url + "#sources");
+    await page.waitForFunction(() => navigator.serviceWorker?.controller);
+    await page.getByRole("button", { name: "Open UK funding" }).click();
+    assert.ok(await page.getByRole("checkbox", { name: "United Kingdom" }).isChecked());
+    assert.equal(await page.getByRole("checkbox", { name: "United States" }).isChecked(), false);
+    await page.locator("#liquidity-through").fill("2026-10-31");
+    await page.getByRole("button", { name: "Build funding stress map" }).click();
+    await page.getByText("Funding stress map is ready. Saved in this browser workspace.").waitFor({ timeout: 20_000 });
+    await page.locator("#liquidity-view").selectOption("isolation");
+    await page.locator("#liquidity-day").fill("2022-09-28");
+    const card = page.locator(".liquidity-market").filter({ has: page.getByRole("heading", { name: "United Kingdom", exact: true }) });
+    await card.getByText("Signals behind this score").click();
+    await card.getByText("Overnight borrowing premium (SONIA minus Bank Rate)", { exact: true }).waitFor();
+    assert.equal(await card.locator(".liquidity-signals[aria-label] dd").count(), 5);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({ path: "dist/browser-review/sterling-iphone.png", fullPage: true });
+
+    await context.setOffline(true);
+    await page.reload();
+    await page.getByRole("heading", { name: "Funding stress map", exact: true }).waitFor();
+    await page.locator("#liquidity-through").fill("2022-12-31");
+    await page.getByRole("button", { name: "Build funding stress map" }).click();
+    await page.getByText("Funding stress map is ready. Saved in this browser workspace.").waitFor({ timeout: 15_000 });
+    const [exported] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Export result", exact: true }).click(),
+    ]);
+    const result = JSON.parse(await readFile(await exported.path(), "utf8"));
+    assert.deepEqual(result.input.selection.markets, ["united_kingdom"]);
+    assert.equal(result.input.selection.through, "2022-12-31");
+    assert.equal(result.markets[0].features.length, 5);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

@@ -12,7 +12,7 @@ import { filingHistory } from "./filings.js";
 import { gdpHistory } from "./bea.js";
 import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
-import { liquidityWorkbench } from "./liquidity.js";
+import { fundingInputs, liquidityWorkbench } from "./liquidity.js";
 import { fedBorrowing } from "./fed-borrowing.js";
 import { weeklyFunding } from "./weekly-funding.js";
 import { remoteTools } from "./mcp-panel.js";
@@ -43,7 +43,7 @@ const borrowing = fedBorrowing({ run, download, currentWorkspace: () => workspac
 const weekly = weeklyFunding({ run, download, currentWorkspace: () => workspaceId });
 remoteTools({ perform, download, saveDataset: (files) => saveDataset(workspaceId, files) });
 companionPanel({ perform, download });
-const assistant = assistantConnections({ run, currentWorkspace: () => workspaceId, perform, showStudy });
+const assistant = assistantConnections({ run, currentWorkspace: () => workspaceId, perform, showStudy, fitFunding: liquidity.fitFunding });
 function navigate() {
   const hash = location.hash.slice(1);
   const id = ["training", "forecast"].includes(hash) ? "liquidity" : hash;
@@ -687,6 +687,12 @@ async function registerPublicTools(context) {
     inputSchema: { type: "object", properties: { id: { type: "string" } }, additionalProperties: false },
     annotations: { readOnlyHint: true, untrustedContentHint: false },
     execute: async ({ id } = {}) => reply(await run({ action: "models", id })),
+  }, {
+    name: "beacon_fit_funding",
+    description: "Fit funding detectors on official public history for selected markets and inspect the score on a trading date.",
+    inputSchema: fundingInputs,
+    annotations: { readOnlyHint: true, untrustedContentHint: false },
+    execute: async (input) => reply(await liquidity.fitFunding(input)),
   }, {
     name: "beacon_calculate_scenario",
     description: "Run a BEACON scenario or fit price impact using the supplied JSON input. Returns calculation checksums and a result summary.",

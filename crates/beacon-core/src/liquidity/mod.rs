@@ -2,11 +2,13 @@
 pub mod isolation;
 mod patterns;
 mod sources;
+mod sterling;
 pub mod weekly;
 
 pub use patterns::{PatternCounts, PatternFit, PatternReview, PatternScore};
 use sources::Signal;
-pub use sources::{Batch, Part, Request, plan};
+pub use sources::{Batch, Part, PublishedCopy, Request, Source, plan};
+pub use sterling::SONIA_ATTRIBUTION;
 
 use crate::{Result, digest, invalid};
 use chrono::{Datelike, NaiveDate};
@@ -27,6 +29,7 @@ const ALERT_QUANTILE_PER_THOUSAND: usize = 975;
 pub enum Market {
     Us,
     EuroArea,
+    UnitedKingdom,
 }
 
 impl Market {
@@ -34,6 +37,7 @@ impl Market {
         match self {
             Self::Us => date(2018, 4, 3),
             Self::EuroArea => date(2019, 10, 1),
+            Self::UnitedKingdom => date(2018, 4, 23),
         }
     }
 }
@@ -52,11 +56,11 @@ impl Selection {
             || self.through < self.from
             || self.through.year() - self.from.year() > 11
             || self.markets.is_empty()
-            || self.markets.len() > 2
-            || (self.markets.len() == 2 && self.markets[0] == self.markets[1])
+            || self.markets.len() > 3
+            || self.markets.iter().collect::<BTreeSet<_>>().len() != self.markets.len()
         {
             return Err(invalid(
-                "Choose one or both markets and dates in up to 12 calendar years, starting April 2018 or later.",
+                "Choose one or more distinct markets and dates in up to 12 calendar years, starting April 2018 or later.",
             ));
         }
         Ok(())
@@ -130,6 +134,12 @@ impl Report {
 
     pub fn replay(&self) -> Result<Self> {
         if !matches!(self.recipe.as_str(), RECIPE | PATTERN_RECIPE | DAILY_RECIPE)
+            || (self.recipe != RECIPE
+                && self
+                    .input
+                    .selection
+                    .markets
+                    .contains(&Market::UnitedKingdom))
             || digest(&self.input)? != self.input_sha256
         {
             return Err(invalid(
@@ -273,6 +283,33 @@ fn features(market: Market) -> Vec<Feature> {
             ("Active reporting banks", "banks", 2.0),
             ("Share of trades by the five largest participants", "%", 2.0),
         ],
+        Market::UnitedKingdom => &[
+            (
+                "Overnight borrowing premium (SONIA minus Bank Rate)",
+                "bp",
+                1.0,
+            ),
+            (
+                "Spread within the middle half of overnight trades",
+                "bp",
+                1.0,
+            ),
+            (
+                "Extra rate at the expensive end of overnight trades",
+                "bp",
+                1.0,
+            ),
+            (
+                "Rate discount at the cheaper end of overnight trades",
+                "bp",
+                1.0,
+            ),
+            (
+                "Overnight trading volume versus its recent median",
+                "%",
+                5.0,
+            ),
+        ],
     };
     descriptions
         .iter()
@@ -386,6 +423,7 @@ fn prepare_market(market: Market, batches: &[Batch]) -> MarketHistory {
             EstrContingency,
             EcbDeposit,
         ],
+        Market::UnitedKingdom => Source::Sterling.signals(),
     };
     for (day, signals) in days {
         source_fields += signals.len();
@@ -403,7 +441,12 @@ fn prepare_market(market: Market, batches: &[Batch]) -> MarketHistory {
             Some(ExclusionReason::Missing)
         } else if market == Market::EuroArea && get(EstrContingency) == 1.0 {
             Some(ExclusionReason::Contingency)
-        } else if market == Market::EuroArea && get(EstrP75) < get(EstrP25) {
+        } else if (market == Market::EuroArea && get(EstrP75) < get(EstrP25))
+            || (market == Market::UnitedKingdom
+                && [SoniaP10, SoniaP25, SoniaP75, SoniaP90]
+                    .windows(2)
+                    .any(|pair| get(pair[0]) > get(pair[1])))
+        {
             Some(ExclusionReason::UnorderedRates)
         } else {
             None
@@ -416,10 +459,10 @@ fn prepare_market(market: Market, batches: &[Batch]) -> MarketHistory {
             });
             continue;
         }
-        let volume = get(if market == Market::Us {
-            SofrVolume
-        } else {
-            EstrVolume
+        let volume = get(match market {
+            Market::Us => SofrVolume,
+            Market::EuroArea => EstrVolume,
+            Market::UnitedKingdom => SoniaVolume,
         });
         if volume_history.len() == VOLUME_HISTORY {
             let reference = median(volume_history.iter().copied());
@@ -439,6 +482,13 @@ fn prepare_market(market: Market, batches: &[Batch]) -> MarketHistory {
                     volume_change,
                     get(EstrBanks),
                     get(EstrConcentration),
+                ],
+                Market::UnitedKingdom => vec![
+                    100.0 * (get(Sonia) - get(BoeBankRate)),
+                    100.0 * (get(SoniaP75) - get(SoniaP25)),
+                    100.0 * (get(SoniaP90) - get(SoniaP75)),
+                    100.0 * (get(SoniaP25) - get(SoniaP10)),
+                    volume_change,
                 ],
             };
             ready.push(SessionValues {
@@ -696,6 +746,26 @@ fn episodes(markets: &[MarketResult]) -> Vec<EpisodeResult> {
             date(2023, 7, 3),
             date(2023, 8, 31),
             None,
+        ),
+        (
+            "sterling_cash_2020",
+            "March 2020 sterling dash for cash",
+            Some(
+                "https://www.bankofengland.co.uk/financial-stability-paper/2021/the-role-of-non-bank-financial-intermediaries-in-the-dash-for-cash-in-sterling-markets",
+            ),
+            date(2020, 3, 16),
+            date(2020, 3, 24),
+            Some(Market::UnitedKingdom),
+        ),
+        (
+            "gilt_2022",
+            "September 2022 UK gilt market disruption",
+            Some(
+                "https://www.bankofengland.co.uk/news/2022/september/bank-of-england-announces-gilt-market-operation",
+            ),
+            date(2022, 9, 23),
+            date(2022, 9, 30),
+            Some(Market::UnitedKingdom),
         ),
     ];
     let mut episodes = Vec::new();

@@ -87,6 +87,8 @@ jobs:
           checked_revision="$(git rev-parse HEAD)"
           sed -i "s/__ASSET_VERSION__/$checked_revision/g" dist/site/service-worker.js
           wasm-bindgen --target web --out-dir dist/site/pkg --out-name beacon_wasm target/wasm32-unknown-unknown/release/beacon_wasm.wasm
+      - name: Certify and mirror the Bank of England funding history
+        run: bash scripts/publish-browser-feeds.sh dist/site/public-feeds sterling
       - name: Check the built WebAssembly
         run: node --test web/tests/engine.mjs
       - name: Check one official EDGAR submissions response

@@ -203,6 +203,10 @@
                 <div class="source-controls"><a href="#fed-borrowing">Open Fed borrowing archive</a></div>
               </li>
               <li>
+                <div><h3>UK overnight funding</h3><p>Review borrowing costs, transaction volumes and the spread between cheap and expensive sterling trades.</p><small>Bank of England · Reformed SONIA history from April 2018</small></div>
+                <div class="source-controls"><a href="https://www.bankofengland.co.uk/statistics/details/further-details-about-wholesale-interbank-sterling-market-data/">Source details</a><button id="sources-open-sterling" type="button">Open UK funding</button></div>
+              </li>
+              <li>
                 <div><h3>Cross-border bank claims</h3><p>90 reported claims between ten banking systems as of March 2023. The clearing model uses assumed starting cash.</p><small>Bank for International Settlements · USD</small></div>
                 <div class="source-controls"><a href="https://data.bis.org/topics/CBS">Source details</a><button id="sources-use-bis" class="primary" type="button">Use BIS dataset</button></div>
               </li>
@@ -491,6 +495,7 @@
               <legend>Markets</legend>
               <label><input type="checkbox" name="market" value="us" checked> United States</label>
               <label><input type="checkbox" name="market" value="euro_area" checked> Euro area</label>
+              <label><input type="checkbox" name="market" value="united_kingdom"> United Kingdom</label>
             </fieldset>
             <div class="liquidity-dates">
               <label>Collect from <input id="liquidity-from" type="date" value="2018-04-03" min="2018-04-03" required></label>
@@ -509,9 +514,9 @@
             </details>
             <details>
               <summary>Method and model card</summary>
-              <p>Matching compares six signals in the United States and five in the euro area with similar earlier observations. The isolation forest learns how those signals usually move together over three sessions.</p>
+              <p>Matching compares six US signals or five euro-area or UK signals with similar earlier observations. The isolation forest learns how those signals usually move together over three sessions.</p>
               <p>Earlier dates set the alert levels. Compare the three methods on the same historical dates. <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/funding-isolation-forest.md">Read the forest study</a></p>
-              <p>The New York Fed and European Central Bank provide the source data. The calculation runs on your device. Historical data may include later corrections.</p>
+              <p>The New York Fed, European Central Bank and Bank of England provide the source data. The calculation runs on your device. Historical data may include later corrections.</p>
               <p>Alert levels vary by market. The map covers wholesale funding conditions and uses one point per market.</p>
             </details>
           </form>
@@ -521,6 +526,11 @@
               <button id="liquidity-save" type="button">Export result</button>
             </header>
             <div id="liquidity-digest" class="quiet"></div>
+            <details id="liquidity-sterling-note" hidden>
+              <summary>UK funding scope and sources</summary>
+              <p>The UK view covers unsecured sterling overnight borrowing. Dates refer to London trading days. The free database makes the rate available by 10 a.m. on the second business day after trading. The training details show when the source copy was collected and when this browser received it.</p>
+              <p>SONIA and/or SONIA Compounded Index data licensed under the Open Government Licence v3.0 and copyright the Governor and Company of the Bank of England. The Bank of England owns the registered Bank of England and SONIA trade marks. <a href="https://www.bankofengland.co.uk/legal#bank-of-england-database">Source terms</a></p>
+            </details>
             <div id="liquidity-map-content">
               <div class="map-controls">
                 <label id="liquidity-view-picker" hidden>Map view

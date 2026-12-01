@@ -51,6 +51,14 @@ boe() {
     --data-urlencode 'CSVF=TN' --data-urlencode 'UsingCodes=Y' --data-urlencode 'VPD=Y'
 }
 
+if (( $# > 1 )) && [[ "$2" == sterling ]]; then
+  from='2018-04-23'
+  date_from='23/Apr/2018'
+  boe sterling-funding 'IUDSOIA,IUDZLS6,IUDZLS7,IUDZLS8,IUDZLS9,IUDZLT2,IUDBEDR'
+  test -s "$out/sterling-funding.json"
+  exit
+fi
+
 boe boe-bank-rate IUDBEDR
 boe boe-sonia IUDSOIA
 publish fed-monetary-policy '' '' -H 'Accept: application/rss+xml, application/xml, text/xml' \

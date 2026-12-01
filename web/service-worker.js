@@ -11,6 +11,7 @@ const appFiles = [
 ];
 const base = self.registration.scope;
 const localAssets = new Set(appFiles.map((file) => new URL(file, base).href));
+const sterlingCopy = new URL("./public-feeds/sterling-funding.json", base).href;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) =>
@@ -31,6 +32,23 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   url.hash = "";
+  if (url.href === sterlingCopy) {
+    event.respondWith(caches.open(cacheName).then(async (cache) => {
+      try {
+        const response = await fetch(event.request);
+        if (response.ok) {
+          await cache.put(sterlingCopy, response.clone()).catch(() => {});
+          return response;
+        }
+        return (await cache.match(sterlingCopy)) ?? response;
+      } catch (error) {
+        const last = await cache.match(sterlingCopy);
+        if (last) return last;
+        throw error;
+      }
+    }));
+    return;
+  }
   if (!localAssets.has(url.href)) return;
   event.respondWith(caches.open(cacheName).then(async (cache) =>
     (await cache.match(url.href)) ?? fetch(event.request)));

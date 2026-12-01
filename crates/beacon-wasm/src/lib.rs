@@ -528,6 +528,31 @@ fn run(request: Request) -> Result<Value> {
     })
 }
 
+#[wasm_bindgen]
+pub fn collect_sterling_copy(part: &str, raw: &[u8]) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let now = Utc::now();
+        let snapshot = published::Snapshot::parse(raw, "sterling-funding", now)?;
+        let window = snapshot
+            .window
+            .context("The sterling source copy lacks its dates.")?;
+        let copy = liquidity::PublishedCopy {
+            from: window.from,
+            through: window.through,
+            retrieved_at: snapshot.retrieved_at,
+        };
+        let batch = liquidity::Batch::collect_sterling_copy(
+            serde_json::from_str(part)?,
+            snapshot.payload.as_bytes(),
+            &snapshot.sha256,
+            copy,
+            now,
+        )?;
+        Ok(serde_json::to_string(&batch)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
 fn import_batch(batch: Batch, previous: Option<Dataset>) -> Result<Value> {
     let received = Utc::now();
     let (dataset, summary) = Dataset::import(previous, batch, received, received)?;
