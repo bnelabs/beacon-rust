@@ -56,6 +56,8 @@ beacon assistant setup codex --monitoring-db workspace.redb --allow-monitoring-c
 
 The five monitoring tools are `monitor_list`, `monitor_inspect`, `monitor_refresh`, `monitor_schedule` and `monitor_threshold`. Feed names and published units are public. Reading observations or local rules requires an existing workspace selected at setup. The direct inference connection offers calculation tools. Monitoring rules and refresh are available through the separate local connection.
 
+Use `monitor_list_sources` and `monitor_source_as_of` to read a saved custom series in the selected monitoring workspace. With monitoring changes allowed, `monitor_refresh_source` can refresh a saved ID. Sources requiring a key can be refreshed in the app or CLI with a key for that request. The browser tool `beacon_preview_source` checks an explicitly supplied response offline and returns its coverage and response checksum. [Custom source setup](reviews/custom-sources.md)
+
 Call `inspect_fed_borrowing` with a cutoff to check the built-in March 2023 releases. To inspect your own archive, launch `beacon mcp --fed-borrowing-archive ARCHIVE.json` and ask the tool to use the selected archive. With a saved funding report, `replay_liquidity` includes the nearest earlier sessions when you give it a scored trading date.
 
 Give the local tool both `--funding-report` and `--fed-borrowing-archive` to run `compare_weekly_liquidity` offline. Provide a Wednesday to see all four scores, the Fed release time and the earlier fitting windows. The tool reports unavailable dates when a score could not be calculated. [Weekly comparison protocol](reviews/weekly-funding-protocol.md)

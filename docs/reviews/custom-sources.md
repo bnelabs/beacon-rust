@@ -28,3 +28,15 @@ beacon source show treasury-bills-average-rate --cutoff 2026-12-01 --csv
 ```
 
 Add `--file` to preview or save a response you downloaded. To authenticate a command, give the variable name to `--bearer-env` or `--api-key-env`. Local assistants with an authorized monitoring workspace can discover saved IDs with `monitor_list_sources` and inspect them with `monitor_source_as_of`. Grant monitoring changes to allow `monitor_refresh_source` by saved ID. Browser connections can keep the output in the workspace and export it for a calculation or another assistant.
+
+## Release checks
+
+The US Treasury query returned 34 unique month-end rows, one page, and no blanks from January 2024 through October 2026. The reported rates were 5.411% at the first date and 4.014% at the latest. The response SHA-256 was `034074e47ca323eb35f13725e7286213999ea94cbeb8db0680876d25dd65fee8`. The source allowed browser requests from the BEACON site. [Treasury data and definitions](https://fiscaldata.treasury.gov/datasets/average-interest-rates-treasury-securities/)
+
+The new 0.19.0 bundle checked the live response in its preview before saving. The native interface displayed all 34 records and the same latest rate. On the M1 Air, an independent comparison matched every date and value. Refreshing added zero revisions. A cutoff before receipt hid the data. With networking denied, a fresh restore and a local assistant returned the same checksum and receipt history at the selected cutoff. Hosted fixtures verified a late revision, an exact repeat, preserved blanks and rejected duplicate dates. [Apple Silicon tests and build](https://github.com/bnelabs/beacon-rust/actions/runs/46577062077)
+
+A separate Apple Silicon runner verified the public zip, opened it from a fresh account and closed the app. Its SHA-256 is `9f880f301e9935f0544d672d7b5818f4a76a4c71ed4e64c3a626b458aeb8eb3c`. [Public download check](https://github.com/bnelabs/beacon-rust/actions/runs/46578805024) · [Mac release](https://github.com/bnelabs/beacon-rust/releases/tag/v0.19.0)
+
+The hosted iPhone profile compared the full live Treasury response with the saved rows and reopened them offline. The Android profile used a custom CSV feed with a blank value and an unreported month. It checked the next revision, refused an unexpected unit, restored the backup offline and reproduced the earlier cutoff. It also verified that the access key was used for one request and omitted from the backup. The published WebAssembly engine read the Mac backup and certified the original Treasury response. The Mac restored the web backup and reproduced the same dates, values, receipts and checksum offline. [Browser tests and deployment](https://github.com/bnelabs/beacon-rust/actions/runs/46579682162) · [Open Your data sources](https://bnelabs.github.io/beacon-rust/#custom-sources)
+
+**Decision.** The scalar-source workflow is ready for the development preview. Scheduled custom refreshes, multi-series source mappings and direct use of user-selected sources in the training screens remain open.

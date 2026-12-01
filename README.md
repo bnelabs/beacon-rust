@@ -41,6 +41,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![An iPhone view compares five payroll forecasts over 81 later dates and shows that the selected range covered 50 outcomes](assets/screenshots/browser-forecast-iphone.jpg)
 
+**Your data sources**
+
+![An iPhone view shows 34 saved Treasury Bills dates, no blank values and the latest monthly rate of 4.014 percent](assets/screenshots/browser-custom-source-iphone.jpg)
+
 **European bank holdings**
 
 ![The portfolio calculation on a phone showing six retained banks, seven missing positions, and which bank meets the French holdings threshold](assets/screenshots/browser-portfolio-iphone.jpg)
@@ -100,7 +104,9 @@ The [scenario guide](docs/scenarios.md) explains what each calculation needs. Th
 
 Open **Guide → Start with your own data → Save CSV starter files**. The folder contains two CSVs and a settings file (`manifest.json`). Import the sample unchanged first or edit it to declare your series, currency, institutions and who owes whom. Keep the three files together and select `manifest.json` to import.
 
-BEACON checks the declared identity, units, dates, revisions and amounts before saving the import. It records when the provider published the data when known and when your Mac first saw it. Values reported as missing remain visible. The monitoring screen refreshes a reviewed list of official series. A setup form for a custom live source is still in development. [CSV format](docs/offline-format-v1.md) · [Monitoring sources and checks](docs/monitoring.md)
+BEACON checks the declared identity, units, dates, revisions and amounts before saving the import. It keeps publication time and local receipt separate and shows reported blanks as unavailable. [CSV format](docs/offline-format-v1.md) · [Monitoring sources and checks](docs/monitoring.md)
+
+For a CSV download or JSON feed, open **Monitoring → Your data sources** on Mac or **Data sources → Connect a CSV or JSON feed** in the browser. Choose **Use Treasury Bills settings** to see how the preview works with official data. Use **Set up a different source** to map your own dates, values and units. Saved sources and revisions reopen offline and travel in workspace backups. [Open in the browser](https://bnelabs.github.io/beacon-rust/#custom-sources) · [Source setup and checks](docs/reviews/custom-sources.md)
 
 To see an official feed, open **Monitoring → Overnight reverse repos** and refresh. The result shows how much cash the New York Fed accepted against Treasury securities each day. Open the verification details for the exact series, receipt time and source. [Open monitoring](https://bnelabs.github.io/beacon-rust/#monitoring) · [Source review](docs/reviews/monitoring.md#overnight-treasury-reverse-repo-operations)
 
