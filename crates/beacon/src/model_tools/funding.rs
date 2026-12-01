@@ -38,6 +38,8 @@ pub(crate) struct FitLiquidity {
     markets: Vec<FundingMarket>,
     /// Compare the US funding forest with and without official repo balances.
     include_us_repo_balances: Option<bool>,
+    /// Allow a result for complete markets if another source is unavailable.
+    use_available_markets: Option<bool>,
     /// An optional trading date to inspect after fitting, in YYYY-MM-DD.
     day: Option<String>,
 }
@@ -93,12 +95,17 @@ impl Tools {
             through: date(&args.through)?,
             markets: args.markets.into_iter().map(Market::from).collect(),
         };
-        let report = liquidity::fit(
+        let (report, issues) = liquidity::fit(
             selection,
             args.include_us_repo_balances.unwrap_or(false),
+            args.use_available_markets.unwrap_or(false),
             |_, _, _| {},
         )?;
-        summary(&report, day)
+        let mut result = summary(&report, day)?;
+        if !issues.is_empty() {
+            result["source_issues"] = serde_json::to_value(issues)?;
+        }
+        Ok(result)
     }
 
     pub(crate) fn replay_liquidity(&self, args: InspectLiquidity) -> Result<Value> {
@@ -255,11 +262,15 @@ fn summary(report: &Report, day: Option<NaiveDate>) -> Result<Value> {
             }))
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok(json!({
+    let mut result = json!({
         "recipe": report.recipe,
         "input_sha256": report.input_sha256,
         "selection": report.input.selection,
         "markets": markets,
         "episodes": report.episodes,
-    }))
+    });
+    if let Some(requested) = &report.input.requested_coverage {
+        result["requested_coverage"] = serde_json::to_value(requested)?;
+    }
+    Ok(result)
 }

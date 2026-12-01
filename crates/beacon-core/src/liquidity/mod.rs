@@ -81,6 +81,15 @@ pub struct Input {
     pub batches: Vec<Batch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repo_balances: Option<[repo::Batch; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_coverage: Option<RequestedCoverage>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RequestedCoverage {
+    pub markets: Vec<Market>,
+    pub include_us_repo_balances: bool,
 }
 
 impl Input {
@@ -97,6 +106,30 @@ impl Input {
         }
         for batch in &self.batches {
             batch.validate()?;
+        }
+        if let Some(scope) = &self.requested_coverage {
+            let requested = Selection {
+                markets: scope.markets.clone(),
+                ..self.selection.clone()
+            };
+            requested.validate()?;
+            if scope.include_us_repo_balances {
+                repo::plan(&requested)?;
+            }
+            let has_repo = self.repo_balances.is_some();
+            if !self
+                .selection
+                .markets
+                .iter()
+                .all(|market| scope.markets.contains(market))
+                || has_repo && !scope.include_us_repo_balances
+                || self.selection.markets.len() == scope.markets.len()
+                    && has_repo == scope.include_us_repo_balances
+            {
+                return Err(invalid(
+                    "The fitted funding coverage must be a smaller part of the recorded request.",
+                ));
+            }
         }
         Ok(())
     }
@@ -128,6 +161,9 @@ impl Report {
             repo::validate_selection(&input.selection, batches)?;
         }
         input.selection.markets.sort_unstable();
+        if let Some(scope) = &mut input.requested_coverage {
+            scope.markets.sort_unstable();
+        }
         input.batches.sort_by_key(|batch| batch.part);
         let markets: Vec<_> = input
             .selection

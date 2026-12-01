@@ -300,6 +300,9 @@ enum LiquidityCommand {
         /// Compare US funding forests with and without official repo balances.
         #[arg(long)]
         include_us_repo_balances: bool,
+        /// If a source is unavailable, train only with complete market inputs.
+        #[arg(long)]
+        use_available_markets: bool,
         /// Save the report to a new file instead of printing it.
         #[arg(long, value_name = "NEW_FILE")]
         output: Option<PathBuf>,
@@ -1474,6 +1477,7 @@ fn liquidity_command(command: LiquidityCommand) -> Result<()> {
             through,
             market,
             include_us_repo_balances,
+            use_available_markets,
             output,
         } => {
             let markets = if market.is_empty() {
@@ -1486,15 +1490,24 @@ fn liquidity_command(command: LiquidityCommand) -> Result<()> {
                 through: through.unwrap_or_else(liquidity::yesterday),
                 markets,
             };
-            let report =
-                liquidity::fit(selection, include_us_repo_balances, |done, total, label| {
-                    eprintln!("{done}/{total} · {label}")
-                })?;
+            let (report, issues) = liquidity::fit(
+                selection,
+                include_us_repo_balances,
+                use_available_markets,
+                |done, total, label| eprintln!("{done}/{total} · {label}"),
+            )?;
+            for issue in &issues {
+                eprintln!("{issue}");
+            }
             if let Some(path) = output {
                 export::write_json(&report, &path)?;
-                print_json(
-                    &serde_json::json!({"saved": true, "input_sha256": report.input_sha256, "recipe": report.recipe}),
-                )
+                let mut receipt = serde_json::json!({"saved": true, "input_sha256": report.input_sha256, "recipe": report.recipe});
+                if let Some(requested) = &report.input.requested_coverage {
+                    receipt["requested_coverage"] = serde_json::to_value(requested)?;
+                    receipt["selection"] = serde_json::to_value(&report.input.selection)?;
+                    receipt["source_issues"] = serde_json::to_value(issues)?;
+                }
+                print_json(&receipt)
             } else {
                 print_json(&report)
             }

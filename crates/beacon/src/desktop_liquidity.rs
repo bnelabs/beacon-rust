@@ -30,6 +30,7 @@ pub(crate) struct Panel {
     shock: ShockPanel,
     weekly_review: Option<Arc<weekly::Report>>,
     weekly_date: String,
+    pub(crate) pending: Option<Box<liquidity::Collection>>,
     credit: Arc<Archive>,
     credit_cutoff: String,
     credit_local: bool,
@@ -87,6 +88,7 @@ impl View {
 
 pub(crate) enum Action {
     Collect(Selection, bool),
+    TrainAvailable,
     Open(PathBuf),
     Export(Arc<Report>, PathBuf),
     Explain(Arc<Report>, Market, NaiveDate),
@@ -118,6 +120,7 @@ impl Default for Panel {
             shock: ShockPanel::default(),
             weekly_review: None,
             weekly_date: String::new(),
+            pending: None,
             credit: Arc::default(),
             credit_cutoff: Utc::now().date_naive().to_string(),
             credit_local: false,
@@ -183,12 +186,19 @@ impl Panel {
             View::Daily
         };
         let selection = &report.input.selection;
+        let (markets, include_repo) = report.input.requested_coverage.as_ref().map_or(
+            (&selection.markets, report.input.repo_balances.is_some()),
+            |scope| (&scope.markets, scope.include_us_repo_balances),
+        );
         self.from = selection.from.to_string();
         self.through = selection.through.to_string();
-        self.us = selection.markets.contains(&Market::Us);
-        self.euro_area = selection.markets.contains(&Market::EuroArea);
-        self.united_kingdom = selection.markets.contains(&Market::UnitedKingdom);
-        self.include_us_repo_balances = report.input.repo_balances.is_some();
+        self.us = markets.contains(&Market::Us);
+        self.euro_area = markets.contains(&Market::EuroArea);
+        self.united_kingdom = markets.contains(&Market::UnitedKingdom);
+        self.include_us_repo_balances = include_repo;
+        if report.input.requested_coverage.is_none() {
+            self.pending = None;
+        }
         self.day = report
             .markets
             .iter()
@@ -247,18 +257,40 @@ impl Panel {
         );
         ui.add_space(5.0);
         let selection = self.selection();
+        let include_repo = self.us && self.include_us_repo_balances;
+        let pending = self.pending.as_ref().filter(|pending| {
+            selection
+                .as_ref()
+                .is_some_and(|selection| pending.matches(selection, include_repo))
+        });
+        let label = if pending.is_some() {
+            "Retry missing data"
+        } else {
+            "Train liquidity models"
+        };
         if ui
-            .add_enabled(
-                selection.is_some(),
-                primary_button("Train liquidity models"),
-            )
+            .add_enabled(selection.is_some(), primary_button(label))
             .clicked()
             && let Some(selection) = selection
         {
-            return Some(Action::Collect(
-                selection,
-                self.us && self.include_us_repo_balances,
-            ));
+            return Some(Action::Collect(selection, include_repo));
+        }
+        if let Some(pending) = pending {
+            let ready = pending.available_markets();
+            if !ready.is_empty() {
+                ui.label(format!(
+                    "Ready to train · {}",
+                    ready.into_iter().map(name).collect::<Vec<_>>().join(", ")
+                ));
+                if ui.button("Train available markets").clicked() {
+                    return Some(Action::TrainAvailable);
+                }
+            }
+            ui.collapsing("Source issues", |ui| {
+                for issue in &pending.issues {
+                    ui.label(issue);
+                }
+            });
         }
         if ui.button("Open saved report…").clicked()
             && let Some(path) = rfd::FileDialog::new()
@@ -330,6 +362,42 @@ impl Panel {
             return None;
         };
         ui.add_space(9.0);
+        if let Some(requested) = &report.input.requested_coverage {
+            ui.label(
+                RichText::new(format!(
+                    "Requested markets · {}",
+                    requested
+                        .markets
+                        .iter()
+                        .copied()
+                        .map(name)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ))
+                .color(MUTED),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "Used in this report · {}",
+                    report
+                        .input
+                        .selection
+                        .markets
+                        .iter()
+                        .copied()
+                        .map(name)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ))
+                .color(MUTED),
+            );
+            if requested.include_us_repo_balances && report.input.repo_balances.is_none() {
+                ui.label(
+                    RichText::new("The requested US repo balance comparison was unavailable.")
+                        .color(MUTED),
+                );
+            }
+        }
         let repo_comparison = report
             .markets
             .iter()

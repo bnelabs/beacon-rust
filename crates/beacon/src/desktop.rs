@@ -223,6 +223,7 @@ enum Update {
     ForecastStudy(Arc<beacon_core::outlook::Report>),
     MonthlySources(Vec<beacon_core::custom_source::Source>),
     MonthlyForecast(Arc<beacon_core::outlook::monthly::Report>),
+    LiquidityCollection(Box<crate::liquidity::Collection>),
     LiquidityReport(Arc<beacon_core::liquidity::Report>),
     WeeklyFunding(Arc<beacon_core::liquidity::weekly::Report>),
     LiquidityExplanation(beacon_core::liquidity::Explanation),
@@ -1192,28 +1193,57 @@ impl Desktop {
     fn liquidity_action(&mut self, ctx: &egui::Context, action: desktop_liquidity::Action) {
         match action {
             desktop_liquidity::Action::Collect(selection, include_us_repo_balances) => {
+                let previous =
+                    if self.liquidity.pending.as_ref().is_some_and(|pending| {
+                        pending.matches(&selection, include_us_repo_balances)
+                    }) {
+                        self.liquidity.pending.take()
+                    } else {
+                        None
+                    };
                 let progress = Arc::clone(&self.liquidity.progress);
                 let repaint = ctx.clone();
                 self.work(
                     ctx,
                     "Collecting official data and training liquidity models…",
                     move || {
-                        let result = crate::liquidity::fit(
-                            selection,
-                            include_us_repo_balances,
-                            |done, total, label| {
-                                if let Ok(mut progress) = progress.lock() {
-                                    *progress = Some((done, total, label.to_owned()));
-                                }
-                                repaint.request_repaint();
-                            },
-                        );
+                        let mut collection = match previous {
+                            Some(collection) => collection,
+                            None => Box::new(crate::liquidity::Collection::new(
+                                selection,
+                                include_us_repo_balances,
+                            )?),
+                        };
+                        let mut show_progress = |done, total, label: &str| {
+                            if let Ok(mut progress) = progress.lock() {
+                                *progress = Some((done, total, label.to_owned()));
+                            }
+                            repaint.request_repaint();
+                        };
+                        collection.check(&mut show_progress);
+                        let result = if collection.complete() {
+                            collection
+                                .train(false, &mut show_progress)
+                                .map(|report| Update::LiquidityReport(Arc::new(report)))
+                        } else {
+                            Ok(Update::LiquidityCollection(collection))
+                        };
                         if let Ok(mut progress) = progress.lock() {
                             *progress = None;
                         }
-                        Ok(Update::LiquidityReport(Arc::new(result?)))
+                        result
                     },
                 );
+            }
+            desktop_liquidity::Action::TrainAvailable => {
+                if let Some(collection) = &self.liquidity.pending {
+                    let input = collection.input(true);
+                    self.work(ctx, "Training on the available markets…", move || {
+                        Ok(Update::LiquidityReport(Arc::new(
+                            beacon_core::liquidity::Report::fit(input?)?,
+                        )))
+                    });
+                }
             }
             desktop_liquidity::Action::Open(path) => {
                 self.work(ctx, "Checking the saved funding report…", move || {
@@ -2173,9 +2203,23 @@ impl eframe::App for Desktop {
                 self.assistant.models = models;
             }
             Ok(Update::AssistantResult(report)) => self.assistant.result = Some(report),
+            Ok(Update::LiquidityCollection(collection)) => {
+                self.liquidity.pending = Some(collection);
+                self.status = Some((
+                    false,
+                    "Some sources need another check. Completed batches are ready to reuse."
+                        .to_owned(),
+                ));
+            }
             Ok(Update::LiquidityReport(report)) => {
+                let partial = report.input.requested_coverage.is_some();
                 self.liquidity.show_report(report);
-                self.status = Some((false, "Funding report checked.".to_owned()));
+                let message = if partial {
+                    "Funding report checked for the available markets."
+                } else {
+                    "Funding report checked."
+                };
+                self.status = Some((false, message.to_owned()));
             }
             Ok(Update::WeeklyFunding(report)) => {
                 self.status = Some((

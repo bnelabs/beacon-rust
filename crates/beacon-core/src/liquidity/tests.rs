@@ -121,6 +121,7 @@ fn provider_parts_pin_period_and_identity() {
             selection,
             batches: vec![batch],
             repo_balances: None,
+            requested_coverage: None,
         })
         .is_err()
     );
@@ -145,6 +146,7 @@ fn ecb_policy_units_are_checked_and_missing_fields_are_visible() {
         selection,
         batches: vec![funding, policy],
         repo_balances: None,
+        requested_coverage: None,
     })
     .unwrap();
     let market = &report.markets[0];
@@ -327,6 +329,7 @@ fn shock_rescores_the_held_out_pattern_with_the_original_alert_level() {
             .unwrap(),
         ],
         repo_balances: None,
+        requested_coverage: None,
     };
     let report = Report::fit(input.clone()).unwrap();
     let forest = report.markets[0].isolation.as_ref().unwrap();

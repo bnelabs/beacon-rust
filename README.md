@@ -156,6 +156,8 @@ Open **Models → Forecasts across three indicators** on Mac or **Forecast study
 
 Open **Models → Train liquidity models** on Mac or follow **Train liquidity models** on the browser start screen. Choose the US, euro area, UK or any combination. The app fits 128 decision trees per historical window (an isolation forest) using borrowing rates, trading volume and other funding signals across three trading sessions. Open a scored date to see which earlier periods trained its trees and set its alert level. When coverage is too thin to score, the forest view shows which markets need more complete data. [Funding model review](docs/reviews/funding-isolation-forest.md) · [Sterling funding data](docs/reviews/sterling-funding.md)
 
+If a provider is unavailable, open **Source issues** for the request and dates. Use **Retry missing data** to continue the same collection or **Train available markets** to fit from complete inputs. The exported report records the markets you requested and the ones it used.
+
 On a scored date in **Isolation forest**, open **Test a funding shock**. Raise the borrowing premium, reduce trading volume, and compare the separate and combined scores at the same alert level. Choose the last session or all three. The map can display the combined result while the observed report keeps the published inputs. [Shock method and checks](docs/reviews/funding-shock.md)
 
 Select **Compare with US repo balances** to fit two forests on the same dates. The second forest adds two official repo balance signals to the six signals for rates and trades. Open a market date to compare the scores and see how each signal affects the result. [Model and backtest](docs/reviews/repo-funding-model.md)
