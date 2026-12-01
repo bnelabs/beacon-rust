@@ -578,7 +578,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
         indicator.hidden = true;
         get("stop").hidden = true;
       }
-      if (["#training", "#forecast", "#liquidity"].includes(location.hash)) void open();
+      if (["#training", "#liquidity"].includes(location.hash)) void open();
     },
   };
 }

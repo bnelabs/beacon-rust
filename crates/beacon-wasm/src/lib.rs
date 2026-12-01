@@ -2,8 +2,8 @@ use anyhow::{Context, Result};
 use beacon_core::forecast::training;
 use beacon_core::{
     Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, bea, calibration,
-    estimation, filings, fire_sale, forecast, funding, layered, liquidity, parse_cutoff, portfolio,
-    primary_credit, regulatory, study,
+    estimation, filings, fire_sale, forecast, funding, layered, liquidity, outlook, parse_cutoff,
+    portfolio, primary_credit, regulatory, study,
 };
 use chrono::{Datelike, NaiveDate, Utc};
 use serde::Deserialize;
@@ -68,6 +68,15 @@ enum Request {
     },
     ReplayForecast {
         report: Box<forecast::Report>,
+    },
+    OutlookStudy {
+        input: Box<outlook::Input>,
+    },
+    OutlookSummary {
+        input: Box<outlook::Input>,
+    },
+    ReplayOutlookStudy {
+        report: Box<outlook::Report>,
     },
     LiquidityPlan {
         selection: liquidity::Selection,
@@ -407,6 +416,9 @@ fn run(request: Request) -> Result<Value> {
             serde_json::to_value(forecast::Report::new(*input)?)?
         }
         Request::ReplayForecast { report } => serde_json::to_value(report.replay()?)?,
+        Request::OutlookStudy { input } => serde_json::to_value(outlook::Report::fit(*input)?)?,
+        Request::OutlookSummary { input } => outlook::Report::fit(*input)?.summary(),
+        Request::ReplayOutlookStudy { report } => serde_json::to_value(report.replay()?)?,
         Request::LiquidityPlan { selection } => serde_json::to_value(liquidity::plan(&selection)?)?,
         Request::FitLiquidity { input } => serde_json::to_value(liquidity::Report::fit(*input)?)?,
         Request::ReplayLiquidity { report } => serde_json::to_value(report.replay()?)?,
@@ -549,6 +561,19 @@ pub fn collect_sterling_copy(part: &str, raw: &[u8]) -> std::result::Result<Stri
             now,
         )?;
         Ok(serde_json::to_string(&batch)?)
+    };
+    execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
+}
+
+#[wasm_bindgen]
+pub fn read_outlook_archive(
+    indicator: &str,
+    workbook: &[u8],
+) -> std::result::Result<String, JsValue> {
+    let execute = || {
+        let archive =
+            outlook::Archive::read(serde_json::from_str(indicator)?, workbook, Utc::now())?;
+        Ok(serde_json::to_string(&archive)?)
     };
     execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }

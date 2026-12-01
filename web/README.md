@@ -96,3 +96,7 @@ Open **Data sources → European banks’ government exposures → Open portfoli
 ## UK overnight funding
 
 Open **Data sources → UK overnight funding → Open UK funding**. Select the dates and build the map. The app fits five sterling signals using the official Bank of England copy. The archive covers reformed SONIA from April 2018. It keeps the time the source copy was collected and when the browser received it. After first collection, the same browser can fit another date range from its cached copy offline. Connected browser agents can use `beacon_fit_funding`. The built-in assistant offers the same calculation. [Data contract, comparison and limits](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/sterling-funding.md)
+
+## Check forecasts against archived releases
+
+Open **Forecast study**, download the three official monthly workbooks from the links, and select them in the form. The shared Rust engine compares five methods for one- and three-month growth. You can inspect the earlier months that informed a forecast, the matching later dates, and how often the published outcome landed inside the range. **Save report JSON** preserves everything needed for offline replay in the browser or on Mac. **Save input JSON** supplies the connected browser tool `beacon_fit_forecast_study` with the exact input. The public site links to the original workbooks. [Protocol and results](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/multisource-forecast.md)

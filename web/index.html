@@ -26,6 +26,7 @@
       <a href="#releases">Releases</a>
       <a href="#scenarios">Scenarios</a>
       <a href="#liquidity">Liquidity stress</a>
+      <a href="#forecast">Forecast study</a>
       <a href="#jobs">Jobs</a>
       <a href="#workspace">Workspaces</a>
       <a href="#connections">Connections</a>
@@ -209,6 +210,10 @@
               <li>
                 <div><h3>Cross-border bank claims</h3><p>90 reported claims between ten banking systems as of March 2023. The clearing model uses assumed starting cash.</p><small>Bank for International Settlements · USD</small></div>
                 <div class="source-controls"><a href="https://data.bis.org/topics/CBS">Source details</a><button id="sources-use-bis" class="primary" type="button">Use BIS dataset</button></div>
+              </li>
+              <li>
+                <div><h3>Historical US economic releases</h3><p>Check forecasts against the data published at the time.</p><small>Philadelphia Fed · Production, housing and payrolls</small></div>
+                <div class="source-controls"><a href="#forecast">Open forecast study</a></div>
               </li>
               <li>
                 <div><h3>European banks’ government exposures</h3><p>Compare common holdings using banks’ reported positions from June 2025.</p><small>European Banking Authority · Historical snapshot</small></div>
@@ -480,6 +485,54 @@
         </div>
       </section>
 
+      <section id="forecast" hidden>
+        <header class="section-head">
+          <h1>Forecast study</h1>
+          <p>Check forecasts against archived releases for US production, housing and payrolls.</p>
+        </header>
+        <div class="columns">
+          <section>
+            <h2>Load the original workbooks</h2>
+            <form id="outlook-form">
+              <label>Industrial production
+                <input id="outlook-production" required type="file" accept=".xlsx">
+              </label>
+              <label>Housing starts
+                <input id="outlook-housing" required type="file" accept=".xlsx">
+              </label>
+              <label>Payroll employment
+                <input id="outlook-payrolls" required type="file" accept=".xlsx">
+              </label>
+              <button class="primary">Run forecast study</button>
+            </form>
+            <p id="outlook-status" class="status" role="status"></p>
+            <details>
+              <summary>Open a saved study</summary>
+              <form id="outlook-replay-form">
+                <label>Study report (JSON) <input id="outlook-file" required type="file" accept=".json"></label>
+                <button>Verify and replay study</button>
+              </form>
+            </details>
+            <section id="outlook-result" class="result" hidden>
+              <header class="section-toolbar"><h2>Results</h2><button type="button" id="outlook-save">Save report JSON</button></header>
+              <label>Indicator and forecast length <select id="outlook-selection"></select></label>
+              <div id="outlook-summary"></div>
+              <button type="button" id="outlook-inputs">Save input JSON</button>
+            </section>
+          </section>
+          <aside>
+            <h2>Download the monthly archives</h2>
+            <ol>
+              <li><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/ipt">Industrial production (IPT)</a></li>
+              <li><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/hstarts">Housing starts (HSTARTS)</a></li>
+              <li><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/employ">Payroll employment (EMPLOY)</a></li>
+            </ol>
+            <p>Choose the complete monthly vintage history on each source page. BEACON opens the three files on this device.</p>
+            <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/multisource-forecast.md">Read the study rules</a>
+          </aside>
+        </div>
+      </section>
+
       <section id="liquidity" hidden>
         <header class="section-head">
           <h1>Liquidity stress</h1>
@@ -718,7 +771,7 @@
                 <label>Result JSON <input type="file" id="replay-file" accept=".json" required></label>
                 <label>Calculation
                   <select id="replay-method">
-                    <option value="clear">Clearing</option><option value="forecast">Historical forecast check</option><option value="liquidity">Liquidity stress</option><option value="monthly_fit">Archived monthly fit</option><option value="priority">Payment priority</option>
+                    <option value="clear">Clearing</option><option value="forecast">Historical forecast check</option><option value="outlook">Three-indicator forecast study</option><option value="liquidity">Liquidity stress</option><option value="monthly_fit">Archived monthly fit</option><option value="priority">Payment priority</option>
                     <option value="forced_sales">Forced sales</option><option value="funding">Funding stress</option>
                     <option value="regulatory">Regulatory ratios</option><option value="estimated_links">Estimated links</option>
                     <option value="price_fit">Price impact fit</option><option value="portfolio_overlap">Portfolio overlap</option>

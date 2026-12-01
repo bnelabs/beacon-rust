@@ -9,6 +9,10 @@ on:
         description: Check the frozen Philadelphia Fed workbook
         type: boolean
         default: false
+      review_outlook:
+        description: Verify the three original workbooks in a phone browser
+        type: boolean
+        default: false
       review_liquidity:
         description: Run the historical funding review against both official providers
         type: boolean
@@ -122,6 +126,28 @@ jobs:
         env:
           REVIEW_BEA: ${{ inputs.review_bea }}
         run: bash scripts/publish-bea.sh dist/site/public-feeds/bea-gdp-gdi.json
+      - name: Retrieve the original forecast study workbooks
+        if: inputs.review_outlook
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/outlook"
+          root='https://www.philadelphiafed.org/-/media/FRBP/Assets/Surveys-And-Data/real-time-data/data-files/xlsx'
+          get_book() {
+            curl --fail --silent --show-error --max-time 22 --max-filesize 5242880 \
+              "$root/$2?sc_lang=en&hash=$3" -o "$RUNNER_TEMP/outlook/$1.xlsx"
+          }
+          get_book production iptMvMd.xlsx 71A0CD9AD2C8828F0B041196CBFB7E5E
+          get_book housing hstartsMvMd.xlsx 6C1FAF79B72762F58407ECA0F1AC9244
+          get_book payrolls employMvMd.xlsx A6D136FEA6973CAB4E1B80A58725AFC1
+          (
+            cd "$RUNNER_TEMP/outlook"
+            sha256sum -c <<'DIGESTS'
+            8bb59c9c1632fe78f2c6910abe38295adba288ae6f7e0f074189c3da8996eaa4  production.xlsx
+            310607fa94db44d6ce7b59fe10f75cdd741f45401cdf2c3e9b222f0601d30267  housing.xlsx
+            2c12e798f5665982d7eccdb180aee3d73b77f95e1d4c642abc542ea35898b519  payrolls.xlsx
+            DIGESTS
+          )
+          echo "BEACON_OUTLOOK_BOOKS=$RUNNER_TEMP/outlook" >> "$GITHUB_ENV"
       - name: Test browser workflows online and offline
         run: |
           npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.65.1

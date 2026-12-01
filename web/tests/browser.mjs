@@ -471,7 +471,7 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
       const reply = await tools.beacon_run_march_2023_study.execute({ scenario: "france_funding_freeze" });
       return [Object.keys(tools).sort(), JSON.parse(reply.content[0].text)];
     });
-    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_funding", "beacon_read_model_cards", "beacon_run_march_2023_study"]);
+    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_forecast_study", "beacon_fit_funding", "beacon_read_model_cards", "beacon_run_march_2023_study"]);
     assert.equal(assisted.result.institutions.filter((row) => row.defaulted).length, 8);
     const history = await readFile("fixtures/fire-sale/calibration.json", "utf8");
     const fitted = await page.evaluate(async (input_json) => {
@@ -1128,6 +1128,64 @@ test("UK funding opens from Data sources and fits again offline on a phone", { t
     assert.deepEqual(result.input.selection.markets, ["united_kingdom"]);
     assert.equal(result.input.selection.through, "2022-12-31");
     assert.equal(result.markets[0].features.length, 5);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the three-indicator study opens actual workbooks and replays offline on a phone", {
+  timeout: 75_000, skip: !process.env.BEACON_OUTLOOK_BOOKS,
+}, async () => {
+  await mkdir("dist/browser-review", { recursive: true });
+  const browser = await webkit.launch();
+  try {
+    const context = await browser.newContext(devices["iPhone 15"]);
+    await context.addInitScript(() => {
+      window.outlookTools = {};
+      Object.defineProperty(document, "modelContext", {
+        value: { registerTool: async (tool) => { window.outlookTools[tool.name] = tool; } },
+      });
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(url + "#sources");
+    await page.getByRole("link", { name: "Open forecast study" }).click();
+    await page.getByRole("heading", { name: "Forecast study", exact: true }).waitFor();
+    for (const id of ["production", "housing", "payrolls"]) {
+      await page.locator("#outlook-" + id).setInputFiles(resolve(process.env.BEACON_OUTLOOK_BOOKS, id + ".xlsx"));
+    }
+    await page.getByRole("button", { name: "Run forecast study" }).click();
+    await page.getByText("Forecast study is ready.", { exact: true }).waitFor({ timeout: 22_000 });
+    await page.locator("#outlook-selection").selectOption({ label: "Payroll employment · 3 months" });
+    await page.getByText(/50 of 81 later values fell inside its forecast range/).waitFor();
+    await page.getByText("Inspect a forecast month", { exact: true }).click();
+    await page.getByText(/Most recent training outcome available by/).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({ path: "dist/browser-review/forecast-iphone.png", fullPage: true });
+
+    const [file] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Save report JSON" }).click(),
+    ]);
+    const buffer = await readFile(await file.path());
+    const report = JSON.parse(buffer);
+    assert.equal(report.sections.length, 6);
+    assert.ok(report.sections.every((section) => !section.retrospective_pass));
+    const summary = await page.evaluate(async (input_json) => {
+      const reply = await window.outlookTools.beacon_fit_forecast_study.execute({ input_json });
+      return JSON.parse(reply.content[0].text);
+    }, JSON.stringify(report.input));
+    assert.equal(summary.input_sha256, report.input_sha256);
+    assert.equal(summary.checks[5].metrics[4].covered, 50);
+
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    await page.reload();
+    await page.getByText("Open a saved study", { exact: true }).click();
+    await page.locator("#outlook-file").setInputFiles({ name: "study.json", mimeType: "application/json", buffer });
+    await page.getByRole("button", { name: "Verify and replay study" }).click();
+    await page.getByText("The forecast study reproduced exactly.", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

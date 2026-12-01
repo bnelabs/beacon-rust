@@ -1,4 +1,4 @@
-import init, { backtest_pcpi, collect_liquidity, collect_sterling_copy, collect_training, dispatch, finish_monitor, finish_releases, import_archive, import_csv, import_fed_borrowing, import_filings, parse_bea_workbook, render_report } from "./pkg/beacon_wasm.js";
+import init, { backtest_pcpi, collect_liquidity, collect_sterling_copy, collect_training, dispatch, finish_monitor, finish_releases, import_archive, import_csv, import_fed_borrowing, import_filings, parse_bea_workbook, read_outlook_archive, render_report } from "./pkg/beacon_wasm.js";
 
 const ready = init();
 self.addEventListener("message", async ({ data: { id, request } }) => {
@@ -9,6 +9,9 @@ self.addEventListener("message", async ({ data: { id, request } }) => {
       self.postMessage({ id, result }, [result.buffer]);
     } else if (request.action === "backtest_pcpi") {
       self.postMessage({ id, result: JSON.parse(backtest_pcpi(JSON.stringify(request.windows), request.workbook)) });
+    } else if (request.action === "read_outlook_archive") {
+      const result = read_outlook_archive(JSON.stringify(request.indicator), request.payload);
+      self.postMessage({ id, result: JSON.parse(result) });
     } else if (request.action === "collect_liquidity") {
       const collect = request.published ? collect_sterling_copy : collect_liquidity;
       self.postMessage({ id, result: JSON.parse(collect(JSON.stringify(request.part), request.payload)) });

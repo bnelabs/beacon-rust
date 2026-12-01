@@ -13,6 +13,7 @@ import { gdpHistory } from "./bea.js";
 import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
 import { fundingInputs, liquidityWorkbench } from "./liquidity.js";
+import { outlookStudy } from "./outlook.js";
 import { fedBorrowing } from "./fed-borrowing.js";
 import { weeklyFunding } from "./weekly-funding.js";
 import { remoteTools } from "./mcp-panel.js";
@@ -39,6 +40,7 @@ const dataMap = networkPanel(get("data-map"), run);
 const studyMap = networkPanel(get("study-map"), run, true);
 const estimatedMap = networkPanel(get("scenario-map"), run);
 const liquidity = liquidityWorkbench({ run, perform, download, currentWorkspace: () => workspaceId });
+outlookStudy({ run, perform, download });
 const borrowing = fedBorrowing({ run, download, currentWorkspace: () => workspaceId });
 const weekly = weeklyFunding({ run, download, currentWorkspace: () => workspaceId });
 remoteTools({ perform, download, saveDataset: (files) => saveDataset(workspaceId, files) });
@@ -46,7 +48,7 @@ companionPanel({ perform, download });
 const assistant = assistantConnections({ run, currentWorkspace: () => workspaceId, perform, showStudy, fitFunding: liquidity.fitFunding });
 function navigate() {
   const hash = location.hash.slice(1);
-  const id = ["training", "forecast"].includes(hash) ? "liquidity" : hash;
+  const id = hash === "training" ? "liquidity" : hash;
   const page = pages.find((item) => item.id === id) ?? get("data");
   for (const item of pages) item.hidden = item !== page;
   for (const link of document.querySelectorAll("nav a")) {
@@ -620,6 +622,7 @@ get("replay-form").addEventListener("submit", (event) => {
     const kind = get("replay-method").value;
     const request = kind === "clear" ? { action: "replay", result: report }
       : kind === "forecast" ? { action: "replay_forecast", report }
+      : kind === "outlook" ? { action: "replay_outlook_study", report }
       : kind === "liquidity" ? { action: "replay_liquidity", report }
         : kind === "monthly_fit" ? { action: "replay_monthly_fit", report }
         : { action: "replay_scenario", kind, report };
@@ -687,6 +690,13 @@ async function registerPublicTools(context) {
     inputSchema: { type: "object", properties: { id: { type: "string" } }, additionalProperties: false },
     annotations: { readOnlyHint: true, untrustedContentHint: false },
     execute: async ({ id } = {}) => reply(await run({ action: "models", id })),
+  }, {
+    name: "beacon_fit_forecast_study",
+    description: "Fit the fixed three-indicator research study from explicitly supplied study inputs.",
+    inputSchema: { type: "object", properties: { input_json: { type: "string" } },
+      required: ["input_json"], additionalProperties: false },
+    annotations: { readOnlyHint: true, untrustedContentHint: false },
+    execute: async ({ input_json }) => reply(await run({ action: "outlook_summary", input: toolJson(input_json, "study input") })),
   }, {
     name: "beacon_fit_funding",
     description: "Fit funding detectors on official public history for selected markets and inspect the score on a trading date.",
