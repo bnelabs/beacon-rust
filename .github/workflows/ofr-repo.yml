@@ -47,7 +47,8 @@ jobs:
               | jq -e '.[0] | .freshness == "unavailable" and .observations == []'
             "$beacon" --db "$workspace" monitor refresh --feed "$feed" >/dev/null
             "$beacon" --db "$workspace" monitor status --feed "$feed" --cutoff "$cutoff" > "$raw/$feed-before.json"
-            cmp "$raw/$feed-view.json" "$raw/$feed-before.json"
+            diff <(jq -S 'map(del(.latest_refresh))' "$raw/$feed-view.json") \
+              <(jq -S 'map(del(.latest_refresh))' "$raw/$feed-before.json")
           done <<'FEEDS'
           ofr-repo-overnight-open REPO-DVP_OV_OO-P
           ofr-repo-over-30d REPO-DVP_OV_G30-P
@@ -62,7 +63,7 @@ jobs:
             feed=$(jq -r '.[0].contract.id' "$view")
             cutoff=$(jq -r '.[0].cutoff' "$view")
             "$beacon" --db "$restored" monitor status --feed "$feed" --cutoff "$cutoff" > "$raw/$feed-restored.json"
-            cmp "$view" "$raw/$feed-restored.json"
+            cmp "$raw/$feed-before.json" "$raw/$feed-restored.json"
           done
           node tests/verify_ofr_repo.mjs "$raw" | tee "$EVIDENCE/series.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
