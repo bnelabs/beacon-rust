@@ -13,6 +13,7 @@ mod model_inventory;
 mod model_tools;
 mod monitoring;
 mod news;
+mod outlook;
 mod reports;
 mod scenarios;
 mod store;
@@ -130,6 +131,11 @@ enum Command {
     Liquidity {
         #[command(subcommand)]
         command: LiquidityCommand,
+    },
+    /// Compare forecasts using three official monthly release archives.
+    ForecastStudy {
+        #[command(subcommand)]
+        command: ForecastStudyCommand,
     },
     /// Collect archived Fed borrowing releases or see what was known at a cutoff.
     FedBorrowing {
@@ -737,6 +743,7 @@ fn main() -> Result<()> {
     let args = Cli::parse();
     match args.command {
         Some(Command::Liquidity { command }) => liquidity_command(command),
+        Some(Command::ForecastStudy { command }) => forecast_study(command),
         Some(Command::FedBorrowing { command }) => fed_borrowing_command(command),
         Some(Command::Scenario { command }) => match command {
             ScenarioCommand::Layered {
@@ -1092,6 +1099,7 @@ fn main() -> Result<()> {
                     | Command::Demo { .. }
                     | Command::Study { .. }
                     | Command::Liquidity { .. }
+                    | Command::ForecastStudy { .. }
                     | Command::FedBorrowing { .. }
                     | Command::Scenario { .. }
                     | Command::Mcp { .. }
@@ -1320,6 +1328,37 @@ fn launch(db: PathBuf) -> Result<()> {
 #[cfg(not(target_os = "macos"))]
 fn launch(_: PathBuf) -> Result<()> {
     anyhow::bail!("The native app requires macOS. Use --help for CLI commands.")
+}
+
+#[derive(Subcommand)]
+enum ForecastStudyCommand {
+    /// Collect the official releases or fit three selected workbooks.
+    Run {
+        /// Original workbooks. Give production, housing, then payrolls.
+        #[arg(long, num_args = 3, value_names = ["PRODUCTION", "HOUSING", "PAYROLLS"])]
+        workbooks: Vec<PathBuf>,
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+    /// Verify and reproduce the saved study offline.
+    Replay { report: PathBuf },
+}
+
+fn forecast_study(command: ForecastStudyCommand) -> Result<()> {
+    match command {
+        ForecastStudyCommand::Run { workbooks, output } => {
+            let report = outlook::fit(&workbooks, |done, label| eprintln!("{done}/3 · {label}"))?;
+            if let Some(path) = output {
+                export::write_json(&report, &path)?;
+                print_json(
+                    &serde_json::json!({"saved": true, "recipe": report.recipe, "input_sha256": report.input_sha256}),
+                )
+            } else {
+                print_json(&report)
+            }
+        }
+        ForecastStudyCommand::Replay { report } => print_json(&outlook::replay(&report)?),
+    }
 }
 
 fn liquidity_command(command: LiquidityCommand) -> Result<()> {

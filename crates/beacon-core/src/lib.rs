@@ -14,6 +14,7 @@ pub mod locations;
 mod model;
 pub mod monitoring;
 pub mod news;
+pub mod outlook;
 pub mod portfolio;
 pub mod primary_credit;
 pub mod queue;

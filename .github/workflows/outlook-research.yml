@@ -1,0 +1,53 @@
+name: Verify three-indicator forecast evidence
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-and-method:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Retrieve the original monthly workbooks
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/outlook" dist/outlook
+          root='https://www.philadelphiafed.org/-/media/FRBP/Assets/Surveys-And-Data/real-time-data/data-files/xlsx'
+          function get_book() {
+            curl --fail --silent --show-error --max-time 22 --max-filesize 5242880               "$root/$2?sc_lang=en&hash=$3" -o "$RUNNER_TEMP/outlook/$1.xlsx"
+          }
+          get_book production iptMvMd.xlsx 71A0CD9AD2C8828F0B041196CBFB7E5E
+          get_book housing hstartsMvMd.xlsx 6C1FAF79B72762F58407ECA0F1AC9244
+          get_book payrolls employMvMd.xlsx A6D136FEA6973CAB4E1B80A58725AFC1
+          wc -c "$RUNNER_TEMP"/outlook/*.xlsx
+          sha256sum "$RUNNER_TEMP"/outlook/*.xlsx
+      - name: Build and check the Rust implementation
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt
+          rustup override set 1.99.1
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --locked --release -p beacon-core outlook
+          cargo build --locked --release -p beacon
+      - name: Fit, replay and independently compare on the frozen period
+        run: |
+          set -euo pipefail
+          raw="$RUNNER_TEMP/outlook"
+          start="$(date +%s%3N)"
+          target/release/beacon forecast-study run --workbooks "$raw/production.xlsx" "$raw/housing.xlsx" "$raw/payrolls.xlsx"             --output "$RUNNER_TEMP/forecast-study.json"
+          printf '%s\n' "$(( $(date +%s%3N) - start ))" > dist/outlook/parse-fit-export-ms.txt
+          target/release/beacon forecast-study replay "$RUNNER_TEMP/forecast-study.json" > "$RUNNER_TEMP/replayed-study.json"
+          cmp "$RUNNER_TEMP/forecast-study.json" "$RUNNER_TEMP/replayed-study.json"
+          python3 tests/verify_outlook.py "$RUNNER_TEMP/forecast-study.json" "$raw" | tee dist/outlook/evidence.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: forecast-study-evidence
+          path: dist/outlook
+          if-no-files-found: error
+          retention-days: 30
