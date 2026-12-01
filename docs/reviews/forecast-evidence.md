@@ -44,6 +44,8 @@ The monthly workbench used boosted trees on the same three archives for one-mont
 
 The weekly Fed borrowing study tested boosted trees on 148 later weeks with four separate surges. The trees using dated bank balance sheets flagged none at the preset threshold and averaged more error than the previous balance. They remain a research model. The first forward forecast was recorded before its target Wednesday. [Weekly borrowing review and forward receipt](discount-window-outlook.md)
 
+The forward grader verified the saved 2 December 2026 forecast against its original archives. The first outcome is pending. Separately, the historical US funding comparison checked the effect of adding two repo balance signals on 1,222 matched sessions. The forest with balances missed the March 2023 window. It remains available for research. [Forward grading evidence](discount-window-outlook.md) · [Historical funding comparison](repo-funding-model.md)
+
 ## First real-data benchmark
 
 The first Rust forecast review uses the Philadelphia Fed's monthly vintage of the seasonally adjusted US Consumer Price Index (PCPI). Each column records the price history available just after that month's release. The end of that month is the cutoff. The next observation is scored against its value in the following month's archive. Missing releases stay visible and every method uses the same months. The review uses the source's historical availability and records when BEACON acquired the workbook separately. [PCPI data and documentation](https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi)

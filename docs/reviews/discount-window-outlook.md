@@ -59,6 +59,8 @@ For each target, the report waits until the outcome was both released and receiv
 
 The hosted grading workflow reads the first receipt from the published issuance commit, checks its checksum against the original hosted receipt, and checks the Fed calendar around that target. Its evidence retains the normalized outcome archive, the receipt and the grading cutoff.
 
+On 1 December 2026 the hosted check verified the 2 December receipt and reported one pending target and zero scored weeks. The most recent release in the collection was 27 November. The M1 Air replayed the same saved receipt twice with networking denied and produced identical grading reports. The historical study matched the Linux reference across 8,523 numerical fields, with a maximum absolute difference of `1.42e-13`. [Hosted grader and official calendar check](https://github.com/bnelabs/beacon-rust/actions/runs/46621317009) · [Apple Silicon build used for offline checks](https://github.com/bnelabs/beacon-rust/actions/runs/46619675237)
+
 With a `beacon` executable built from the current source, run this at the repository root to reproduce the historical report offline. Use a new output filename.
 
 ```sh

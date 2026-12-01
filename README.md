@@ -29,6 +29,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![The browser on an iPhone shows the preliminary overnight and open repo balance, its date and the release selector](assets/screenshots/browser-ofr-repo-iphone.jpg)
 
+**US funding model comparison**
+
+![The funding map compares two forests on the same US trading sessions and shows which signals change the results](assets/screenshots/browser-repo-model.jpg)
+
 **Fed borrowing archive**
 
 ![The March 16, 2023 Fed release showing the publication time, USD 152,853 million balance and the change from the prior Wednesday](assets/screenshots/browser-fed-borrowing.jpg)
@@ -145,6 +149,8 @@ Open **Models → Monthly forecast workbench** on Mac or **Forecast study → Mo
 Open **Models → Forecasts across three indicators** on Mac or **Forecast study** in the browser. Run the point-in-time research comparison on original monthly workbooks for industrial production, housing and payrolls. The results show the error, range coverage and training dates behind each check. [Official workbook links and review](docs/reviews/multisource-forecast.md) · [Open the browser study](https://bnelabs.github.io/beacon-rust/#forecast)
 
 Open **Models → Train liquidity models** on Mac or follow **Train liquidity models** on the browser start screen. Choose the US, euro area, UK or any combination. The forest learns typical combinations of borrowing rates, trading volumes and other funding signals from earlier sessions. The map shows unusual trading sessions after release, with the number of fields, training windows and later sessions used. [Funding model review](docs/reviews/funding-isolation-forest.md) · [Sterling funding data](docs/reviews/sterling-funding.md)
+
+Select **Compare with US repo balances** to fit two forests on the same dates. The second forest adds two official repo balance signals to the six signals for rates and trades. Open a market date to compare the scores and see how each signal affects the result. [Model and backtest](docs/reviews/repo-funding-model.md)
 
 The weekly Fed borrowing research tests whether dated bank balance sheets improve next-Wednesday estimates of the discount-window balance. Its boosted trees use cash, deposits, borrowing and the Fed’s recent primary credit balances. The source tree includes a command-line replay with the forecast dates and release checks. [Study protocol and readiness review](docs/reviews/discount-window-outlook.md)
 
