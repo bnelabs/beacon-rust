@@ -174,21 +174,28 @@ function isolationCard({ market, isolation, pattern, result }) {
   const signals = item("details");
   const effects = result.features.map(({ label }, index) => [label, -isolation.signal_effects[index]]);
   effects.sort((left, right) => Math.abs(right[1]) - Math.abs(left[1]));
+  const changes = item("dl", undefined, "liquidity-signals");
+  changes.setAttribute("aria-label", "Score changes by funding signal");
+  for (const [label, effect] of effects) {
+    changes.append(item("dt", label), item("dd", (effect > 0 ? "+" : "") + effect.toFixed(4)));
+  }
   signals.append(item("summary", "Signals behind this score"),
     item("p", "For each row, the forest scores the pattern again with that signal held at its earlier typical level for all three sessions.", "quiet"),
-    table("Score changes by funding signal", ["Funding signal", "Change in score"],
-      effects.map(([label, effect]) => [label, (effect > 0 ? "+" : "") + effect.toFixed(4)])));
+    changes);
   card.append(signals);
   const method = item("details");
+  const matching = item("dl", undefined, "liquidity-signals");
+  matching.setAttribute("aria-label", "Matching results on the same date");
+  matching.append(
+    item("dt", "Three-session matching"), item("dd", pattern.alert ? "Unusual" : "Within range"),
+    item("dt", "Single-session matching"), item("dd", pattern.single_day_alert ? "Unusual" : "Within range"),
+  );
   method.append(item("summary", "How this score was checked"),
     item("p", result.isolation.trees + " trees, each trained on " + result.isolation.patterns_per_tree
       + " earlier patterns. Fitted on data from " + fit.training_from + " to " + fit.training_through
       + ". The alert level comes from " + fit.calibration_patterns + " separate patterns through "
       + fit.calibration_through + ".", "quiet"),
-    table("Matching results on the same date", ["Method", "Result"], [
-      ["Three-session matching", pattern.alert ? "Unusual" : "Within range"],
-      ["Single-session matching", pattern.single_day_alert ? "Unusual" : "Within range"],
-    ]));
+    matching);
   card.append(method);
   return card;
 }

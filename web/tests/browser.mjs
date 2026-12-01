@@ -268,10 +268,10 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
     await page.getByLabel("Map view").selectOption("isolation");
     await cards.nth(0).getByText("Unusualness score", { exact: true }).waitFor();
     await cards.nth(0).getByText("Signals behind this score", { exact: true }).click();
-    const effects = cards.nth(0).getByRole("table", { name: "Score changes by funding signal" });
-    assert.equal(await effects.locator("tbody tr").count(), 6);
+    const effects = cards.nth(0).locator('[aria-label="Score changes by funding signal"]');
+    assert.equal(await effects.locator("dd").count(), 6);
     await cards.nth(0).getByText("How this score was checked", { exact: true }).click();
-    await cards.nth(0).getByRole("table", { name: "Matching results on the same date" }).waitFor();
+    await cards.nth(0).locator('[aria-label="Matching results on the same date"]').waitFor();
     await page.screenshot({ path: "dist/browser-review/liquidity-isolation.png", fullPage: true });
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await context.setOffline(true);
@@ -331,6 +331,13 @@ for (const [phone, engine] of [["iPhone 15", webkit], ["Pixel 7", chromium]]) {
       await page.locator("#liquidity-day-results article").first().getByText("Unusual", { exact: true }).waitFor();
       await page.getByLabel("Map view").selectOption("pattern");
       await page.locator("#liquidity-day-results article").first().getByText("Unusual", { exact: true }).waitFor();
+      await page.getByLabel("Map view").selectOption("isolation");
+      const card = page.locator("#liquidity-day-results article").first();
+      await card.getByText("Signals behind this score", { exact: true }).click();
+      const effects = card.locator('[aria-label="Score changes by funding signal"]');
+      assert.equal(await effects.locator("dd").count(), 6);
+      assert.ok(await effects.evaluate((list) => Array.from(list.querySelectorAll("dd"))
+        .every((value) => value.getBoundingClientRect().right <= list.getBoundingClientRect().right)));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: "dist/browser-review/liquidity-" + phone.split(" ")[0].toLowerCase() + ".png", fullPage: true });
     } finally {
