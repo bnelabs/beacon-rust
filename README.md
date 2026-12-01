@@ -8,7 +8,7 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 > **Work in progress.** Expect some bugs and incomplete workflows while BEACON 6.2.4 is migrated. [Changelog](CHANGELOG.md) · [Migration progress](docs/milestone-reviews.md)
 
-![The public BEACON liquidity map showing the 17 September 2019 US repo shock and its observed funding rates](assets/screenshots/liquidity-stress.png)
+![BEACON flags the 17 September 2019 US repo squeeze and compares the fitted scores for one and three trading sessions](assets/screenshots/funding-patterns.jpg)
 
 <details>
 <summary>More screenshots from the browser and earlier macOS build</summary>

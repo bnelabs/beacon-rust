@@ -58,6 +58,7 @@ The 0.10.0 arm64 bundle passed the full suite and pinned numerical checks. On an
 
 ## Data and model review to extend coverage
 
+- The three-session view now compares short sequences of market activity with a single-session fit on the same dates. The official-data review found that the daily detector remains the better default for the tested windows. [Three-session results](funding-patterns.md#results-on-official-history)
 - Capture each release as it arrives with its market session, provider publication time when available, and local receipt time. This lets the same backtest check the information available at an exact past date.
 - Measure instruments that move differently during bank runs and collateral shortages. Compare wholesale borrowing, funding volumes, central bank borrowing and credit spreads before combining them into a score. A market's main overnight rate alone can miss stress elsewhere in its funding system.
 - Check multiple methods across the same unseen periods. Include the existing one-spread rule and this nearest-neighbor detector. Compare detection by event, alerts in labelled quiet periods, time to first alert, coverage and stability near policy changes and quarter-end.

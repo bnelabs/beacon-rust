@@ -32,6 +32,8 @@ The retrospective review and comparison rules are recorded. An operational forec
 
 The weekly US funding study compares two models and two benchmark rules across 363 matched weekly checks. It uses dated Fed primary credit and six market signals. The later evaluation covers January 2025 to October 2026. The comparison evaluates recognition of funding pressure already present at each check. Advancing it to a warning model requires additional independently labelled events and prospective evidence. [Weekly protocol and results](weekly-funding-protocol.md)
 
+The three-session study scored 3,249 matched market dates with a second nonlinear detector. It used the same fitting endpoints and evaluated the same later dates as its single-session comparison. The case checks support keeping the three-session result available for research alongside the daily default. [Three-session results](funding-patterns.md#results-on-official-history)
+
 ## First real-data benchmark
 
 The first Rust forecast review uses the Philadelphia Fed's monthly vintage of the seasonally adjusted US Consumer Price Index (PCPI). Each column records the price history available just after that month's release. The end of that month is the cutoff. The next observation is scored against its value in the following month's archive. Missing releases stay visible and every method uses the same months. The review uses the source's historical availability and records when BEACON acquired the workbook separately. [PCPI data and documentation](https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi)
