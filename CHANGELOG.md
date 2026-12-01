@@ -10,6 +10,10 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [0.28.0] - 2026-12-01
 
+### Changed
+
+- Keep the funding forest selected when coverage is too thin to score a session. Results show the number of signals, fits, trees and later sessions, with guidance for improving coverage.
+
 ### Added
 
 - Review earlier monitoring checks at the chosen cutoff. Verified responses record their request dates, checksum, and counts of reported, missing and changed periods. Failed checks leave earlier receipts and certified values available.

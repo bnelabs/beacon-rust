@@ -176,7 +176,7 @@ impl Panel {
         } else if report
             .markets
             .iter()
-            .any(|market| View::Isolation.latest(market).is_some())
+            .any(|market| market.isolation.is_some())
         {
             View::Isolation
         } else {
@@ -308,7 +308,7 @@ impl Panel {
 
     pub(crate) fn workspace(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         ui.heading("Liquidity stress");
-        ui.label("Train a model on several funding signals across three trading sessions. Map unusual conditions and check how the model responds to a funding shock.");
+        ui.label("Fit decision trees to several funding signals across three trading sessions. See what the forest flags on later dates and how it responds to a funding shock.");
         if let Some(action) = ui
             .collapsing("Fed borrowing archive", |ui| self.credit_panel(ui))
             .body_returned
@@ -347,17 +347,18 @@ impl Panel {
             .strong(),
         );
         for market in &report.markets {
-            if let Some(forest) = &market.isolation
-                && !forest.scores.is_empty()
-            {
+            if let Some(forest) = &market.isolation {
                 ui.label(format!(
-                    "{} · {} signals · {} fits with {} trees each · {} later sessions compared",
+                    "{} · {} signals over three sessions · {} fits with {} trees each · {} later sessions scored",
                     name(market.market),
                     market.features.len(),
                     forest.alert_levels.len(),
                     forest.trees,
                     forest.scores.len()
                 ));
+                if forest.scores.is_empty() {
+                    ui.colored_label(MUTED, "No forest scores. Start earlier or check for missing funding signals in the data coverage below.");
+                }
             } else {
                 ui.label(format!(
                     "{} · {} signals · {} later sessions scored by single-session matching",
@@ -375,19 +376,39 @@ impl Panel {
         {
             ui.label(RichText::new("The UK view covers unsecured sterling overnight funding. The dates refer to London trading sessions. The free database publishes the rate by 10 a.m. on the second business day after trading.").small().color(MUTED));
         }
-        if report
+        let daily_scores = report
             .markets
             .iter()
-            .any(|market| market.patterns.is_some())
+            .any(|market| !market.sessions.is_empty());
+        let pattern_scores = report.markets.iter().any(|market| {
+            market
+                .patterns
+                .as_ref()
+                .is_some_and(|review| !review.scores.is_empty())
+        });
+        let forest_review = report
+            .markets
+            .iter()
+            .any(|market| market.isolation.is_some());
+        if [
+            daily_scores,
+            pattern_scores,
+            forest_review,
+            repo_comparison.is_some(),
+        ]
+        .into_iter()
+        .filter(|available| *available)
+        .count()
+            > 1
         {
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut self.view, View::Daily, "Single session");
-                ui.selectable_value(&mut self.view, View::Pattern, "Three-session matching");
-                if report
-                    .markets
-                    .iter()
-                    .any(|market| market.isolation.is_some())
-                {
+                if daily_scores {
+                    ui.selectable_value(&mut self.view, View::Daily, "Single session");
+                }
+                if pattern_scores {
+                    ui.selectable_value(&mut self.view, View::Pattern, "Three-session matching");
+                }
+                if forest_review {
                     ui.selectable_value(&mut self.view, View::Isolation, "Isolation forest");
                 }
                 if repo_comparison.is_some() {
@@ -398,11 +419,9 @@ impl Panel {
                     );
                 }
             });
-        } else {
-            self.view = View::Daily;
         }
         if self.view == View::Isolation {
-            ui.label(RichText::new("Research comparison · Each forest learns from earlier funding patterns. Another earlier period sets its alert level before it scores later sessions.").small().color(MUTED));
+            ui.label(RichText::new("Research model · Earlier patterns train the trees. A separate period sets the alert level before later sessions are scored.").small().color(MUTED));
         }
         if ui.button("Export replayable report…").clicked()
             && let Some(path) = rfd::FileDialog::new()
@@ -600,7 +619,7 @@ impl Panel {
             });
         }
         egui::CollapsingHeader::new("Training, data coverage and checksums").show(ui, |ui| {
-            ui.label("The model learns from 252 earlier sessions and uses another 60 earlier sessions to set the alert level. Historical data can include later revisions.");
+            ui.label("Open a scored date to see the earlier patterns used to train its forest and set its alert level. Historical data can include later revisions.");
             ui.monospace(&report.recipe);
             ui.label("Input SHA-256");
             ui.monospace(&report.input_sha256);
