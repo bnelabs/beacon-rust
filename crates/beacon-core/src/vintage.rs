@@ -12,14 +12,14 @@ pub const EXAMPLE_BEFORE: &str = "2025-01-06";
 pub const EXAMPLE_AFTER: &str = "2025-01-09";
 const POLICY: &str = "beacon-csv-v1";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Clock {
     Local,
     Simulated,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Receipt {
     pub first_seen_at: DateTime<Utc>,
@@ -29,7 +29,7 @@ pub struct Receipt {
 }
 
 impl Receipt {
-    fn available(&self, cutoff: DateTime<Utc>, published: Option<DateTime<Utc>>) -> bool {
+    pub fn available(&self, cutoff: DateTime<Utc>, published: Option<DateTime<Utc>>) -> bool {
         self.first_seen_at <= cutoff && published.is_none_or(|time| time <= cutoff)
     }
 
@@ -83,8 +83,29 @@ impl ImportSummary {
 }
 
 impl Dataset {
+    /// Assemble records from storage. Callers loading an archive must verify the archive.
+    pub fn from_records(
+        manifest: Manifest,
+        observations: Vec<Certified<Observation>>,
+        networks: Vec<Certified<NetworkEdition>>,
+    ) -> Self {
+        Self {
+            manifest,
+            observations,
+            networks,
+        }
+    }
+
     pub fn manifest(&self) -> &Manifest {
         &self.manifest
+    }
+
+    pub fn observations(&self) -> &[Certified<Observation>] {
+        &self.observations
+    }
+
+    pub fn network_editions(&self) -> &[Certified<NetworkEdition>] {
+        &self.networks
     }
 
     pub(crate) fn validate_stored(&self) -> Result<()> {

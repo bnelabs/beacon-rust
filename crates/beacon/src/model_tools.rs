@@ -297,9 +297,9 @@ impl Tools {
                     .known_by
                     .as_deref()
                     .context("Enter a date or timestamp to inspect workspace data.")?;
-                let data = Store::readonly_dataset(path, id)
+                let inputs = Store::readonly_vintage(path, id, parse_cutoff(cutoff)?)
                     .context("Read the dataset from the selected workspace.")?;
-                inspect(&data, parse_cutoff(cutoff)?)
+                inspect(inputs)
             }
             None => preview(
                 Path::new(""),

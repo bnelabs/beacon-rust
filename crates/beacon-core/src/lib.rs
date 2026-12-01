@@ -28,9 +28,13 @@ pub use clearing::{
     Assumptions, ClearingResult, EndowmentOverride, InstitutionResult, Run, Solver,
 };
 pub use ingest::Batch;
-pub use model::{Cadence, DataKind, Endowment, Liability, Manifest, Orientation, Unit};
+pub use model::{
+    Cadence, DataKind, Endowment, Liability, Manifest, NetworkEdition, Observation, Orientation,
+    Unit,
+};
 pub use vintage::{
-    Certificate, Clock, Dataset, EXAMPLE_AFTER, EXAMPLE_BEFORE, ImportSummary, Vintage,
+    Certificate, Certified, Clock, Dataset, EXAMPLE_AFTER, EXAMPLE_BEFORE, ImportSummary, Receipt,
+    Vintage,
 };
 
 use chrono::{DateTime, NaiveDate, Utc};

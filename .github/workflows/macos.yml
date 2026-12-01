@@ -110,9 +110,24 @@ jobs:
           cargo test -p beacon-core --locked --release --test layered benchmark_three_layers -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --test fire_sale benchmark_coupled_fire_sale -- --ignored --nocapture
           cargo test -p beacon-core --locked --release --lib benchmark_bounded_price_fit -- --ignored --nocapture
-      - name: Measure a new and repeated CSV import
+      - name: Check a previous workspace and compare import measurements
         if: runner.arch == 'ARM64'
-        run: python tests/measure_import.py "$RUNNER_TEMP/beacon-unpacked/BEACON.app/Contents/MacOS/beacon"
+        run: |
+          set -euo pipefail
+          old="$RUNNER_TEMP/v020-reference"
+          mkdir "$old"
+          curl --fail --silent --show-error --location --retry 2 --max-time 45 --max-filesize 33554432 \
+            https://github.com/bnelabs/beacon-rust/releases/download/v0.20.0/BEACON-macos-arm64.zip \
+            --output "$old/BEACON-macos-arm64.zip"
+          printf '%s  %s\n' 0d9bec6848f78ca43faf887935dadf5884779762add48fb8a3e0f9f30aaea419 \
+            "$old/BEACON-macos-arm64.zip" | shasum -a 256 -c
+          ditto -x -k "$old/BEACON-macos-arm64.zip" "$old"
+          codesign --verify --strict "$old/BEACON.app"
+          previous="$old/BEACON.app/Contents/MacOS/beacon"
+          test "$("$previous" --version)" = 'beacon 0.20.0'
+          candidate="$RUNNER_TEMP/beacon-unpacked/BEACON.app/Contents/MacOS/beacon"
+          python tests/verify_workspace_upgrade.py "$candidate" "$previous"
+          python tests/measure_import.py "$candidate" "$previous"
       - name: Measure desktop launch where a GUI session is available
         if: runner.arch == 'ARM64'
         run: |

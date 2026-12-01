@@ -240,7 +240,7 @@ pub struct Observation {
 }
 
 impl Observation {
-    pub(crate) fn key(&self) -> (&str, &str, NaiveDate) {
+    pub fn key(&self) -> (&str, &str, NaiveDate) {
         (&self.provider, &self.series_key, self.period)
     }
 
@@ -315,7 +315,7 @@ pub struct Liability {
 }
 
 impl NetworkEdition {
-    pub(crate) fn key(&self) -> (NaiveDate, u32) {
+    pub fn key(&self) -> (NaiveDate, u32) {
         (self.period, self.revision)
     }
 

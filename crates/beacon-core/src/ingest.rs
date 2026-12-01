@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use crate::model::{Endowment, Liability, Manifest, NetworkEdition, Observation};
 use crate::{Result, invalid, sha256};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceHashes {
     pub manifest_sha256: String,
@@ -50,6 +50,22 @@ impl Batch {
     pub fn manifest(&self) -> &Manifest {
         &self.manifest
     }
+
+    pub fn into_parts(
+        self,
+    ) -> (
+        Manifest,
+        Vec<Observation>,
+        Vec<NetworkEdition>,
+        SourceHashes,
+    ) {
+        (
+            self.manifest,
+            self.observations,
+            self.networks,
+            self.sources,
+        )
+    }
 }
 
 fn read_observations(bytes: &[u8], manifest: &Manifest) -> Result<Vec<Observation>> {
@@ -67,17 +83,17 @@ fn read_observations(bytes: &[u8], manifest: &Manifest) -> Result<Vec<Observatio
         ],
     )?;
     let mut observations = Vec::<Observation>::new();
-    let mut keys = BTreeSet::new();
     for row in reader.deserialize::<Observation>() {
         let mut observation = csv_row("observations.csv", row)?;
         observation.validate(manifest)?;
-        let key = (
-            observation.provider.clone(),
-            observation.series_key.clone(),
-            observation.period,
-            observation.revision,
-        );
-        if !keys.insert(key) {
+        observation.value = observation.value.map(normalized_float);
+        observations.push(observation);
+    }
+    observations.sort_unstable_by(|a, b| (a.key(), a.revision).cmp(&(b.key(), b.revision)));
+    for pair in observations.windows(2) {
+        let first = &pair[0];
+        let observation = &pair[1];
+        if (first.key(), first.revision) == (observation.key(), observation.revision) {
             return Err(invalid(format!(
                 "Duplicate observation for {}/{} on {} revision {}.",
                 observation.provider,
@@ -86,8 +102,6 @@ fn read_observations(bytes: &[u8], manifest: &Manifest) -> Result<Vec<Observatio
                 observation.revision
             )));
         }
-        observation.value = observation.value.map(normalized_float);
-        observations.push(observation);
     }
     Ok(observations)
 }

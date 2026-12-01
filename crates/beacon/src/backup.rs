@@ -143,9 +143,14 @@ mod tests {
                 .contains("new file")
         );
         let store = Store::open(&restored).unwrap();
-        let recovered = store.dataset("three-bank-example").unwrap();
         assert_eq!(
-            cutoffs.map(|cutoff| recovered.as_of(cutoff).certify().unwrap()),
+            cutoffs.map(|cutoff| {
+                store
+                    .vintage("three-bank-example", cutoff)
+                    .unwrap()
+                    .certify()
+                    .unwrap()
+            }),
             certificates
         );
         let monitor = store.history(feed).unwrap().as_of(cutoffs[1]).unwrap();

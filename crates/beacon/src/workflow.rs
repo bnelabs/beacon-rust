@@ -31,16 +31,15 @@ impl Preview {
 
 pub fn preview(db: &Path, selection: &Selection, cutoff: &str) -> Result<Preview> {
     let cutoff = parse_cutoff(cutoff)?;
-    let data = match selection {
-        Selection::Imported(id) => Store::open(db)?.dataset(id)?,
-        Selection::Example => Dataset::example()?,
-        Selection::PublicStudy => study::dataset()?,
+    let inputs = match selection {
+        Selection::Imported(id) => Store::open(db)?.vintage(id, cutoff)?,
+        Selection::Example => Dataset::example()?.as_of(cutoff),
+        Selection::PublicStudy => study::dataset()?.as_of(cutoff),
     };
-    inspect(&data, cutoff)
+    inspect(inputs)
 }
 
-pub(crate) fn inspect(data: &Dataset, cutoff: chrono::DateTime<chrono::Utc>) -> Result<Preview> {
-    let inputs = data.as_of(cutoff);
+pub(crate) fn inspect(inputs: Vintage) -> Result<Preview> {
     let certificate = inputs.certify()?;
     Ok(Preview {
         certificate,

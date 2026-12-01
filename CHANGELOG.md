@@ -4,6 +4,13 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-01
+
+### Changed
+
+- Store imported observations by series, date and revision, with one receipt per import. Read only eligible periods for a historical cutoff and save a new revision without rewriting the full dataset.
+- Keep older workspaces readable. Save and restore a portable backup to make a compact copy or to return to an earlier compatible app.
+
 ## [0.20.0] - 2026-12-01
 
 ### Added

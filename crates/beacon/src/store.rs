@@ -1,3 +1,4 @@
+mod datasets;
 mod legacy_jobs;
 mod queue;
 
@@ -13,7 +14,7 @@ use beacon_core::legacy::ImportedSnapshot;
 use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::monitoring::{Feed, MonitorHistory};
 use beacon_core::news::{self, History as NewsHistory};
-use beacon_core::{Batch, Dataset, ImportSummary, Manifest};
+use beacon_core::{Batch, ImportSummary, Vintage};
 use beacon_core::{bea, custom_source, filings};
 use chrono::{DateTime, Utc};
 pub use legacy_jobs::Summary as ArchivedJobSummary;
@@ -23,10 +24,9 @@ use redb::{
     TableDefinition, TableError,
 };
 
-const STORE_VERSION: u32 = 1;
+const STORE_VERSION: u32 = 2;
 const METADATA: TableDefinition<&str, u32> = TableDefinition::new("metadata");
 const DATASETS: TableDefinition<&str, &str> = TableDefinition::new("catalogue_v1");
-const VINTAGES: TableDefinition<&str, &[u8]> = TableDefinition::new("dataset_vintages_v1");
 const MONITOR: TableDefinition<&str, &[u8]> = TableDefinition::new("monitoring_v1");
 const CUSTOM_SOURCES: TableDefinition<&str, &[u8]> = TableDefinition::new("custom_sources_v1");
 const NEWS: TableDefinition<&str, &[u8]> = TableDefinition::new("release_history_v1");
@@ -77,12 +77,12 @@ impl Store {
                 None => {
                     metadata.insert("schema_version", STORE_VERSION)?;
                     txn.open_table(DATASETS)?;
-                    txn.open_table(VINTAGES)?;
                 }
-                Some(STORE_VERSION) => {}
+                Some(1 | STORE_VERSION) => {}
                 Some(version) => bail!("Unsupported store schema version {version}."),
             }
         }
+        datasets::prepare(&txn)?;
         txn.open_table(MONITOR)?;
         txn.open_table(CUSTOM_SOURCES)?;
         txn.open_table(NEWS)?;
@@ -110,36 +110,7 @@ impl Store {
             .with_context(|| format!("Read workspace at {}", path.display()))?;
         require_workspace(&db)?;
         let txn = db.begin_read()?;
-        let datasets = txn
-            .open_table(VINTAGES)?
-            .iter()?
-            .map(|entry| {
-                let (key, payload) = entry?;
-                let dataset: Dataset = serde_json::from_slice(payload.value())?;
-                if dataset.manifest().dataset_id != key.value() {
-                    bail!("A dataset disagrees with its stored ID.");
-                }
-                Ok(dataset)
-            })
-            .collect::<Result<Vec<_>>>()?;
-        let catalogue = txn
-            .open_table(DATASETS)?
-            .iter()?
-            .map(|entry| {
-                let (key, title) = entry?;
-                Ok((key.value().to_owned(), title.value().to_owned()))
-            })
-            .collect::<Result<Vec<_>>>()?;
-        if !catalogue
-            .iter()
-            .map(|(key, title)| (key.as_str(), title.as_str()))
-            .eq(datasets.iter().map(|dataset| {
-                let manifest = dataset.manifest();
-                (manifest.dataset_id.as_str(), manifest.title.as_str())
-            }))
-        {
-            bail!("The workspace catalogue disagrees with its datasets.");
-        }
+        let datasets = datasets::archive(&txn, &read_catalogue(&txn)?)?;
         let monitoring = match txn.open_table(MONITOR) {
             Ok(table) => table
                 .iter()?
@@ -186,8 +157,7 @@ impl Store {
     pub(crate) fn restore_empty(&self, state: &State) -> Result<()> {
         let txn = self.0.begin_write()?;
         {
-            let mut catalogue = txn.open_table(DATASETS)?;
-            let mut datasets = txn.open_table(VINTAGES)?;
+            let catalogue = txn.open_table(DATASETS)?;
             let mut monitoring = txn.open_table(MONITOR)?;
             let mut custom = txn.open_table(CUSTOM_SOURCES)?;
             let mut news_table = txn.open_table(NEWS)?;
@@ -196,7 +166,6 @@ impl Store {
             let mut legacy = txn.open_table(LEGACY)?;
             let mut legacy_exposures = txn.open_table(LEGACY_EXPOSURES)?;
             if catalogue.iter()?.next().is_some()
-                || datasets.iter()?.next().is_some()
                 || monitoring.iter()?.next().is_some()
                 || custom.iter()?.next().is_some()
                 || news_table.iter()?.next().is_some()
@@ -206,12 +175,6 @@ impl Store {
                 || legacy_exposures.iter()?.next().is_some()
             {
                 bail!("Restore requires an empty workspace.");
-            }
-            for dataset in &state.datasets {
-                let manifest = dataset.manifest();
-                let encoded = serde_json::to_vec(dataset)?;
-                catalogue.insert(manifest.dataset_id.as_str(), manifest.title.as_str())?;
-                datasets.insert(manifest.dataset_id.as_str(), encoded.as_slice())?;
             }
             for history in &state.monitoring {
                 let encoded = serde_json::to_vec(history)?;
@@ -242,6 +205,7 @@ impl Store {
                 legacy_exposures.insert(exposure_key(exposure), encoded.as_slice())?;
             }
         }
+        datasets::restore(&txn, &state.datasets)?;
         legacy_jobs::restore(&txn, &state.legacy_jobs)?;
         queue::restore(&txn, &state.clearing_jobs)?;
         txn.commit()?;
@@ -343,14 +307,17 @@ impl Store {
         Ok(snapshot)
     }
 
-    pub fn dataset(&self, name: &str) -> Result<Dataset> {
-        read_dataset(&self.0.begin_read()?, name)
+    pub fn vintage(&self, name: &str, cutoff: DateTime<Utc>) -> Result<Vintage> {
+        datasets::as_of(&self.0.begin_read()?, name, cutoff)
     }
 
-    pub(crate) fn readonly_dataset(path: &Path, name: &str) -> Result<Dataset> {
-        let database = open_when_available(|| ReadOnlyDatabase::open(path))?;
-        require_workspace(&database)?;
-        read_dataset(&database.begin_read()?, name)
+    pub(crate) fn readonly_vintage(
+        path: &Path,
+        name: &str,
+        cutoff: DateTime<Utc>,
+    ) -> Result<Vintage> {
+        let database = Self::read_workspace(path)?;
+        datasets::as_of(&database.begin_read()?, name, cutoff)
     }
 
     pub fn history(&self, feed: Feed) -> Result<MonitorHistory> {
@@ -555,29 +522,11 @@ impl Store {
         let exposures = read_csv("exposures.csv")?;
         let first_seen = Utc::now();
         let batch = Batch::parse(&manifest_bytes, &observations, &exposures)?;
-        let Manifest {
-            dataset_id, title, ..
-        } = batch.manifest();
-        let dataset_id = dataset_id.clone();
-        let title = title.clone();
-
         let txn = self.0.begin_write()?;
-        let summary;
-        {
-            let mut vintages = txn.open_table(VINTAGES)?;
-            let previous = vintages
-                .get(dataset_id.as_str())?
-                .map(|bytes| serde_json::from_slice(bytes.value()))
-                .transpose()?;
-            let certified_at = Utc::now().max(first_seen);
-            let (dataset, imported) = Dataset::import(previous, batch, first_seen, certified_at)?;
-            if imported.inserted() {
-                let payload = serde_json::to_vec(&dataset)?;
-                vintages.insert(dataset_id.as_str(), payload.as_slice())?;
-                let mut catalogue = txn.open_table(DATASETS)?;
-                catalogue.insert(dataset_id.as_str(), title.as_str())?;
-            }
-            summary = imported;
+        let summary = datasets::import(&txn, batch, first_seen, Utc::now().max(first_seen))?;
+        if summary.inserted() {
+            txn.open_table(METADATA)?
+                .insert("schema_version", STORE_VERSION)?;
         }
         txn.commit()?;
         Ok(summary)
@@ -591,7 +540,7 @@ fn require_workspace(db: &impl ReadableDatabase) -> Result<()> {
         .context("Read workspace metadata")?;
     let version = metadata.get("schema_version")?.map(|row| row.value());
     anyhow::ensure!(
-        version == Some(STORE_VERSION),
+        matches!(version, Some(1 | STORE_VERSION)),
         "Unsupported or missing workspace schema."
     );
     Ok(())
@@ -662,14 +611,6 @@ fn read_filings(txn: &ReadTransaction) -> Result<filings::History> {
         .map(|saved| serde_json::from_slice(saved.value()))
         .transpose()?
         .unwrap_or_default())
-}
-
-fn read_dataset(txn: &ReadTransaction, id: &str) -> Result<Dataset> {
-    let table = txn.open_table(VINTAGES)?;
-    let record = table
-        .get(id)?
-        .with_context(|| format!("Unknown dataset {id:?}."))?;
-    Ok(serde_json::from_slice(record.value())?)
 }
 
 fn read_legacy_catalogue(txn: &ReadTransaction) -> Result<Vec<ImportedSnapshot>> {
@@ -797,13 +738,12 @@ mod tests {
         let store = Store::open(&path).unwrap();
         store.import(&fixture).unwrap();
         let initial = store
-            .dataset("three-bank-example")
+            .vintage("three-bank-example", cutoff)
             .unwrap()
-            .as_of(cutoff)
             .certify()
             .unwrap();
 
-        // A v1 workspace predating monitoring has no monitoring table.
+        // A workspace predating monitoring has no monitoring table.
         let transaction = store.0.begin_write().unwrap();
         transaction.delete_table(MONITOR).unwrap();
         transaction.commit().unwrap();
@@ -816,9 +756,8 @@ mod tests {
         let store = Store::open(&path).unwrap();
         assert_eq!(
             store
-                .dataset("three-bank-example")
+                .vintage("three-bank-example", cutoff)
                 .unwrap()
-                .as_of(cutoff)
                 .certify()
                 .unwrap(),
             initial
