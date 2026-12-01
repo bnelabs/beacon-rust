@@ -1399,14 +1399,15 @@ test("the EBA source opens a portfolio calculation and exports and replays on a 
     assert.equal(verified.focus.minimum_share, 1);
     assert.match(verified.report_sha256, /^[0-9a-f]{64}$/);
 
-    await page.getByLabel("Method", { exact: true }).selectOption("priority");
+    const chooser = page.getByRole("combobox", { name: "Method", exact: true });
+    await chooser.selectOption("priority");
     await page.getByText("Open saved inputs", { exact: true }).click();
     await page.getByLabel("Saved scenario inputs (JSON)").setInputFiles({
       name: "inputs.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(prepared)),
     });
     await page.getByRole("button", { name: "Run saved inputs", exact: true }).click();
     await page.getByText("Saved scenario inputs recalculated.", { exact: true }).waitFor();
-    assert.equal(await page.getByLabel("Method", { exact: true }).inputValue(), "portfolio_overlap");
+    assert.equal(await chooser.inputValue(), "portfolio_overlap");
     assert.deepEqual(JSON.parse(await readDownload("Save result")), JSON.parse(exported));
 
     await page.getByRole("link", { name: "Workspaces", exact: true }).click();
