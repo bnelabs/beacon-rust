@@ -12,6 +12,9 @@ on:
       expected_sha256:
         type: string
         required: true
+      apple_runner:
+        type: string
+        default: macos-15
   workflow_dispatch:
     inputs:
       tag:
@@ -27,13 +30,18 @@ on:
         description: Optional checksum of the approved app ZIP
         type: string
         default: ''
+      apple_runner:
+        description: Apple Silicon runner for the independent launch check
+        type: choice
+        default: macos-15
+        options: [macos-15, macos-26]
 
 permissions:
   contents: read
 
 jobs:
   first-launch:
-    runs-on: macos-15
+    runs-on: ${{ inputs.apple_runner }}
     timeout-minutes: 8
     env:
       RELEASE_TAG: ${{ inputs.tag }}

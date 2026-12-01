@@ -11,6 +11,11 @@ on:
         description: Successful Apple Silicon run for the tagged commit
         required: true
         type: string
+      apple_runner:
+        description: Apple Silicon runner for the independent launch check
+        type: choice
+        default: macos-15
+        options: [macos-15, macos-26]
 
 permissions:
   actions: read
@@ -84,3 +89,4 @@ jobs:
       tag: ${{ inputs.tag }}
       kind: preview
       expected_sha256: ${{ needs.publish.outputs.digest }}
+      apple_runner: ${{ inputs.apple_runner }}
