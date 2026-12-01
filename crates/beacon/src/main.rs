@@ -36,6 +36,8 @@ mod desktop_network;
 #[cfg(target_os = "macos")]
 mod desktop_news;
 #[cfg(target_os = "macos")]
+mod desktop_portfolio;
+#[cfg(target_os = "macos")]
 mod desktop_probe;
 #[cfg(target_os = "macos")]
 mod desktop_scenarios;
@@ -374,6 +376,12 @@ enum JobCommand {
         #[arg(long)]
         request_key: Option<String>,
     },
+    /// Save a scenario case and its settings for the local worker.
+    SubmitScenario {
+        case: PathBuf,
+        #[arg(long)]
+        request_key: Option<String>,
+    },
     /// List persisted jobs and recover any abandoned running entries.
     List,
     /// Process the queue using one local worker, then exit.
@@ -382,12 +390,14 @@ enum JobCommand {
     Cancel { id: u64 },
     /// Queue a new job with the same inputs as an interrupted, canceled or failed job.
     Retry { id: u64 },
-    /// Read the verified result, optionally exporting the same JSON and CSV as clearing.
+    /// Replay the verified result, optionally exporting it to a new folder.
     Result {
         id: u64,
         #[arg(long, value_name = "NEW_FOLDER")]
         output: Option<PathBuf>,
     },
+    #[command(hide = true)]
+    ScenarioWorker,
 }
 
 #[derive(Args)]
@@ -486,6 +496,8 @@ enum LegacyExposureCommand {
 
 #[derive(Subcommand)]
 enum ScenarioCommand {
+    /// Run a prepared case JSON file and print the full replayable result.
+    RunCase { case: PathBuf },
     /// Clear a layered network or run the bundled three-bank seniority example.
     Layered {
         #[arg(long, value_name = "FILE")]
@@ -545,12 +557,31 @@ enum ScenarioCommand {
     ReplayEstimateNetwork { result: PathBuf },
     /// Recompute and verify a layered run from exported JSON.
     ReplayLayered { result: PathBuf },
+    /// Compare holdings from a file or run the public EBA study.
+    PortfolioOverlap {
+        #[arg(long, value_name = "FILE")]
+        input: Option<PathBuf>,
+        #[arg(long, value_name = "NEW_CSV")]
+        csv: Option<PathBuf>,
+    },
+    /// Verify a saved portfolio overlap report.
+    ReplayPortfolioOverlap { result: PathBuf },
+    /// Prepare the June 2025 bank portfolio case from the original EBA sovereign CSV.
+    PrepareEbaPortfolios {
+        source_csv: PathBuf,
+        #[arg(long, value_name = "NEW_JSON")]
+        output: PathBuf,
+    },
 }
 
 fn main() -> Result<()> {
     let args = Cli::parse();
     match args.command {
+        Some(Command::Job {
+            command: JobCommand::ScenarioWorker,
+        }) => jobs::serve_scenario(),
         Some(Command::Scenario { command }) => match command {
+            ScenarioCommand::RunCase { case } => print_json(&scenarios::run_case(&case)?),
             ScenarioCommand::Layered {
                 input,
                 max_iterations,
@@ -616,6 +647,23 @@ fn main() -> Result<()> {
             }
             ScenarioCommand::ReplayLayered { result } => {
                 print_json(&scenarios::replay_layers(&result)?)
+            }
+            ScenarioCommand::PortfolioOverlap { input, csv } => {
+                let report = scenarios::run_portfolio_overlap(input.as_deref())?;
+                if let Some(path) = csv {
+                    export::write_bytes(report.pairs_csv()?.as_bytes(), &path)?;
+                }
+                print_json(&report)
+            }
+            ScenarioCommand::ReplayPortfolioOverlap { result } => {
+                print_json(&scenarios::replay_portfolio_overlap(&result)?)
+            }
+            ScenarioCommand::PrepareEbaPortfolios { source_csv, output } => {
+                use beacon_core::portfolio::{Report, eba};
+                let bytes = store::read_bounded(&source_csv, eba::MAX_BYTES)?;
+                let report = Report::run(eba::prepare(&bytes)?)?;
+                export::write_json(&report.case, &output)?;
+                print_json(&report.quality)
             }
         },
         Some(Command::Backup { command }) => {
@@ -875,6 +923,7 @@ fn prepare_legacy_export(command: LegacyExportCommand) -> Result<()> {
 }
 
 fn job(db: &Path, command: JobCommand) -> Result<()> {
+    use beacon_core::queue::Replayed;
     match command {
         JobCommand::Submit {
             dataset,
@@ -895,19 +944,32 @@ fn job(db: &Path, command: JobCommand) -> Result<()> {
                 request_key.as_deref(),
             )?)
         }
+        JobCommand::SubmitScenario { case, request_key } => print_json(&jobs::submit_scenario(
+            db,
+            scenarios::read_case(&case)?,
+            request_key.as_deref(),
+        )?),
         JobCommand::List => print_json(&jobs::list(db)?),
         JobCommand::Work => print_json(&jobs::drain(db, &AtomicBool::new(false), |_| {})?),
         JobCommand::Cancel { id } => {
             print_json(&jobs::with_store(db, |store| store.cancel_job(id))?)
         }
         JobCommand::Retry { id } => print_json(&jobs::with_store(db, |store| store.retry_job(id))?),
-        JobCommand::Result { id, output } => {
-            let run = jobs::with_store(db, |store| store.job_result(id))?;
-            if let Some(path) = output {
-                export::write(&run, &path)?;
+        JobCommand::Result { id, output } => match jobs::result(db, id)? {
+            Replayed::Clearing(run) => {
+                if let Some(path) = output {
+                    export::write(&run, &path)?;
+                }
+                print_json(&run)
             }
-            print_json(&run)
-        }
+            Replayed::Scenario { report, .. } => {
+                if let Some(path) = output {
+                    export::write_scenario_result(&report, &path)?;
+                }
+                print_json(&report)
+            }
+        },
+        JobCommand::ScenarioWorker => unreachable!("Scenario workers run without a workspace"),
     }
 }
 

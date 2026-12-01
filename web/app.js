@@ -573,8 +573,9 @@ async function showJobResult({ method, report }, workspace) {
     requestAnimationFrame(() => get("data-result").scrollIntoView());
     return;
   }
+  const revision = ++scenarioRun;
   const fitCheck = method === "price_fit" ? await run({ action: "check_price_fit", report }) : undefined;
-  if (workspaceId !== workspace) return;
+  if (workspaceId !== workspace || revision !== scenarioRun) return;
   openScenarioResult(method, report, fitCheck);
   location.hash = "scenarios";
   requestAnimationFrame(() => get("scenario-result").scrollIntoView());

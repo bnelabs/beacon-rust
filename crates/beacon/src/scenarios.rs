@@ -3,8 +3,21 @@ use std::path::Path;
 use anyhow::Result;
 use beacon_core::calibration;
 use beacon_core::layered::{LayeredInput, LayeredRun, Settings};
+use beacon_core::portfolio;
+use beacon_core::scenario;
 
 use crate::store::read_bounded;
+
+pub(crate) fn run_case(path: &Path) -> Result<scenario::Report> {
+    Ok(read_case(path)?.run()?)
+}
+
+pub(crate) fn read_case(path: &Path) -> Result<scenario::Case> {
+    Ok(serde_json::from_slice(&read_bounded(
+        path,
+        16 * 1024 * 1024,
+    )?)?)
+}
 
 pub fn clear_layers(input: Option<&Path>, max_iterations: Option<u32>) -> Result<LayeredRun> {
     let input = match input {
@@ -128,4 +141,24 @@ pub fn replay_estimate_network(path: &Path) -> Result<beacon_core::estimation::R
     let exported: beacon_core::estimation::Run =
         serde_json::from_slice(&read_bounded(path, 256 * 1024 * 1024)?)?;
     Ok(exported.replay()?)
+}
+
+pub(crate) fn portfolio_case(path: Option<&Path>) -> Result<portfolio::Case> {
+    match path {
+        Some(path) => Ok(serde_json::from_slice(&read_bounded(
+            path,
+            portfolio::MAX_INPUT_BYTES,
+        )?)?),
+        None => Ok(portfolio::eba::sample()?),
+    }
+}
+
+pub fn run_portfolio_overlap(path: Option<&Path>) -> Result<portfolio::Report> {
+    Ok(portfolio::Report::run(portfolio_case(path)?)?)
+}
+
+pub fn replay_portfolio_overlap(path: &Path) -> Result<portfolio::Report> {
+    let report: portfolio::Report =
+        serde_json::from_slice(&read_bounded(path, portfolio::MAX_REPORT_BYTES)?)?;
+    Ok(report.replay()?)
 }

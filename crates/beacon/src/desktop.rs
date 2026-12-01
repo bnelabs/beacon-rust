@@ -9,7 +9,7 @@ use beacon_core::legacy::ImportedSnapshot;
 use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::legacy::jobs::ArchivedJob;
 use beacon_core::monitoring::{Feed, View};
-use beacon_core::queue::{Entry, Request, State};
+use beacon_core::queue::{Entry, Replayed, Request, State};
 use beacon_core::{Assumptions, Clock, Run, parse_cutoff, study};
 use chrono::{DateTime, SecondsFormat, Utc};
 use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
@@ -195,7 +195,7 @@ enum Update {
     Queued(Entry),
     QueueEntry(Entry),
     QueueRefreshed(Vec<Entry>),
-    QueuedResult(u64, Box<Run>),
+    QueuedResult(u64, Replayed),
     AssistantModels(Vec<crate::assistant::AvailableModel>),
     AssistantResult(Box<crate::assistant::Report>),
     SavedModel(Box<beacon_core::calibration::Report>),
@@ -389,8 +389,8 @@ impl Desktop {
             JobAction::Refresh => "Reading job history…",
             JobAction::Cancel(_) => "Canceling job…",
             JobAction::Retry(_) => "Queueing a new attempt…",
-            JobAction::ViewResult(_) => "Reading clearing result…",
-            JobAction::ExportResult { .. } => "Writing JSON and CSV…",
+            JobAction::ViewResult(_) => "Replaying the saved result…",
+            JobAction::ExportResult { .. } => "Saving the verified result…",
             JobAction::Import(_) => "Verifying legacy job and result files…",
             JobAction::Open(_) => "Reading archived job…",
             JobAction::SaveArtifact { .. } => "Saving a verified copy…",
@@ -405,12 +405,14 @@ impl Desktop {
             JobAction::Retry(id) => {
                 jobs::with_store(&db, |store| Ok(Update::QueueEntry(store.retry_job(id)?)))
             }
-            JobAction::ViewResult(id) => jobs::with_store(&db, |store| {
-                Ok(Update::QueuedResult(id, Box::new(store.job_result(id)?)))
-            }),
+            JobAction::ViewResult(id) => Ok(Update::QueuedResult(id, jobs::result(&db, id)?)),
             JobAction::ExportResult { id, destination } => {
-                let run = jobs::with_store(&db, |store| store.job_result(id))?;
-                export::write(&run, &destination)?;
+                match jobs::result(&db, id)? {
+                    Replayed::Clearing(run) => export::write(&run, &destination)?,
+                    Replayed::Scenario { report, .. } => {
+                        export::write_scenario_result(&report, &destination)?
+                    }
+                }
                 Ok(Update::Exported(destination))
             }
             JobAction::Import(path) => {
@@ -804,12 +806,14 @@ impl Desktop {
                 self.scenarios.run = None;
                 self.work(ctx, "Running the declared scenario…", move || {
                     let report = match kind {
-                        desktop_scenarios::Kind::Layered => desktop_scenarios::Report::Layered(
+                        desktop_scenarios::Kind::Layered => desktop_scenarios::Report::Priority(
                             Box::new(scenarios::clear_layers(path.as_deref(), None)?),
                         ),
-                        desktop_scenarios::Kind::FireSale => desktop_scenarios::Report::FireSale(
-                            Box::new(scenarios::run_fire_sale(path.as_deref(), None, None)?),
-                        ),
+                        desktop_scenarios::Kind::FireSale => {
+                            desktop_scenarios::Report::ForcedSales(Box::new(
+                                scenarios::run_fire_sale(path.as_deref(), None, None)?,
+                            ))
+                        }
                         desktop_scenarios::Kind::Funding => desktop_scenarios::Report::Funding(
                             Box::new(scenarios::run_funding_spiral(path.as_deref(), None)?),
                         ),
@@ -819,13 +823,18 @@ impl Desktop {
                             ))
                         }
                         desktop_scenarios::Kind::Estimation => {
-                            desktop_scenarios::Report::Estimation(Box::new(
+                            desktop_scenarios::Report::EstimatedLinks(Box::new(
                                 scenarios::estimate_network(path.as_deref(), Default::default())?,
                             ))
                         }
                         desktop_scenarios::Kind::Calibration => {
-                            desktop_scenarios::Report::Calibration(Box::new(
+                            desktop_scenarios::Report::PriceFit(Box::new(
                                 scenarios::fit_price_impact(path.as_deref())?,
+                            ))
+                        }
+                        desktop_scenarios::Kind::Portfolio => {
+                            desktop_scenarios::Report::PortfolioOverlap(Box::new(
+                                scenarios::run_portfolio_overlap(path.as_deref())?,
                             ))
                         }
                     };
@@ -839,18 +848,57 @@ impl Desktop {
                     "Checking the saved fit and running the scenario…",
                     move || {
                         let run = scenarios::run_fire_sale(Some(&input), None, Some(&fit))?;
-                        Ok(Update::Scenario(desktop_scenarios::Report::FireSale(
+                        Ok(Update::Scenario(desktop_scenarios::Report::ForcedSales(
                             Box::new(run),
                         )))
                     },
                 );
             }
-            ScenarioAction::Save(path) => {
+            ScenarioAction::OpenCase(path) => {
+                self.work(ctx, "Running the saved scenario inputs…", move || {
+                    Ok(Update::Scenario(scenarios::run_case(&path)?))
+                });
+            }
+            ScenarioAction::QueueCase(path) => {
+                let db = self.db.clone();
+                self.work(ctx, "Saving the scenario inputs for a job…", move || {
+                    Ok(Update::Queued(jobs::submit_scenario(
+                        &db,
+                        scenarios::read_case(&path)?,
+                        None,
+                    )?))
+                });
+            }
+            ScenarioAction::Save { path, inputs } => {
                 let Some(run) = self.scenarios.run.clone() else {
                     return;
                 };
                 self.work(ctx, "Writing replayable JSON…", move || {
-                    export::write_json(run.as_ref(), &path)?;
+                    if inputs {
+                        export::write_json(&run.case()?, &path)?;
+                    } else {
+                        export::write_json(run.as_ref(), &path)?;
+                    }
+                    Ok(Update::Exported(path))
+                });
+            }
+            ScenarioAction::RecheckPortfolio(case) => {
+                self.work(ctx, "Checking the concentration threshold…", move || {
+                    let run = beacon_core::portfolio::Report::run(*case)?;
+                    Ok(Update::Scenario(
+                        desktop_scenarios::Report::PortfolioOverlap(Box::new(run)),
+                    ))
+                });
+            }
+            ScenarioAction::SavePortfolioPairs(path) => {
+                let Some(run) = self.scenarios.run.clone() else {
+                    return;
+                };
+                self.work(ctx, "Writing the pair comparisons…", move || {
+                    let desktop_scenarios::Report::PortfolioOverlap(report) = run.as_ref() else {
+                        anyhow::bail!("Run a portfolio comparison before exporting.");
+                    };
+                    export::write_bytes(report.pairs_csv()?.as_bytes(), &path)?;
                     Ok(Update::Exported(path))
                 });
             }
@@ -1683,7 +1731,14 @@ impl eframe::App for Desktop {
             Ok(Update::QueueRefreshed(entries)) => entries
                 .into_iter()
                 .for_each(|entry| self.archived_jobs.merge(entry)),
-            Ok(Update::QueuedResult(id, run)) => self.archived_jobs.result = Some((id, run)),
+            Ok(Update::QueuedResult(id, result)) => match result {
+                Replayed::Clearing(run) => self.archived_jobs.result = Some((id, run)),
+                Replayed::Scenario { report, .. } => {
+                    self.scenarios.show_run(report);
+                    self.page = Page::Scenarios;
+                    self.status = Some((false, format!("Scenario job #{id} replayed.")));
+                }
+            },
             Ok(Update::AssistantModels(models)) => {
                 let message = match models.len() {
                     0 => "The provider returned an empty model list. You can enter a model name."
