@@ -58,10 +58,8 @@ pub(crate) fn fit(
             let body = response_body_limited(response, request.max_bytes as u64)
                 .map_err(|(_, message)| anyhow::anyhow!(message))
                 .with_context(|| request.label)?;
-            Ok(
-                repo::Batch::collect(request.feed, request.window, body, Utc::now())
-                    .with_context(|| request.label)?,
-            )
+            repo::Batch::collect(request.feed, request.window, body, Utc::now())
+                .with_context(|| request.label)
         };
         Some([collect(0, overnight)?, collect(1, term)?])
     } else {
