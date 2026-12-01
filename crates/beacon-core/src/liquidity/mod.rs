@@ -1,6 +1,7 @@
 //! Retrospective detection of unusual daily wholesale funding conditions.
 pub mod isolation;
 mod patterns;
+pub mod repo;
 mod sources;
 mod sterling;
 pub mod weekly;
@@ -16,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
 
 pub const RECIPE: &str = "funding-models-3.0.0";
+const REPO_REPORT_RECIPE: &str = "funding-models-3.1.0";
 pub const PATTERN_RECIPE: &str = "funding-neighbors-2.0.0";
 const DAILY_RECIPE: &str = "funding-neighbors-1.0.0";
 const TRAIN: usize = 252;
@@ -76,6 +78,8 @@ fn date(year: i32, month: u32, day: u32) -> NaiveDate {
 pub struct Input {
     pub selection: Selection,
     pub batches: Vec<Batch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo_balances: Option<[repo::Batch; 2]>,
 }
 
 impl Input {
@@ -109,19 +113,27 @@ pub struct Report {
 
 impl Report {
     pub fn fit(input: Input) -> Result<Self> {
-        Self::fit_for_recipe(input, RECIPE)
+        let recipe = if input.repo_balances.is_some() {
+            REPO_REPORT_RECIPE
+        } else {
+            RECIPE
+        };
+        Self::fit_for_recipe(input, recipe)
     }
 
     fn fit_for_recipe(mut input: Input, recipe: &str) -> Result<Self> {
         input.validate()?;
+        if let Some(batches) = &input.repo_balances {
+            repo::validate_selection(&input.selection, batches)?;
+        }
         input.selection.markets.sort_unstable();
         input.batches.sort_by_key(|batch| batch.part);
         let markets: Vec<_> = input
             .selection
             .markets
             .iter()
-            .map(|&market| fit_market(market, &input.batches, recipe))
-            .collect();
+            .map(|&market| fit_market(market, &input, recipe))
+            .collect::<Result<_>>()?;
         let episodes = episodes(&markets);
         Ok(Self {
             recipe: recipe.into(),
@@ -133,8 +145,11 @@ impl Report {
     }
 
     pub fn replay(&self) -> Result<Self> {
-        if !matches!(self.recipe.as_str(), RECIPE | PATTERN_RECIPE | DAILY_RECIPE)
-            || (self.recipe != RECIPE
+        if !matches!(
+            self.recipe.as_str(),
+            REPO_REPORT_RECIPE | RECIPE | PATTERN_RECIPE | DAILY_RECIPE
+        ) || (self.recipe == REPO_REPORT_RECIPE) != self.input.repo_balances.is_some()
+            || (matches!(self.recipe.as_str(), PATTERN_RECIPE | DAILY_RECIPE)
                 && self
                     .input
                     .selection
@@ -335,6 +350,8 @@ pub struct MarketResult {
     pub patterns: Option<PatternReview>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub isolation: Option<isolation::Review>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo_comparison: Option<repo::Comparison>,
 }
 
 impl MarketResult {
@@ -525,24 +542,44 @@ fn prepare_market(market: Market, batches: &[Batch]) -> MarketHistory {
     }
 }
 
-fn fit_market(market: Market, batches: &[Batch], recipe: &str) -> MarketResult {
+fn fit_market(market: Market, input: &Input, recipe: &str) -> Result<MarketResult> {
     let MarketHistory {
         source_fields,
         withheld_fields,
         context_days,
         excluded,
         ready,
-    } = prepare_market(market, batches);
+    } = prepare_market(market, &input.batches);
     let features = features(market);
     let (fits, sessions) = walk_forward(&features, &ready);
     let (patterns, isolation) = if recipe == DAILY_RECIPE {
         (None, None)
     } else {
-        let (patterns, isolation) =
-            patterns::review(&features, &ready, &excluded, &fits, recipe == RECIPE);
+        let (patterns, isolation) = patterns::review(
+            &features,
+            &ready,
+            &excluded,
+            &fits,
+            matches!(recipe, RECIPE | REPO_REPORT_RECIPE),
+        );
         (Some(patterns), isolation)
     };
-    MarketResult {
+    let repo_comparison = input
+        .repo_balances
+        .as_ref()
+        .filter(|_| market == Market::Us)
+        .map(|batches| {
+            repo::compare(
+                &input.selection,
+                batches,
+                &features,
+                &ready,
+                &excluded,
+                &fits,
+            )
+        })
+        .transpose()?;
+    Ok(MarketResult {
         market,
         features,
         source_fields,
@@ -553,7 +590,8 @@ fn fit_market(market: Market, batches: &[Batch], recipe: &str) -> MarketResult {
         sessions,
         patterns,
         isolation,
-    }
+        repo_comparison,
+    })
 }
 
 struct Model {

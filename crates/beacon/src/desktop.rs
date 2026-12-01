@@ -1139,6 +1139,10 @@ impl Desktop {
                 }
             },
             ModelsAction::Liquidity => self.page = Page::Liquidity,
+            ModelsAction::RepoLiquidity => {
+                self.liquidity.select_repo_comparison();
+                self.page = Page::Liquidity;
+            }
             ModelsAction::Fit => {
                 self.scenarios.show_price_fitting();
                 self.page = Page::Scenarios;
@@ -1161,19 +1165,23 @@ impl Desktop {
 
     fn liquidity_action(&mut self, ctx: &egui::Context, action: desktop_liquidity::Action) {
         match action {
-            desktop_liquidity::Action::Collect(selection) => {
+            desktop_liquidity::Action::Collect(selection, include_us_repo_balances) => {
                 let progress = Arc::clone(&self.liquidity.progress);
                 let repaint = ctx.clone();
                 self.work(
                     ctx,
                     "Collecting official data and training liquidity models…",
                     move || {
-                        let result = crate::liquidity::fit(selection, |done, total, label| {
-                            if let Ok(mut progress) = progress.lock() {
-                                *progress = Some((done, total, label.to_owned()));
-                            }
-                            repaint.request_repaint();
-                        });
+                        let result = crate::liquidity::fit(
+                            selection,
+                            include_us_repo_balances,
+                            |done, total, label| {
+                                if let Ok(mut progress) = progress.lock() {
+                                    *progress = Some((done, total, label.to_owned()));
+                                }
+                                repaint.request_repaint();
+                            },
+                        );
                         if let Ok(mut progress) = progress.lock() {
                             *progress = None;
                         }

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use beacon_core::liquidity::repo;
 use beacon_core::liquidity::weekly::{self, Method};
 use beacon_core::liquidity::{
     ExclusionReason, Explanation, Market, MarketResult, PatternReview, Report, Selection, Session,
@@ -21,6 +22,7 @@ pub(crate) struct Panel {
     us: bool,
     euro_area: bool,
     united_kingdom: bool,
+    include_us_repo_balances: bool,
     day: String,
     view: View,
     report: Option<Arc<Report>>,
@@ -40,6 +42,7 @@ enum View {
     Daily,
     Pattern,
     Isolation,
+    RepoBalances,
 }
 
 impl View {
@@ -58,6 +61,12 @@ impl View {
                 .scores
                 .last()
                 .map(|score| score.day),
+            Self::RepoBalances => market
+                .repo_comparison
+                .as_ref()?
+                .scores
+                .last()
+                .map(repo::Score::day),
         }
     }
 
@@ -66,12 +75,17 @@ impl View {
             Self::Daily => day(market, date).map(|score| score.alert),
             Self::Pattern => market.patterns.as_ref()?.on(date).map(|score| score.alert),
             Self::Isolation => market.isolation.as_ref()?.on(date).map(|score| score.alert),
+            Self::RepoBalances => market
+                .repo_comparison
+                .as_ref()?
+                .on(date)
+                .map(|score| score.with_repo_balances_alert),
         }
     }
 }
 
 pub(crate) enum Action {
-    Collect(Selection),
+    Collect(Selection, bool),
     Open(PathBuf),
     Export(Arc<Report>, PathBuf),
     Explain(Arc<Report>, Market, NaiveDate),
@@ -93,6 +107,7 @@ impl Default for Panel {
             us: true,
             euro_area: true,
             united_kingdom: false,
+            include_us_repo_balances: false,
             day: String::new(),
             view: View::Daily,
             report: None,
@@ -142,8 +157,19 @@ fn weekly_method(method: Method) -> &'static str {
 }
 
 impl Panel {
+    pub(crate) fn select_repo_comparison(&mut self) {
+        self.us = true;
+        self.include_us_repo_balances = true;
+    }
+
     pub(crate) fn show_report(&mut self, report: Arc<Report>) {
         self.view = if report
+            .markets
+            .iter()
+            .any(|market| market.repo_comparison.is_some())
+        {
+            View::RepoBalances
+        } else if report
             .markets
             .iter()
             .any(|market| View::Isolation.latest(market).is_some())
@@ -158,6 +184,7 @@ impl Panel {
         self.us = selection.markets.contains(&Market::Us);
         self.euro_area = selection.markets.contains(&Market::EuroArea);
         self.united_kingdom = selection.markets.contains(&Market::UnitedKingdom);
+        self.include_us_repo_balances = report.input.repo_balances.is_some();
         self.day = report
             .markets
             .iter()
@@ -192,6 +219,10 @@ impl Panel {
         ui.checkbox(&mut self.us, "United States");
         ui.checkbox(&mut self.euro_area, "Euro area");
         ui.checkbox(&mut self.united_kingdom, "United Kingdom");
+        ui.add_enabled(self.us, egui::Checkbox::new(
+            &mut self.include_us_repo_balances,
+            "Compare with US repo balances",
+        )).on_hover_text("Check whether official balances outstanding help the US model spot unusual funding patterns.");
         ui.add_space(7.0);
         ui.label("Collect from");
         ui.add(egui::TextEdit::singleline(&mut self.from).hint_text("YYYY-MM-DD"));
@@ -214,7 +245,10 @@ impl Panel {
             .clicked()
             && let Some(selection) = selection
         {
-            return Some(Action::Collect(selection));
+            return Some(Action::Collect(
+                selection,
+                self.us && self.include_us_repo_balances,
+            ));
         }
         if ui.button("Open saved report…").clicked()
             && let Some(path) = rfd::FileDialog::new()
@@ -286,6 +320,10 @@ impl Panel {
             return None;
         };
         ui.add_space(9.0);
+        let repo_comparison = report
+            .markets
+            .iter()
+            .find_map(|market| market.repo_comparison.as_ref());
         ui.label(
             RichText::new(format!(
                 "{} checked source fields in {} batches",
@@ -341,6 +379,13 @@ impl Panel {
                 {
                     ui.selectable_value(&mut self.view, View::Isolation, "Isolation forest");
                 }
+                if repo_comparison.is_some() {
+                    ui.selectable_value(
+                        &mut self.view,
+                        View::RepoBalances,
+                        "Forest with US repo balances",
+                    );
+                }
             });
         } else {
             self.view = View::Daily;
@@ -376,14 +421,18 @@ impl Panel {
         if let Ok(date) = self.day.trim().parse::<NaiveDate>() {
             desktop_network::funding_map(
                 ui,
-                report.markets.iter().map(|market| {
-                    (
-                        name(market.market),
-                        position(market.market),
-                        self.view.alert(market, date),
-                        market.market == Market::UnitedKingdom,
-                    )
-                }),
+                report
+                    .markets
+                    .iter()
+                    .filter(|market| self.view != View::RepoBalances || market.market == Market::Us)
+                    .map(|market| {
+                        (
+                            name(market.market),
+                            position(market.market),
+                            self.view.alert(market, date),
+                            market.market == Market::UnitedKingdom,
+                        )
+                    }),
             );
             ui.label(
                 RichText::new("Red · Unusual     Green · Within range     Outline · No score")
@@ -391,6 +440,12 @@ impl Panel {
                     .color(MUTED),
             );
             for market in &report.markets {
+                if self.view == View::RepoBalances {
+                    if let Some(comparison) = &market.repo_comparison {
+                        ui.group(|ui| repo_result(ui, comparison, date));
+                    }
+                    continue;
+                }
                 if self.view != View::Daily {
                     ui.group(|ui| {
                         ui.strong(name(market.market));
@@ -420,6 +475,23 @@ impl Panel {
             }
         } else {
             ui.colored_label(MUTED, "Enter a trading date in YYYY-MM-DD format.");
+        }
+        if self.view == View::RepoBalances
+            && let Some(comparison) = repo_comparison
+        {
+            repo_review(ui, comparison, &mut self.day);
+            ui.collapsing("Source receipts and checksums", |ui| {
+                ui.monospace(&report.input_sha256);
+                for source in &comparison.sources {
+                    ui.strong(source.feed.contract().title);
+                    ui.label(format!(
+                        "{} positions · {} unavailable · received {}",
+                        source.positions, source.unavailable, source.retrieved_at
+                    ));
+                    ui.monospace(&source.response_sha256);
+                }
+            });
+            return None;
         }
         ui.add_space(9.0);
         ui.heading("Historical checks");
@@ -823,6 +895,98 @@ impl Panel {
             }
         }
         None
+    }
+}
+
+fn repo_result(ui: &mut egui::Ui, comparison: &repo::Comparison, date: NaiveDate) {
+    ui.strong("United States");
+    let Some(score) = comparison.on(date) else {
+        ui.colored_label(MUTED, "No matched score. This check needs three complete sessions, both balances and enough earlier history.");
+        return;
+    };
+    let fit = &comparison.fits[score.fit];
+    for (label, alert, score, level) in [
+        (
+            "With repo balances",
+            score.with_repo_balances_alert,
+            score.with_repo_balances_score,
+            fit.with_repo_balances_alert_above,
+        ),
+        (
+            "Rates and trading only",
+            score.rates_and_trades_alert,
+            score.rates_and_trades_score,
+            fit.rates_and_trades_alert_above,
+        ),
+    ] {
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(
+                if alert { ALERT } else { ACCENT },
+                if alert { "Unusual" } else { "Within range" },
+            );
+            ui.label(format!(
+                "{label} · score {score:.4} · alert above {level:.4}"
+            ));
+        });
+    }
+    let [first, second, last] = score.days;
+    ui.label(format!("Both forests scored {first}, {second} and {last}."));
+    ui.collapsing("Signals behind this score", |ui| {
+        ui.label("Hold one signal at its earlier typical level across all three days and recalculate the score.");
+        for (feature, effect) in comparison.features.iter().zip(&score.signal_effects) {
+            ui.label(format!("{} · score changes by {:+.4}", feature.label, -effect));
+        }
+    });
+    ui.collapsing("How this score was checked", |ui| {
+        ui.label(format!(
+            "Trained on {} shared windows from {} to {}.",
+            fit.training_windows, fit.training_from, fit.training_through
+        ));
+        ui.label(format!(
+            "Set alert levels on {} shared windows from {} to {}.",
+            fit.calibration_windows, fit.calibration_from, fit.calibration_through
+        ));
+    });
+}
+
+fn repo_review(ui: &mut egui::Ui, comparison: &repo::Comparison, selected_day: &mut String) {
+    ui.add_space(9.0);
+    ui.heading("US repo balance comparison");
+    ui.label(format!(
+        "{} signals · {} forest fits · {} later sessions compared",
+        comparison.features.len(),
+        comparison.fits.len(),
+        comparison.scores.len()
+    ));
+    ui.label("Research using the published history. The two versions fit and score the same dates after the data are available.");
+    ui.label(format!(
+        "{} eligible sessions matched. {} lacked balances on the current or prior session.",
+        comparison.matched_sessions, comparison.sessions_missing_balances
+    ));
+    for window in &comparison.review_windows {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(&window.name);
+            if let Some(day) = window
+                .first_with_repo_balances_flag
+                .or(window.first_rates_and_trades_flag)
+            {
+                if ui
+                    .button(format!(
+                        "{} of {} flagged with balances",
+                        window.with_repo_balances_flags, window.compared
+                    ))
+                    .clicked()
+                {
+                    *selected_day = day.to_string();
+                }
+            } else {
+                ui.label(format!("{} sessions compared", window.compared));
+            }
+            ui.label(format!(
+                "{} flags using rates and trading only",
+                window.rates_and_trades_flags
+            ));
+        });
     }
 }
 

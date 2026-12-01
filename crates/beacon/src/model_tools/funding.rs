@@ -27,6 +27,8 @@ pub(crate) struct FitLiquidity {
     through: String,
     /// Choose the United States, euro area or United Kingdom funding markets.
     markets: Vec<FundingMarket>,
+    /// Compare the US funding forest with and without official repo balances.
+    include_us_repo_balances: Option<bool>,
     /// An optional trading date to inspect after fitting, in YYYY-MM-DD.
     day: Option<String>,
 }
@@ -76,7 +78,11 @@ impl Tools {
                 })
                 .collect(),
         };
-        let report = liquidity::fit(selection, |_, _, _| {})?;
+        let report = liquidity::fit(
+            selection,
+            args.include_us_repo_balances.unwrap_or(false),
+            |_, _, _| {},
+        )?;
         summary(&report, day)
     }
 
@@ -180,6 +186,20 @@ fn summary(report: &Report, day: Option<NaiveDate>) -> Result<Value> {
                     "fit": score.and_then(|score| market.patterns.as_ref().map(|patterns| &patterns.fits[score.fit])),
                 })
             });
+            let repo_comparison = market.repo_comparison.as_ref().map(|review| {
+                let score = day.and_then(|day| review.on(day));
+                json!({
+                    "recipe": review.recipe,
+                    "sources": review.sources,
+                    "features": review.features,
+                    "training_fits": review.fits.len(),
+                    "matched_sessions": review.matched_sessions,
+                    "sessions_missing_balances": review.sessions_missing_balances,
+                    "review_windows": review.review_windows,
+                    "selected_score": score,
+                    "fit": score.map(|score| &review.fits[score.fit]),
+                })
+            });
             Ok(json!({
                 "market": market.market,
                 "source_fields": market.source_fields,
@@ -196,6 +216,7 @@ fn summary(report: &Report, day: Option<NaiveDate>) -> Result<Value> {
                 "explanation": explanation,
                 "three_session_patterns": patterns,
                 "isolation_forest": isolation,
+                "repo_comparison": repo_comparison,
             }))
         })
         .collect::<Result<Vec<_>>>()?;

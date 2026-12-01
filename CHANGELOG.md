@@ -13,6 +13,7 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 ### Added
 
 - Grade previously recorded Fed borrowing forecasts against dated public outcomes. The research report checks the saved estimates, records missing outcomes, and applies the forward study's minimum evidence rules.
+- Compare two US funding forests using the same historical dates. The additional model includes changes in official repo balances and shows matched checks, missing dates and the signals behind each map score.
 
 ## [0.24.0] - 2026-12-01
 

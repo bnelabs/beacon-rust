@@ -18,6 +18,7 @@ pub(crate) struct Panel {
 pub(crate) enum Action {
     Fit,
     Liquidity,
+    RepoLiquidity,
     Forecast(crate::desktop_outlook::Action),
     Monthly(crate::desktop_monthly::Action),
     OpenSaved(PathBuf),
@@ -62,6 +63,11 @@ impl Panel {
             && ui.add(primary_button("Open funding data")).clicked()
         {
             return Some(Action::Liquidity);
+        }
+        if card.id == "us-repo-funding-forest"
+            && ui.add(primary_button("Compare repo balances")).clicked()
+        {
+            return Some(Action::RepoLiquidity);
         }
         if card.id == "weekly-us-funding"
             && ui.add(primary_button("Open funding workbench")).clicked()

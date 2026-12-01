@@ -1,8 +1,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use beacon_core::liquidity::weekly;
-use beacon_core::liquidity::{self, Batch, Input, Report, Selection};
+use beacon_core::liquidity::{self, Batch, Input, Report, Selection, repo, weekly};
 use chrono::{NaiveDate, Utc};
 
 use crate::monitoring::{provider_agent, response_body_limited};
@@ -17,6 +16,7 @@ pub(crate) fn yesterday() -> NaiveDate {
 
 pub(crate) fn fit(
     selection: Selection,
+    include_repo_balances: bool,
     mut progress: impl FnMut(usize, usize, &str),
 ) -> Result<Report> {
     ensure!(
@@ -24,10 +24,14 @@ pub(crate) fn fit(
         "Choose a date through yesterday so providers have time to publish."
     );
     let requests = liquidity::plan(&selection)?;
+    let repo_requests = include_repo_balances
+        .then(|| repo::plan(&selection))
+        .transpose()?;
+    let total = requests.len() + repo_requests.as_ref().map_or(0, |requests| requests.len());
     let agent = provider_agent();
     let mut batches = Vec::with_capacity(requests.len());
     for request in &requests {
-        progress(batches.len(), requests.len(), request.label);
+        progress(batches.len(), total, request.label);
         let response = agent
             .get(&request.url)
             .header("Accept", request.accept)
@@ -43,12 +47,36 @@ pub(crate) fn fit(
         batches
             .push(Batch::collect(request.part, &body, Utc::now()).with_context(|| request.label)?);
     }
+    let repo_balances = if let Some([overnight, term]) = repo_requests {
+        let mut collect = |index: usize, request: repo::Request| -> Result<repo::Batch> {
+            progress(batches.len() + index, total, request.label);
+            let response = agent
+                .get(request.source.url)
+                .query_pairs(request.source.parameters)
+                .header("Accept", "application/json")
+                .call();
+            let body = response_body_limited(response, request.max_bytes as u64)
+                .map_err(|(_, message)| anyhow::anyhow!(message))
+                .with_context(|| request.label)?;
+            Ok(
+                repo::Batch::collect(request.feed, request.window, body, Utc::now())
+                    .with_context(|| request.label)?,
+            )
+        };
+        Some([collect(0, overnight)?, collect(1, term)?])
+    } else {
+        None
+    };
     progress(
-        batches.len(),
-        requests.len(),
+        total,
+        total,
         "Training on earlier sessions and scoring later dates…",
     );
-    Ok(Report::fit(Input { selection, batches })?)
+    Ok(Report::fit(Input {
+        selection,
+        batches,
+        repo_balances,
+    })?)
 }
 
 pub(crate) fn replay(path: &Path) -> Result<Report> {

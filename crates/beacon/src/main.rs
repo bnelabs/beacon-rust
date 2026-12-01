@@ -288,9 +288,12 @@ enum LiquidityCommand {
         from: NaiveDate,
         #[arg(long)]
         through: Option<NaiveDate>,
-        /// Choose one or both markets. Omit to use both.
+        /// Choose the markets. Omit to use the US and euro area.
         #[arg(long, value_enum)]
         market: Vec<LiquidityMarket>,
+        /// Compare US funding forests with and without official repo balances.
+        #[arg(long)]
+        include_us_repo_balances: bool,
         /// Save the report to a new file instead of printing it.
         #[arg(long, value_name = "NEW_FILE")]
         output: Option<PathBuf>,
@@ -1407,6 +1410,7 @@ fn liquidity_command(command: LiquidityCommand) -> Result<()> {
             from,
             through,
             market,
+            include_us_repo_balances,
             output,
         } => {
             let markets = if market.is_empty() {
@@ -1419,9 +1423,10 @@ fn liquidity_command(command: LiquidityCommand) -> Result<()> {
                 through: through.unwrap_or_else(liquidity::yesterday),
                 markets,
             };
-            let report = liquidity::fit(selection, |done, total, label| {
-                eprintln!("{done}/{total} · {label}")
-            })?;
+            let report =
+                liquidity::fit(selection, include_us_repo_balances, |done, total, label| {
+                    eprintln!("{done}/{total} · {label}")
+                })?;
             if let Some(path) = output {
                 export::write_json(&report, &path)?;
                 print_json(
