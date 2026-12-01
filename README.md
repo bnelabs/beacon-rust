@@ -25,6 +25,10 @@ Check financial data, see what was known on a chosen date, and test how losses m
 
 ![The March 16, 2023 Fed release showing the publication time, USD 152,853 million balance and the change from the prior Wednesday](assets/screenshots/browser-fed-borrowing.jpg)
 
+**US output and income**
+
+![The iPhone browser shows both the 1.3% second estimate and 1.6% advance estimate for first-quarter 2024 GDP](assets/screenshots/browser-bea-iphone.jpg)
+
 **Weekly US funding comparison**
 
 ![Weekly funding comparison for 363 scored weeks, with four method results and the US map for the week ending March 15, 2023](assets/screenshots/browser-weekly-funding.jpg)
@@ -54,6 +58,8 @@ Check financial data, see what was known on a chosen date, and test how losses m
 3. Open **Data sources** to choose an official series, use the BIS banking dataset, or save your own HTTPS source. Use **Workspaces** to save a backup or restore one on the Mac.
 4. Choose **Liquidity stress** to collect official overnight funding data and build a map of unusual activity. Check documented stress dates and compare single-session matching, three-session matching and the isolation forest. For each forest score, see how it changes when a funding signal stays at its earlier typical level. [Open liquidity stress](https://bnelabs.github.io/beacon-rust/#liquidity) · [Backtest design and results](docs/reviews/funding-isolation-forest.md)
 5. Add the 2018–2026 Fed release history and open **Compare weekly US funding** to check four methods on the same weeks. Export a weekly report to replay the comparison offline. [Open weekly comparison](https://bnelabs.github.io/beacon-rust/#weekly-funding)
+
+Open **US output and income** from **Data sources** in the browser or **Monitoring** on Mac. Choose a quarter and cutoff to see the GDP and income estimates available at that time. [Open GDP release history](https://bnelabs.github.io/beacon-rust/#gdp-history) · [Try the May 2024 revision](docs/reviews/bea-output-and-income.md#check-a-revision-one-second-apart)
 
 ## Get started on Apple Silicon
 

@@ -111,6 +111,8 @@ For offline work, give the command `--funding-report funding-report.json`. The `
 
 Current reports include three-session matching and an isolation forest. `fit_liquidity` and `replay_liquidity` give matched alert counts, the sessions behind a requested date, the earlier periods that set alert levels, and the changes in the forest score when each input is held at its typical level. Read the forest card with `describe_models` using `id: funding-isolation-forest`. [Three-session study](reviews/funding-patterns.md) · [Isolation forest review](reviews/funding-isolation-forest.md)
 
+For BEA output and income, `monitor_gdp_history` reads the selected monitoring workspace. Give it a `quarter` such as `2024Q1` and an optional `known_by` date or UTC timestamp. Set `local_receipt` to use the receipt clock. The `monitor_refresh_gdp_history` tool fetches the fixed BEA workbook if the connection has `--allow-monitoring-changes`. [Workbook checks and sample cutoffs](reviews/bea-output-and-income.md)
+
 ```sh
 beacon mcp --allow-public-funding --funding-report funding-report.json
 ```
