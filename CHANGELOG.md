@@ -4,9 +4,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-01
+
 ### Browser preview
 
-- Collect US and euro-area funding history, train a multivariate detector in WebAssembly, and inspect its signals on a daily map. Export an offline replay with source checksums and comparisons around documented stress dates.
+- Start liquidity training from the browser home screen. The map opens on the isolation forest when it has scores and shows the number of source fields, signals, training windows and later trading sessions used.
+- Open U.S. bank failures from Data sources. Refresh both official FDIC datasets, filter by closing year and headquarters state, and export the selected closures. The checked edition reopens offline.
 - Show the number of solver steps after calculating the banking study.
 
 ## [0.13.1] - 2026-12-01

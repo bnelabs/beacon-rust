@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { collect_liquidity, dispatch, initSync } from "../../dist/site/pkg/beacon_wasm.js";
+import { collect_liquidity, collect_sterling_copy, dispatch, initSync } from "../../dist/site/pkg/beacon_wasm.js";
 
 initSync({ module: readFileSync(new URL("../../dist/site/pkg/beacon_wasm_bg.wasm", import.meta.url)) });
 const run = (request) => JSON.parse(dispatch(JSON.stringify(request)));
-const selection = { from: "2018-04-03", through: "2026-10-31", markets: ["us", "euro_area"] };
+const selection = { from: "2018-04-03", through: "2026-10-31", markets: ["us", "euro_area", "united_kingdom"] };
 const stressDay = "2019-09-17";
 const requests = run({ action: "liquidity_plan", selection });
 const collectionStarted = performance.now();
 let alternativeSecured;
 const batches = requests.map(({ part, url, accept, max_bytes }) => {
   try {
+    if (part.source === "sterling") {
+      const copy = readFileSync(new URL("../../dist/site/public-feeds/sterling-funding.json", import.meta.url));
+      return JSON.parse(collect_sterling_copy(JSON.stringify(part), copy));
+    }
     const response = execFileSync("curl", [
       "--fail", "--silent", "--show-error", "--retry", "1", "--max-time", "18",
       "--max-filesize", String(max_bytes), "--header", "Accept: " + accept, url,
@@ -36,9 +40,11 @@ const fit_ms = Math.round(performance.now() - fitStarted);
 const replayStarted = performance.now();
 assert.deepEqual(run({ action: "replay_liquidity", report }), report);
 const replay_ms = Math.round(performance.now() - replayStarted);
-const [us, euro] = report.markets;
+const [us, euro, uk] = report.markets;
 assert.equal(us.market, "us");
 assert.equal(euro.market, "euro_area");
+assert.equal(uk.market, "united_kingdom");
+assert.deepEqual(report.markets.map(({ features }) => features.length), [6, 5, 5]);
 assert.ok(us.sessions.length > 1_000);
 assert.ok(euro.sessions.length > 700);
 assert.ok(report.input.batches.every(({ observations }) => observations.length > 0));
@@ -71,7 +77,7 @@ assert.notEqual(alteredPattern.score, pattern.score);
 assert.deepEqual(alternative.markets[0].patterns.fits[alteredPattern.fit], us.patterns.fits[pattern.fit]);
 for (const market of report.markets) {
   const scores = market.patterns.scores;
-  assert.ok(scores.length > 1_000, "Expected years of matched sessions in either market");
+  assert.ok(scores.length > 1_000, "Expected years of matched sessions in every market");
   assert.equal(market.isolation.trees, 128);
   assert.equal(market.isolation.patterns_per_tree, 128);
   assert.equal(market.isolation.alert_levels.length, market.patterns.fits.length);
@@ -125,11 +131,14 @@ const matched = report.markets.flatMap((market) => {
 const evidence = {
   recipe: report.recipe, input_sha256: report.input_sha256, selection,
   timing_ms: { collection: collection_ms, fit: fit_ms, replay: replay_ms },
+  received_fields: batches.reduce((total, { observations }) => total + observations.length, 0),
   volume_check: { day: stressDay, score: explanation.score, doubled_volume_score: counterfactual.score },
-  source_batches: batches.map(({ part, retrieved_at, raw_sha256, observations }) =>
-    ({ part, retrieved_at, raw_sha256, fields: observations.length })),
-  markets: report.markets.map(({ market, source_fields, withheld_fields, excluded, sessions }) => ({
+  source_batches: batches.map(({ part, retrieved_at, raw_sha256, observations, published_copy }) =>
+    ({ part, retrieved_at, raw_sha256, fields: observations.length, published_copy })),
+  markets: report.markets.map(({ market, features, source_fields, withheld_fields, excluded, sessions, isolation }) => ({
     market, source_fields, withheld_fields, excluded: excluded.length, sessions: sessions.length,
+    funding_signals: features.length, forest_fit_windows: isolation.alert_levels.length,
+    matched_later_sessions: isolation.scores.length,
     first_score: sessions[0].day, last_score: sessions.at(-1).day,
     alerts: sessions.filter(({ alert }) => alert).length,
     near_quarter_end_alerts: sessions.filter(({ alert, quarter_end }) => alert && quarter_end).length,
@@ -144,6 +153,7 @@ const evidence = {
 mkdirSync("dist/liquidity-review", { recursive: true });
 writeFileSync("dist/liquidity-review/evidence.json", JSON.stringify(evidence, null, 2) + "\n");
 console.log(JSON.stringify({
+  received_fields: evidence.received_fields, source_batches: batches.length,
   markets: evidence.markets, three_session_comparison: matched, repo_pattern: evidence.repo_pattern,
   repo_isolation: evidence.repo_isolation, timing_ms: evidence.timing_ms, volume_check: evidence.volume_check,
 }, null, 2));

@@ -200,7 +200,7 @@ test("the Fed borrowing archive works offline in an iPhone browser", { timeout: 
 async function collectFunding(page) {
   await page.getByLabel("Collect from").fill(fundingSelection.from);
   await page.getByLabel("Collect through").fill(fundingSelection.through);
-  await page.getByRole("button", { name: "Build funding stress map" }).click();
+  await page.getByRole("button", { name: "Train liquidity models" }).click();
   await page.waitForFunction(() => {
     const status = document.querySelector("#liquidity-status");
     return status?.classList.contains("error") || status?.textContent.includes("Saved in this browser workspace.");
@@ -219,13 +219,15 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto(url + "#sources");
-    await page.getByRole("link", { name: "Open liquidity stress" }).click();
+    await page.goto(url);
+    await page.getByRole("link", { name: "Train liquidity models", exact: true }).click();
     await page.getByRole("heading", { name: "Liquidity stress", exact: true }).waitFor();
     assert.equal(requests.length, 0);
     await collectFunding(page);
     assert.equal(requests.length, 14);
     assert.equal(new Set(requests.map(({ pathname }) => pathname)).size, 4);
+    assert.equal(await page.locator("#liquidity-view").inputValue(), "isolation");
+    await page.locator("#liquidity-view").selectOption("daily");
     await page.getByLabel("Market date").fill(stressDay);
     const cards = page.locator("#liquidity-day-results article");
     await cards.nth(0).getByText("Unusual", { exact: true }).waitFor();
@@ -243,7 +245,13 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
     assert.equal(fit.input.batches.length, 14);
     assert.equal(fit.markets[0].features.length, 6);
     assert.equal(fit.markets[1].features.length, 5);
+    const summary = page.getByRole("list", { name: "Training coverage" });
+    assert.equal(await summary.locator("li").count(), fit.markets.length);
     for (const market of fit.markets) {
+      const label = market.market === "us" ? "United States" : "Euro area";
+      assert.equal(await summary.locator("li").filter({ hasText: label }).textContent(),
+        label + " · " + market.features.length + " signals · " + market.isolation.alert_levels.length
+        + " forest fits · " + market.isolation.scores.length.toLocaleString("en-US") + " later sessions compared");
       assert.ok(market.sessions.length > 100);
       assert.ok(market.fits.every((entry) =>
         entry.training_through < entry.calibration_from && entry.calibration_through < entry.first_score));
@@ -277,6 +285,8 @@ test("liquidity collects both markets, trains in WebAssembly and reopens the map
     await context.setOffline(true);
     await page.reload();
     await page.getByRole("heading", { name: "Funding stress map" }).waitFor();
+    assert.equal(await summary.locator("li").count(), fit.markets.length);
+    assert.equal(await page.locator("#liquidity-view").inputValue(), "isolation");
     assert.equal(await page.getByLabel("Collect through").inputValue(), fundingSelection.through);
     await page.getByLabel("Market date").fill(stressDay);
     await cards.nth(0).getByText("Unusual", { exact: true }).waitFor();
@@ -327,6 +337,9 @@ for (const [phone, engine] of [["iPhone 15", webkit], ["Pixel 7", chromium]]) {
       await page.goto(url + (engine === webkit ? "#liquidity" : "#training"));
       await page.getByRole("heading", { name: "Liquidity stress", exact: true }).waitFor();
       await collectFunding(page);
+      assert.equal(await page.locator("#liquidity-view").inputValue(), "isolation");
+      assert.equal(await page.getByRole("list", { name: "Training coverage" }).locator("li").count(), 2);
+      await page.locator("#liquidity-view").selectOption("daily");
       await page.getByLabel("Market date").fill(stressDay);
       await page.locator("#liquidity-day-results article").first().getByText("Unusual", { exact: true }).waitFor();
       await page.getByLabel("Map view").selectOption("pattern");
@@ -487,6 +500,9 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
       return JSON.parse(reply.content[0].text);
     });
     assert.equal(funding.markets[0].market, "united_kingdom");
+    assert.equal(funding.markets[0].funding_signals, 5);
+    assert.ok(funding.markets[0].source_fields > 5_000);
+    assert.ok(funding.markets[0].matched_later_sessions > 500);
     assert.equal(funding.markets[0].daily.signals.length, 5);
     assert.equal(funding.markets[0].isolation.day, "2022-09-28");
     assert.ok(funding.receipts[0].published_copy.retrieved_at);
@@ -1197,7 +1213,7 @@ test("UK funding opens from Data sources and fits again offline on a phone", { t
     assert.ok(await page.getByRole("checkbox", { name: "United Kingdom" }).isChecked());
     assert.equal(await page.getByRole("checkbox", { name: "United States" }).isChecked(), false);
     await page.locator("#liquidity-through").fill("2026-10-31");
-    await page.getByRole("button", { name: "Build funding stress map" }).click();
+    await page.getByRole("button", { name: "Train liquidity models" }).click();
     await page.getByText("Funding stress map is ready. Saved in this browser workspace.").waitFor({ timeout: 20_000 });
     await page.locator("#liquidity-view").selectOption("isolation");
     await page.locator("#liquidity-day").fill("2022-09-28");
@@ -1212,7 +1228,7 @@ test("UK funding opens from Data sources and fits again offline on a phone", { t
     await page.reload();
     await page.getByRole("heading", { name: "Funding stress map", exact: true }).waitFor();
     await page.locator("#liquidity-through").fill("2022-12-31");
-    await page.getByRole("button", { name: "Build funding stress map" }).click();
+    await page.getByRole("button", { name: "Train liquidity models" }).click();
     await page.getByText("Funding stress map is ready. Saved in this browser workspace.").waitFor({ timeout: 15_000 });
     const [exported] = await Promise.all([
       page.waitForEvent("download"), page.getByRole("button", { name: "Export result", exact: true }).click(),

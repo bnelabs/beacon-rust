@@ -102,7 +102,10 @@
         <header class="section-head">
           <h1>Import financial data</h1>
           <p>Choose public financial data or check your own files.</p>
-          <a class="section-link" href="#sources">Find a data source</a>
+          <div class="actions">
+            <a class="section-link" href="#sources">Find a data source</a>
+            <a class="section-link" href="#training">Train liquidity models</a>
+          </div>
         </header>
         <div class="columns">
           <section aria-labelledby="import-title">
@@ -638,6 +641,7 @@
           </section>
           <aside aria-labelledby="models-title">
             <h2 id="models-title">Model inventory</h2>
+            <a class="section-link" href="#training">Train liquidity models</a>
             <div id="models"></div>
             <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/scenarios.md">Read the scenario guide</a>
           </aside>
@@ -762,7 +766,7 @@
       <section id="liquidity" hidden>
         <header class="section-head">
           <h1>Liquidity stress</h1>
-          <p>Find unusual combinations of borrowing rates, trading volumes and other funding signals.</p>
+          <p>Train on borrowing rates and trading volumes. Map unusual trading sessions and compare the models on the same dates.</p>
           <div class="actions">
             <a href="#fed-borrowing" class="section-link">Check bank borrowing from the Fed</a>
             <a href="#weekly-funding" class="section-link">Compare weekly US funding</a>
@@ -780,12 +784,12 @@
               <label>Collect from <input id="liquidity-from" type="date" value="2018-04-03" min="2018-04-03" required></label>
               <label>Collect through <input id="liquidity-through" type="date" required></label>
             </div>
-            <p class="quiet">BEACON needs about 16 months of earlier sessions before it can score a day. Use the full history to check past stress episodes.</p>
+            <p class="quiet">BEACON collects official data for the markets you choose and trains on this device. Include about 16 months of earlier data before the first day you want to check.</p>
             <div class="actions">
-              <button class="primary">Build funding stress map</button>
+              <button class="primary">Train liquidity models</button>
               <button id="liquidity-stop" type="button" hidden>Stop collection</button>
             </div>
-            <progress id="liquidity-progress" aria-label="Funding data collected" hidden></progress>
+            <progress id="liquidity-progress" aria-label="Data collection and training" hidden></progress>
             <p id="liquidity-status" class="status" role="status"></p>
             <details>
               <summary>Open a saved funding report</summary>
@@ -805,6 +809,7 @@
               <button id="liquidity-save" type="button">Export result</button>
             </header>
             <div id="liquidity-digest" class="quiet"></div>
+            <ul id="liquidity-training-summary" class="liquidity-training-summary" role="list" aria-label="Training coverage"></ul>
             <details id="liquidity-sterling-note" hidden>
               <summary>UK funding scope and sources</summary>
               <p>The UK view covers unsecured sterling overnight borrowing. Dates refer to London trading days. The free database makes the rate available by 10 a.m. on the second business day after trading. The training details show when the source copy was collected and when this browser received it.</p>
@@ -824,7 +829,7 @@
                 <button id="liquidity-next" type="button" aria-label="Next observed date">Next</button>
               </div>
               <p id="liquidity-calendar" class="quiet">Dates show trading sessions. See the market cards for data coverage.</p>
-              <p id="liquidity-model-note" class="quiet" hidden>Research comparison · The forest looks for unusual combinations across three sessions.</p>
+              <p id="liquidity-model-note" class="quiet" hidden>Research comparison · Each forest learns from earlier funding patterns. Another earlier period sets its alert level before it scores later sessions.</p>
               <canvas id="liquidity-map" width="640" height="260" aria-label="Wholesale funding map. Values and coverage are listed below."></canvas>
               <div class="liquidity-legend"><span><i class="stress"></i> Unusual</span><span><i></i> Within range</span><span><i class="missing"></i> No score</span></div>
               <div id="liquidity-day-results" class="liquidity-market-cards"></div>

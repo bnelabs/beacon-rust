@@ -245,7 +245,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   const calendar = get("day");
   const canvas = get("map");
   const view = get("view");
-  const buildLabel = "Build funding stress map";
+  const buildLabel = submit.textContent.trim();
   const today = new Date().toISOString().slice(0, 10);
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   get("from").max = yesterday;
@@ -296,25 +296,36 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
   function render(next) {
     report = next;
     output.hidden = false;
-    const canShowPatterns = next.markets.some(({ patterns }) => patterns);
+    const canShowPatterns = next.markets.some(({ patterns }) => patterns?.scores.length);
     get("view-picker").hidden = !canShowPatterns;
-    const canShowIsolation = next.markets.some(({ isolation }) => isolation);
+    const canShowIsolation = next.markets.some(({ isolation }) => isolation?.scores.length);
     view.querySelector('[value="isolation"]').disabled = !canShowIsolation;
     view.querySelector('[value="isolation"]').hidden = !canShowIsolation;
-    if (!canShowPatterns || (view.value === "isolation" && !canShowIsolation)) view.value = "daily";
+    view.value = canShowIsolation ? "isolation" : "daily";
     const { from, through, markets } = next.input.selection;
     get("from").value = from;
     get("through").value = through;
     for (const option of form.querySelectorAll("input[name=market]")) {
       option.checked = markets.includes(option.value);
     }
-    const coverage = next.markets.map(({ market, sessions }) =>
-      names[market] + " · " + number.format(sessions.length) + " sessions scored");
-    get("digest").textContent = "Data collected for " + from + " to " + through + " · " + coverage.join("  /  ");
+    const fields = next.markets.reduce((total, market) => total + market.source_fields, 0);
+    get("digest").textContent = number.format(fields) + " checked source fields in "
+      + next.input.batches.length + " batches · " + from + " to " + through;
+    get("training-summary").replaceChildren(...next.markets.map(({ market, features, isolation, sessions }) => {
+      const detail = isolation?.scores.length
+        ? number.format(isolation.alert_levels.length) + " forest fits · " + number.format(isolation.scores.length) + " later sessions compared"
+        : number.format(sessions.length) + " later sessions scored by single-session matching";
+      const row = item("li");
+      row.append(item("strong", names[market]), " · " + features.length + " signals · " + detail);
+      return row;
+    }));
     dates = [...new Set(next.markets.flatMap(({ sessions, excluded }) => [...sessions, ...excluded].map(({ day }) => day)))].sort();
     calendar.min = next.input.selection.from;
     calendar.max = next.input.selection.through;
-    setDay(next.markets.flatMap(({ sessions }) => sessions.map(({ day }) => day)).sort().at(-1) ?? dates.at(-1) ?? calendar.max);
+    const lastScores = next.markets.map(({ sessions, isolation }) => (
+      view.value === "isolation" ? isolation?.scores : sessions
+    )?.at(-1)?.day).filter(Boolean);
+    setDay(lastScores.sort().at(-1) ?? dates.at(-1) ?? calendar.max);
     const current = next;
     void landOutlines().then((result) => {
       if (report !== current) return;
@@ -438,7 +449,8 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       }
       operation.signal.throwIfAborted();
       get("stop").hidden = true;
-      status("Fitting earlier funding sessions and checking later dates…");
+      indicator.removeAttribute("value");
+      status("Training on earlier sessions and scoring later dates…");
       const result = await run({ action: "fit_liquidity", input: { selection, batches: collected } });
       operation.signal.throwIfAborted();
       if (currentWorkspace() !== workspace) return;
@@ -547,6 +559,9 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
         const session = market.sessions.find((row) => row.day === date);
         return {
           market: market.market, date, scored_sessions: market.sessions.length,
+          source_fields: market.source_fields, funding_signals: market.features.length,
+          forest_fit_windows: market.isolation?.alert_levels.length ?? 0,
+          matched_later_sessions: market.isolation?.scores.length ?? 0,
           unavailable_fields: market.withheld_fields, excluded_dates: market.excluded.length,
           daily: session ? { score: session.score, alert: session.alert,
             signals: market.features.map((feature, i) =>

@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
       review_liquidity:
-        description: Run the historical funding review against both official providers
+        description: Run the historical funding review on official US, euro-area and UK data
         type: boolean
         default: false
       review_filings:
