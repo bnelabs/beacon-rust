@@ -902,7 +902,7 @@ impl Desktop {
                 let repaint = ctx.clone();
                 self.work(
                     ctx,
-                    "Collecting and training on official funding data…",
+                    "Collecting and comparing official funding data…",
                     move || {
                         let result = crate::liquidity::fit(selection, |done, total, label| {
                             if let Ok(mut progress) = progress.lock() {

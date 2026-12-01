@@ -58,9 +58,58 @@ fn ecb_policy_units_are_checked_and_missing_fields_are_visible() {
     assert!(!market.excluded[0].missing.contains(&Signal::EcbDeposit));
     assert!(market.excluded[1].missing.contains(&Signal::EcbDeposit));
     assert_eq!(report.replay().unwrap(), report);
+    let old = Report::fit_for_recipe(report.input.clone(), DAILY_RECIPE).unwrap();
+    let saved = serde_json::to_string(&old).unwrap();
+    assert!(!saved.contains("\"patterns\""));
+    assert_eq!(
+        serde_json::from_str::<Report>(&saved)
+            .unwrap()
+            .replay()
+            .unwrap(),
+        old
+    );
     let mut tampered = report;
     tampered.markets[0].withheld_fields = 0;
     assert!(tampered.replay().is_err());
+}
+
+#[test]
+fn pattern_keeps_prior_stress_in_view_without_using_later_data_or_crossing_a_gap() {
+    let start = date(2022, 1, 1);
+    let mut days: Vec<_> = (0..350_u64)
+        .map(|index| SessionValues {
+            day: start.checked_add_days(Days::new(index)).unwrap(),
+            values: vec![0.0, (index % 2) as f64, 0.0, 5.0, 10.0],
+        })
+        .collect();
+    let features = features(Market::EuroArea);
+    let before = patterns::review(
+        &features,
+        &days[..340],
+        &[],
+        &walk_forward(&features, &days[..340]).0,
+    );
+    days[340].values[2] = -50.0;
+    days[341].values[3] = 3.0;
+    let fits = walk_forward(&features, &days).0;
+    let after = patterns::review(&features, &days, &[], &fits);
+    assert_eq!(before.scores, after.scores[..before.scores.len()]);
+    let shock = after.on(days[342].day).unwrap();
+    let fit = &after.fits[shock.fit];
+    assert_eq!(shock.days, [days[340].day, days[341].day, days[342].day]);
+    assert!(fit.calibration_through < shock.days[0]);
+    assert!(shock.alert && !shock.single_day_alert);
+    assert_eq!(shock.single_day_score, 0.0);
+
+    let gap = Exclusion {
+        day: days[341].day,
+        reason: ExclusionReason::Missing,
+        missing: vec![Signal::Estr],
+    };
+    days.remove(341);
+    let with_gap = patterns::review(&features, &days, &[gap], &walk_forward(&features, &days).0);
+    assert!(with_gap.on(shock.day()).is_none());
+    assert!(with_gap.on(days[343].day).is_some());
 }
 
 #[test]

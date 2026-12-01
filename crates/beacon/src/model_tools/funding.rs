@@ -158,6 +158,14 @@ fn summary(report: &Report, day: Option<NaiveDate>) -> Result<Value> {
             let explanation = session
                 .map(|session| explain(&report.input, market.market, session.day))
                 .transpose()?;
+            let patterns = market.patterns.as_ref().map(|review| {
+                let score = day.and_then(|day| review.on(day));
+                json!({
+                    "counts": review.count(report.input.selection.from..=report.input.selection.through),
+                    "selected_pattern": score,
+                    "fit": score.map(|score| &review.fits[score.fit]),
+                })
+            });
             Ok(json!({
                 "market": market.market,
                 "source_fields": market.source_fields,
@@ -172,6 +180,7 @@ fn summary(report: &Report, day: Option<NaiveDate>) -> Result<Value> {
                 "fit": session.map(|session| &market.fits[session.fit]),
                 "exclusion": exclusion,
                 "explanation": explanation,
+                "three_session_patterns": patterns,
             }))
         })
         .collect::<Result<Vec<_>>>()?;

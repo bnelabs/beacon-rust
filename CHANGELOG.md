@@ -4,6 +4,16 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-01
+
+### Added
+
+- Inspect three-session funding patterns on the liquidity map. Compare them with a single-session model on the same dates. Earlier fitting and alert-setting periods, source coverage and both scores are available in the replayable report.
+
+### Changed
+
+- Lead with the funding stress map. The historical one-series forecasts keep their technical benchmark and saved-report checks.
+
 ## [0.11.0] - 2026-12-01
 
 ### Added

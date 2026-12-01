@@ -109,6 +109,8 @@ Add `--allow-public-funding` to the BEACON MCP command in your client's configur
 
 For offline work, give the command `--funding-report funding-report.json`. The `replay_liquidity` tool checks that specific saved report and returns its coverage, historical checks and any selected trading date.
 
+Current reports include a three-session pattern check. `fit_liquidity` and `replay_liquidity` return its matched alert counts, the sessions used for a requested date and the earlier periods that set both alert levels. [Three-session study](reviews/funding-patterns.md)
+
 ```sh
 beacon mcp --allow-public-funding --funding-report funding-report.json
 ```

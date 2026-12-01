@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use beacon_core::liquidity::weekly::{self, Method};
 use beacon_core::liquidity::{
-    ExclusionReason, Explanation, Market, MarketResult, Report, Selection, Session,
+    ExclusionReason, Explanation, Market, MarketResult, PatternReview, Report, Selection, Session,
 };
 use beacon_core::parse_cutoff;
 use beacon_core::primary_credit::{ARCHIVE_URL, Archive, Clock};
@@ -21,6 +21,7 @@ pub(crate) struct Panel {
     us: bool,
     euro_area: bool,
     day: String,
+    show_patterns: bool,
     report: Option<Arc<Report>>,
     explanation: Option<Explanation>,
     weekly_review: Option<Arc<weekly::Report>>,
@@ -55,6 +56,7 @@ impl Default for Panel {
             us: true,
             euro_area: true,
             day: String::new(),
+            show_patterns: false,
             report: None,
             explanation: None,
             weekly_review: None,
@@ -154,7 +156,10 @@ impl Panel {
         ui.add_space(5.0);
         let selection = self.selection();
         if ui
-            .add_enabled(selection.is_some(), primary_button("Collect and train"))
+            .add_enabled(
+                selection.is_some(),
+                primary_button("Build funding stress map"),
+            )
             .clicked()
             && let Some(selection) = selection
         {
@@ -201,7 +206,7 @@ impl Panel {
     pub(crate) fn workspace(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         ui.heading("Liquidity stress");
         ui.label("Find unusual borrowing costs and trading activity in wholesale funding markets.");
-        ui.label(RichText::new("The detector compares combinations of rates, trading volumes and other funding data with similar earlier sessions.").small().color(MUTED));
+        ui.label(RichText::new("Compare joint moves in rates and trading activity with earlier funding conditions.").small().color(MUTED));
         if let Some(action) = ui
             .collapsing("Fed borrowing archive", |ui| self.credit_panel(ui))
             .body_returned
@@ -223,6 +228,18 @@ impl Panel {
             return None;
         };
         ui.add_space(9.0);
+        let can_show_patterns = report
+            .markets
+            .iter()
+            .any(|market| market.patterns.is_some());
+        if can_show_patterns {
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.show_patterns, false, "Single session");
+                ui.selectable_value(&mut self.show_patterns, true, "Three-session pattern");
+            });
+        } else {
+            self.show_patterns = false;
+        }
         if ui.button("Export replayable report…").clicked()
             && let Some(path) = rfd::FileDialog::new()
                 .add_filter("Funding report (JSON)", &["json"])
@@ -242,8 +259,18 @@ impl Panel {
                 && let Some(latest) = report
                     .markets
                     .iter()
-                    .filter_map(|market| market.sessions.last())
-                    .map(|session| session.day)
+                    .filter_map(|market| {
+                        if self.show_patterns {
+                            market
+                                .patterns
+                                .as_ref()?
+                                .scores
+                                .last()
+                                .map(|score| score.day())
+                        } else {
+                            market.sessions.last().map(|session| session.day)
+                        }
+                    })
                     .max()
             {
                 self.day = latest.to_string();
@@ -256,7 +283,15 @@ impl Panel {
                     (
                         name(market.market),
                         position(market.market),
-                        day(market, date).map(|session| session.alert),
+                        if self.show_patterns {
+                            market
+                                .patterns
+                                .as_ref()
+                                .and_then(|review| review.on(date))
+                                .map(|score| score.alert)
+                        } else {
+                            day(market, date).map(|session| session.alert)
+                        },
                     )
                 }),
             );
@@ -266,6 +301,13 @@ impl Panel {
                     .color(MUTED),
             );
             for market in &report.markets {
+                if self.show_patterns {
+                    ui.group(|ui| {
+                        ui.strong(name(market.market));
+                        pattern_result(ui, market.patterns.as_ref(), date);
+                    });
+                    continue;
+                }
                 let explain = ui.group(|ui| {
                     market_result(ui, market, date);
                     if let Some(detail) = self.explanation.as_ref().filter(|detail| detail.market == market.market && detail.day == date) {
@@ -291,33 +333,55 @@ impl Panel {
             "Scored dates around documented stress and a comparison period outside those episodes.",
         );
         for episode in &report.episodes {
+            let market = report
+                .markets
+                .iter()
+                .find(|market| market.market == episode.market);
+            let pattern = if self.show_patterns {
+                market.and_then(|market| market.patterns.as_ref())
+            } else {
+                None
+            };
+            let dates = episode.from..=episode.through;
+            let counts = pattern.map(|review| review.count(dates.clone()));
+            let (alerts, scored, first) = counts.as_ref().map_or(
+                (episode.alerts, episode.sessions, episode.first_alert),
+                |counts| {
+                    (
+                        counts.pattern_alerts,
+                        counts.scored,
+                        counts.first_pattern_alert,
+                    )
+                },
+            );
             ui.horizontal_wrapped(|ui| {
                 ui.label(format!("{} · {}", episode.name, name(episode.market)));
-                if episode.sessions > 0 {
-                    if ui
-                        .button(format!(
-                            "{} of {} flagged",
-                            episode.alerts, episode.sessions
-                        ))
-                        .clicked()
-                    {
-                        let market = report
-                            .markets
-                            .iter()
-                            .find(|market| market.market == episode.market);
-                        if let Some(date) = episode.first_alert.or_else(|| {
+                if scored > 0 {
+                    if ui.button(format!("{alerts} of {scored} flagged")).clicked() {
+                        let first_scored = if let Some(review) = pattern {
+                            review
+                                .scores
+                                .iter()
+                                .map(|score| score.day())
+                                .find(|day| dates.contains(day))
+                        } else {
                             market.and_then(|market| {
                                 market
                                     .sessions
                                     .iter()
-                                    .find(|session| {
-                                        (episode.from..=episode.through).contains(&session.day)
-                                    })
                                     .map(|session| session.day)
+                                    .find(|day| dates.contains(day))
                             })
-                        }) {
+                        };
+                        if let Some(date) = first.or(first_scored) {
                             self.day = date.to_string();
                         }
+                    }
+                    if let Some(counts) = &counts {
+                        ui.label(format!(
+                            "Single session on the same dates · {} flagged",
+                            counts.single_day_alerts
+                        ));
                     }
                 } else {
                     ui.label("No sessions scored");
@@ -335,8 +399,12 @@ impl Panel {
             for market in &report.markets {
                 ui.label(format!("{} · {} source fields · {} unavailable fields · {} excluded dates · {} scored", name(market.market),
                     market.source_fields, market.withheld_fields, market.excluded.len(), market.sessions.len()));
+                if let Some(review) = &market.patterns {
+                    let counts = review.count(report.input.selection.from..=report.input.selection.through);
+                    ui.label(format!("{} dates scored by both methods · {} three-session alerts · {} single-session alerts", counts.scored, counts.pattern_alerts, counts.single_day_alerts));
+                }
             }
-            ui.label("The exported report includes every fitting window, source receipt and the interest-rate spread comparison.");
+            ui.label("The exported report includes fitting windows, source receipts, and the comparisons.");
         });
         None
     }
@@ -638,6 +706,49 @@ impl Panel {
         }
         None
     }
+}
+
+fn pattern_result(ui: &mut egui::Ui, review: Option<&PatternReview>, date: NaiveDate) {
+    let Some((review, score)) =
+        review.and_then(|review| review.on(date).map(|score| (review, score)))
+    else {
+        ui.colored_label(MUTED, "No pattern score. This check needs three complete sessions and enough earlier matching data.");
+        return;
+    };
+    ui.colored_label(
+        if score.alert { ALERT } else { ACCENT },
+        if score.alert {
+            "Unusual"
+        } else {
+            "Within range"
+        },
+    );
+    let [first, second, last] = score.days;
+    ui.label(format!("Sessions used · {first}, {second}, {last}"));
+    ui.label(if score.single_day_alert {
+        "The single-session comparison flagged this date."
+    } else {
+        "The single-session comparison placed this date within range."
+    });
+    let fit = &review.fits[score.fit];
+    ui.collapsing("Scores and earlier fitting windows", |ui| {
+        ui.label(format!(
+            "Three sessions · {:.4} · Alert above {:.4}",
+            score.score, fit.alert_above
+        ));
+        ui.label(format!(
+            "Single session · {:.4} · Alert above {:.4}",
+            score.single_day_score, fit.single_day_alert_above
+        ));
+        ui.label(format!(
+            "Fitted on {} patterns from {} to {}",
+            fit.training_patterns, fit.training_from, fit.training_through
+        ));
+        ui.label(format!(
+            "Set the alert level on {} patterns from {} to {}",
+            fit.calibration_patterns, fit.calibration_from, fit.calibration_through
+        ));
+    });
 }
 
 fn market_result(ui: &mut egui::Ui, market: &MarketResult, date: NaiveDate) {

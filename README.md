@@ -52,7 +52,7 @@ Check financial data, see what was known on a chosen date, and test how losses m
 1. Open the [public app](https://bnelabs.github.io/beacon-rust/) and choose **Import data**. Select your settings and two CSV files, or fetch the files from an HTTPS source you choose. [File format](docs/offline-format-v1.md)
 2. Choose a saved dataset and date. Inspect the available records, run clearing and download a replayable report.
 3. Open **Data sources** to choose an official series, use the BIS banking dataset, or save your own HTTPS source. Use **Workspaces** to save a backup or restore one on the Mac.
-4. Choose **Liquidity stress** to collect official overnight funding data, train on earlier market activity, check historical stress, and inspect dates and signals on a map. [Open liquidity stress](https://bnelabs.github.io/beacon-rust/#liquidity) · [Browser guide](https://github.com/bnelabs/beacon-rust/blob/codex/browser-wasm/web/README.md#liquidity-stress)
+4. Choose **Liquidity stress** to collect official overnight funding data and build a map of unusual activity. Check documented stress dates and switch between single sessions and three-session funding patterns. [Open liquidity stress](https://bnelabs.github.io/beacon-rust/#liquidity) · [Browser guide](https://github.com/bnelabs/beacon-rust/blob/codex/browser-wasm/web/README.md#liquidity-stress)
 5. Add the 2018–2026 Fed release history and open **Compare weekly US funding** to check four methods on the same weeks. Export a weekly report to replay the comparison offline. [Open weekly comparison](https://bnelabs.github.io/beacon-rust/#weekly-funding)
 
 ## Get started on Apple Silicon
@@ -88,7 +88,7 @@ Open **Monitoring → Company filings** on the Mac or **Data sources → SEC com
 
 ## Understand a model result
 
-Open **Liquidity stress**, choose one or both markets, and select **Collect and train**. The model learns typical combinations of borrowing rates, trade volumes and other funding signals from earlier sessions. The map and historical checks show the alert, the observations that changed most, and cases where there was no score. Export the JSON to open the same result offline on the Mac or in the browser. [Method and scope](docs/reviews/liquidity-stress.md)
+Open **Liquidity stress**, choose one or both markets, and select **Build funding stress map**. The models learn typical combinations of borrowing rates, trading volumes and other funding signals from earlier sessions. Choose **Three-session pattern** to see how activity developed over several days and compare it with a single-session score on the same dates. Export the JSON to replay it offline on the Mac or in the browser. [Daily method](docs/reviews/liquidity-stress.md) · [Three-session study](docs/reviews/funding-patterns.md)
 
 Choose **Show closest earlier sessions** on a market card to inspect a score. Open **Fed borrowing archive** and add the March 2023 releases to compare the balance just before and at the moment the Fed published it. Import more dated Fed HTML files or export a separate archive JSON for offline work. [Fed borrowing releases](https://www.federalreserve.gov/releases/h41/)
 
