@@ -322,15 +322,24 @@ fn show_event(ui: &mut egui::Ui, event: &Failure) {
         }
         if let Some(details) = &event.bankfind {
             for (label, dollars) in [
-                ("Last reported assets", details.last_assets_usd),
-                ("Last reported deposits", details.last_deposits_usd),
-                ("Estimated resolution loss", details.estimated_loss_usd),
+                (
+                    "Last reported assets",
+                    details.last_assets_usd.map(|value| value as f64),
+                ),
+                (
+                    "Last reported deposits",
+                    details.last_deposits_usd.map(|value| value as f64),
+                ),
+                (
+                    "Estimated resolution loss",
+                    details.estimated_loss_usd.map(|value| value as f64),
+                ),
             ] {
                 if let Some(dollars) = dollars {
-                    let amount = if dollars >= 1_000_000_000 {
-                        format!("USD {:.2} billion", dollars as f64 / 1e9)
+                    let amount = if dollars.abs() >= 1e9 {
+                        format!("USD {:.2} billion", dollars / 1e9)
                     } else {
-                        format!("USD {:.2} million", dollars as f64 / 1e6)
+                        format!("USD {:.2} million", dollars / 1e6)
                     };
                     ui.label(format!("{label} · {amount}"));
                 } else {

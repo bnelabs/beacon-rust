@@ -68,7 +68,7 @@ pub struct BankFind {
     pub resolution_code: String,
     pub last_assets_usd: Option<u64>,
     pub last_deposits_usd: Option<u64>,
-    pub estimated_loss_usd: Option<u64>,
+    pub estimated_loss_usd: Option<i64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -637,7 +637,7 @@ impl RawBankFind {
                 resolution_code: self.restype1,
                 last_assets_usd: dollars(self.qbfasset)?,
                 last_deposits_usd: dollars(self.qbfdep)?,
-                estimated_loss_usd: dollars(self.cost)?,
+                estimated_loss_usd: self.cost.map(usd_amount).transpose()?,
             }),
         })
     }
@@ -654,13 +654,20 @@ fn parse_number(value: &str) -> Result<u32> {
 fn dollars(thousands: Option<f64>) -> Result<Option<u64>> {
     thousands
         .map(|number| {
-            if (0.0..=9_000_000_000_000.0).contains(&number) {
-                Ok((number * 1_000.0).round() as u64)
-            } else {
-                Err(invalid("A BankFind amount in thousands of USD is invalid."))
+            if number < 0.0 {
+                return Err(invalid("A BankFind asset or deposit balance is negative."));
             }
+            Ok(usd_amount(number)? as u64)
         })
         .transpose()
+}
+
+fn usd_amount(thousands: f64) -> Result<i64> {
+    if thousands.abs() <= 9_000_000_000_000.0 {
+        Ok((thousands * 1_000.0).round() as i64)
+    } else {
+        Err(invalid("A BankFind amount in thousands of USD is invalid."))
+    }
 }
 
 #[cfg(test)]
@@ -677,7 +684,7 @@ mod tests {
                 "limit": "10000", "offset": "0"}, "index": {"createTimestamp": "2024-10-31T15:16:13Z"}},
             "data": [
                 {"data": {"NAME": "HISTORICAL BANK", "CERT": null, "FIN": "0", "CITYST": "PITTSBURGH, PA",
-                    "FAILDATE": "4/19/1934", "RESTYPE": "FAILURE", "QBFDEP": 1064, "QBFASSET": null, "COST": null,
+                    "FAILDATE": "4/19/1934", "RESTYPE": "FAILURE", "QBFDEP": 1064, "QBFASSET": null, "COST": -432.7098,
                     "RESTYPE1": "PO", "ID": "2"}},
                 {"data": {"NAME": "SILICON VALLEY BANK", "CERT": 24735, "FIN": "10539", "CITYST": "SANTA CLARA, CA",
                     "FAILDATE": "3/10/2023", "RESTYPE": "FAILURE", "QBFDEP": 175378000, "QBFASSET": 209026000,
@@ -713,6 +720,9 @@ mod tests {
             Some(18_744_254_463)
         );
         assert!(before.events[1].certificate.is_none());
+        let historical = before.events[1].bankfind.as_ref().unwrap();
+        assert_eq!(historical.last_assets_usd, None);
+        assert_eq!(historical.estimated_loss_usd, Some(-432_710));
         let after = history.as_of(later);
         assert_eq!(after.events.len(), 3);
         assert!(after.events[0].bankfind.is_none());
