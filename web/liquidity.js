@@ -768,8 +768,12 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
     try {
       const { liquidity_report } = await readWorkspace(workspace);
       if (liquidity_report && currentWorkspace() === workspace && opening === revision) {
+        status("Reopening the saved funding report…");
         const checked = await run({ action: "replay_liquidity", report: liquidity_report });
-        if (currentWorkspace() === workspace && opening === revision) render(checked);
+        if (currentWorkspace() === workspace && opening === revision) {
+          render(checked);
+          status("");
+        }
       }
     } catch (error) {
       if (opening === revision && currentWorkspace() === workspace) status(error.message, true);

@@ -352,8 +352,22 @@ test("the browser trains both US forests on official data and reopens the compar
       await page.getByText("Open a saved funding report", { exact: true }).click();
       await page.locator("#liquidity-file").setInputFiles({ name: "funding.json", mimeType: "application/json", buffer });
       await page.getByRole("status").filter({ hasText: "Verified. The report reproduced on this device." }).waitFor();
-      await page.reload();
-      const card = await checkDate(page);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      let card;
+      try {
+        await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
+        await page.waitForFunction(() => document.getElementById("liquidity-status").classList.contains("error")
+          || !document.getElementById("liquidity-result").hidden);
+        const reopened = page.locator("#liquidity-status");
+        assert.equal(await reopened.evaluate((node) => node.classList.contains("error")), false,
+          phone + " offline reopen said " + await reopened.textContent());
+        card = await checkDate(page);
+      } catch (error) {
+        await page.screenshot({ path: "dist/browser-review/funding-reload-failed-" + file + ".png", fullPage: true });
+        console.log(phone, "offline funding reopen", await page.locator("#liquidity-status").textContent().catch(() => ""),
+          errors);
+        throw error;
+      }
       await card.screenshot({ path: "dist/browser-review/repo-model-" + file + ".png" });
       await checkShock(page, file);
       assert.deepEqual(errors, []);
