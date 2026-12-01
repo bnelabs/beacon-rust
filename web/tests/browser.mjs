@@ -582,7 +582,7 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
       const reply = await tools.beacon_run_march_2023_study.execute({ scenario: "france_funding_freeze" });
       return [Object.keys(tools).sort(), JSON.parse(reply.content[0].text)];
     });
-    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_forecast_study", "beacon_fit_funding", "beacon_fit_monthly_forecast", "beacon_preview_source", "beacon_read_model_cards", "beacon_run_march_2023_study"]);
+    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_forecast_study", "beacon_fit_funding", "beacon_fit_monthly_forecast", "beacon_preview_source", "beacon_read_model_cards", "beacon_run_march_2023_study", "beacon_verify_scenario"]);
     assert.equal(assisted.result.institutions.filter((row) => row.defaulted).length, 8);
     const history = await readFile("fixtures/fire-sale/calibration.json", "utf8");
     const fitted = await page.evaluate(async (input_json) => {
@@ -591,6 +591,15 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
     }, history);
     assert.equal(fitted.later_events, 2);
     assert.equal(fitted.verification.usable, true);
+    const eba = await readFile("examples/eba-june-2025/portfolio-case.json", "utf8");
+    const overlap = await page.evaluate(async (input_json) => {
+      const reply = await window.testPublicTools.beacon_calculate_scenario.execute({ method: "portfolio_overlap", input_json });
+      return JSON.parse(reply.content[0].text);
+    }, eba);
+    assert.equal(overlap.observed_on, "2025-06-30");
+    assert.equal(overlap.quality.missing_positions, 7);
+    assert.equal(overlap.focus.instrument, "FR");
+    assert.equal(overlap.input_checksum, "a6408d162b801d4ce7e31673ab93bcd3de97415e26c29a8d0cb96d736118bbb9");
     const funding = await page.evaluate(async () => {
       const reply = await window.testPublicTools.beacon_fit_funding.execute({
         from: "2018-04-23", through: "2022-12-31", markets: ["united_kingdom"], day: "2022-09-28",
@@ -998,7 +1007,7 @@ test("custom price history and original 6.2.4 files work through the browser con
     await page.getByText("On later sales", { exact: true }).waitFor();
     const [result] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: "Save JSON", exact: true }).click(),
+      page.getByRole("button", { name: "Save result", exact: true }).click(),
     ]);
     assert.equal(JSON.parse(await readFile(await result.path(), "utf8")).input.asset_id, "my-price-series");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -1341,6 +1350,12 @@ test("the EBA source opens a portfolio calculation and exports and replays on a 
   const browser = await webkit.launch();
   try {
     const context = await browser.newContext(devices["iPhone 15"]);
+    await context.addInitScript(() => {
+      window.testScenarioTools = {};
+      Object.defineProperty(document, "modelContext", {
+        value: { registerTool: async (tool) => { window.testScenarioTools[tool.name] = tool; } },
+      });
+    });
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -1367,8 +1382,22 @@ test("the EBA source opens a portfolio calculation and exports and replays on a 
       return readFile(await saved.path(), "utf8");
     };
     assert.match(await readDownload("Save pairs CSV"), /signed_cosine/);
-    const exported = await readDownload("Save JSON");
+    const exported = await readDownload("Save result");
     assert.equal(JSON.parse(exported).unwind.minimum_share, 1);
+    const prepared = JSON.parse(await readDownload("Save inputs"));
+    assert.equal(prepared.schema_version, 1);
+    assert.equal(prepared.method, "portfolio_overlap");
+    assert.deepEqual(prepared.input, JSON.parse(exported).case);
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    const verified = await page.evaluate(async (report_json) => {
+      const reply = await window.testScenarioTools.beacon_verify_scenario.execute({ method: "portfolio_overlap", report_json });
+      return JSON.parse(reply.content[0].text);
+    }, exported);
+    assert.equal(verified.replayed, true);
+    assert.equal(verified.input_checksum, JSON.parse(exported).input_sha256);
+    assert.equal(verified.focus.minimum_share, 1);
+    assert.match(verified.report_sha256, /^[0-9a-f]{64}$/);
 
     await page.getByRole("link", { name: "Workspaces", exact: true }).click();
     await page.locator("#replay-method").selectOption("portfolio_overlap");

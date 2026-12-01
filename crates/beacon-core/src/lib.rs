@@ -23,6 +23,7 @@ pub mod primary_credit;
 pub mod queue;
 pub mod regulatory;
 mod regulatory_factors;
+pub mod scenario;
 pub mod study;
 mod vintage;
 

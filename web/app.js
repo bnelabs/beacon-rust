@@ -22,7 +22,7 @@ import { remoteTools } from "./mcp-panel.js";
 import { companionPanel } from "./companion.js";
 import { sourceCatalogue } from "./sources.js";
 import { customSources } from "./custom-sources.js";
-import { calculate, calculationInputs, toolJson } from "./calculation-tools.js";
+import { calculate, calculationInputs, scenarioReplayInputs, toolJson } from "./calculation-tools.js";
 
 const get = (id) => document.getElementById(id);
 const { run } = connectEngine();
@@ -588,6 +588,14 @@ get("scenario-download").addEventListener("click", () => {
   if (reports.has("scenario")) download("beacon-scenario.json", JSON.stringify(reports.get("scenario"), null, 2), "application/json");
 });
 
+get("scenario-save-case").addEventListener("click", () => {
+  const report = reports.get("scenario");
+  if (!report) return;
+  const input = report.inputs ?? report.case ?? report.input;
+  const prepared = { schema_version: 1, method: scenarioKind, input, settings: report.settings };
+  download("beacon-scenario-inputs.json", JSON.stringify(prepared, null, 2), "application/json");
+});
+
 get("backup").addEventListener("click", ({ target }) => perform("workspace-status", "Verifying the local workspace…", async () => {
   const { state } = await readWorkspace(workspaceId);
   const archive = await run({ action: "backup", state });
@@ -728,6 +736,14 @@ async function registerPublicTools(context) {
       input: toolJson(input_json, "input"),
       settings: settings_json == null ? null : toolJson(settings_json, "settings"),
       saved_fit: saved_fit_json == null ? null : toolJson(saved_fit_json, "saved fit"),
+    })),
+  }, {
+    name: "beacon_verify_scenario",
+    description: "Recalculate an exported BEACON scenario report offline and return its verified summary and report checksum.",
+    inputSchema: scenarioReplayInputs,
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: async ({ method, report_json }) => reply(await run({
+      action: "scenario_replay_summary", kind: method, report: toolJson(report_json, "saved result"),
     })),
   }];
   for (const tool of tools) {

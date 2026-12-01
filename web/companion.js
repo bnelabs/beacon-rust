@@ -103,6 +103,7 @@ export function companionPanel({ perform, download }) {
       const access = [];
       if (scope.workspace) access.push("your selected workspace");
       if (scope.fitting_files) access.push("your selected fitting files");
+      if (scope.scenario_case) access.push("your selected scenario case");
       return "Codex connected. It can use " + ["the built-in data", ...access].join(" and ") + ".";
     }, event.submitter);
   });

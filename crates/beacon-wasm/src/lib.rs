@@ -1,13 +1,13 @@
 use anyhow::{Context, Result};
 use beacon_core::forecast::training;
+use beacon_core::scenario::Method as Scenario;
 use beacon_core::{
     Assumptions, Batch, Dataset, EndowmentOverride, Run, Vintage, backup, bea, calibration,
-    custom_source, estimation, failures, filings, fire_sale, forecast, funding, layered, liquidity,
-    outlook, parse_cutoff, portfolio, primary_credit, regulatory, study,
+    custom_source, failures, filings, forecast, liquidity, outlook, parse_cutoff, portfolio,
+    primary_credit, study,
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
 
@@ -55,6 +55,12 @@ enum Request {
         result: Box<Run>,
     },
     Scenario {
+        kind: Scenario,
+        input: Option<Value>,
+        saved_fit: Option<Box<calibration::Report>>,
+        settings: Option<Value>,
+    },
+    ScenarioSummary {
         kind: Scenario,
         input: Option<Value>,
         saved_fit: Option<Box<calibration::Report>>,
@@ -139,6 +145,10 @@ enum Request {
         kind: Scenario,
         report: Value,
     },
+    ScenarioReplaySummary {
+        kind: Scenario,
+        report: Value,
+    },
     Backup {
         state: backup::State,
     },
@@ -205,18 +215,6 @@ enum Request {
         scope: String,
         cutoff: String,
     },
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Scenario {
-    Priority,
-    ForcedSales,
-    Funding,
-    Regulatory,
-    EstimatedLinks,
-    PriceFit,
-    PortfolioOverlap,
 }
 
 /// Run a named operation over explicitly supplied data. This interface does no I/O.
@@ -523,7 +521,13 @@ fn run(request: Request) -> Result<Value> {
             input,
             saved_fit,
             settings,
-        } => kind.solve(input, saved_fit.map(|fit| *fit), settings)?,
+        } => serde_json::to_value(kind.run(input, settings, saved_fit)?)?,
+        Request::ScenarioSummary {
+            kind,
+            input,
+            saved_fit,
+            settings,
+        } => kind.run(input, settings, saved_fit)?.summary()?,
         Request::ScenarioTemplate { kind } => kind.template()?,
         Request::BacktestForecast { input } => {
             serde_json::to_value(forecast::Report::new(*input)?)?
@@ -586,7 +590,12 @@ fn run(request: Request) -> Result<Value> {
             }
         }
         Request::PortfolioPairs { report } => json!({"csv": report.replay()?.pairs_csv()?}),
-        Request::ReplayScenario { kind, report } => kind.replay(report)?,
+        Request::ReplayScenario { kind, report } => serde_json::to_value(kind.replay(report)?)?,
+        Request::ScenarioReplaySummary { kind, report } => {
+            let mut summary = kind.replay(report)?.summary()?;
+            summary["replayed"] = Value::Bool(true);
+            summary
+        }
         Request::Backup { state } => {
             serde_json::to_value(backup::Archive::new(state, Utc::now())?)?
         }
@@ -775,127 +784,6 @@ fn import_batch(batch: Batch, previous: Option<Dataset>) -> Result<Value> {
     let received = Utc::now();
     let (dataset, summary) = Dataset::import(previous, batch, received, received)?;
     Ok(json!({"dataset": dataset, "summary": summary}))
-}
-
-impl Scenario {
-    fn template(self) -> Result<Value> {
-        Ok(match self {
-            Self::Priority => {
-                json!({"input": layered::LayeredInput::example()?, "settings": layered::Settings::default()})
-            }
-            Self::ForcedSales => {
-                json!({"input": fire_sale::Inputs::example()?, "settings": fire_sale::Settings::default()})
-            }
-            Self::Funding => {
-                json!({"input": funding::Inputs::example()?, "settings": funding::Settings::default()})
-            }
-            Self::Regulatory => {
-                json!({"input": regulatory::Inputs::example()?, "settings": layered::Settings::default()})
-            }
-            Self::EstimatedLinks => {
-                json!({"input": estimation::Inputs::example()?, "settings": estimation::Settings::default()})
-            }
-            Self::PriceFit => json!({"input": calibration::Input::example()?, "settings": null}),
-            Self::PortfolioOverlap => json!({"input": portfolio::eba::sample()?, "settings": null}),
-        })
-    }
-
-    fn solve(
-        self,
-        input: Option<Value>,
-        saved_fit: Option<calibration::Report>,
-        settings: Option<Value>,
-    ) -> Result<Value> {
-        anyhow::ensure!(
-            saved_fit.is_none() || matches!(self, Self::ForcedSales),
-            "A saved fit applies to forced sales."
-        );
-        Ok(match self {
-            Self::Priority => serde_json::to_value(layered::LayeredRun::new(
-                chosen_input(input, layered::LayeredInput::example)?,
-                chosen_settings(settings)?,
-            )?)?,
-            Self::ForcedSales => {
-                let mut inputs = chosen_input(input, fire_sale::Inputs::example)?;
-                if let Some(fit) = saved_fit {
-                    fit.apply(&mut inputs)?;
-                }
-                serde_json::to_value(fire_sale::Run::new(inputs, chosen_settings(settings)?)?)?
-            }
-            Self::Funding => serde_json::to_value(funding::Run::new(
-                chosen_input(input, funding::Inputs::example)?,
-                chosen_settings(settings)?,
-            )?)?,
-            Self::Regulatory => serde_json::to_value(regulatory::Run::new(
-                chosen_input(input, regulatory::Inputs::example)?,
-                chosen_settings(settings)?,
-            )?)?,
-            Self::EstimatedLinks => serde_json::to_value(estimation::Run::new(
-                chosen_input(input, estimation::Inputs::example)?,
-                chosen_settings(settings)?,
-            )?)?,
-            Self::PortfolioOverlap => {
-                let mut case = chosen_input(input, portfolio::eba::sample)?;
-                if let Some(settings) = settings {
-                    case.settings = serde_json::from_value(settings)?;
-                }
-                serde_json::to_value(portfolio::Report::run(case)?)?
-            }
-            Self::PriceFit => {
-                anyhow::ensure!(
-                    settings.is_none(),
-                    "Price fitting takes its settings from the sales input."
-                );
-                serde_json::to_value(calibration::Report::new(chosen_input(
-                    input,
-                    calibration::Input::example,
-                )?)?)?
-            }
-        })
-    }
-
-    fn replay(self, report: Value) -> Result<Value> {
-        Ok(match self {
-            Self::Priority => serde_json::to_value(
-                serde_json::from_value::<layered::LayeredRun>(report)?.replay()?,
-            )?,
-            Self::ForcedSales => {
-                serde_json::to_value(serde_json::from_value::<fire_sale::Run>(report)?.replay()?)?
-            }
-            Self::Funding => {
-                serde_json::to_value(serde_json::from_value::<funding::Run>(report)?.replay()?)?
-            }
-            Self::Regulatory => {
-                serde_json::to_value(serde_json::from_value::<regulatory::Run>(report)?.replay()?)?
-            }
-            Self::EstimatedLinks => {
-                serde_json::to_value(serde_json::from_value::<estimation::Run>(report)?.replay()?)?
-            }
-            Self::PortfolioOverlap => serde_json::to_value(
-                serde_json::from_value::<portfolio::Report>(report)?.replay()?,
-            )?,
-            Self::PriceFit => serde_json::to_value(
-                serde_json::from_value::<calibration::Report>(report)?.replay()?,
-            )?,
-        })
-    }
-}
-
-fn chosen_input<T: DeserializeOwned>(
-    input: Option<Value>,
-    sample: impl FnOnce() -> beacon_core::Result<T>,
-) -> Result<T> {
-    match input {
-        Some(input) => Ok(serde_json::from_value(input)?),
-        None => Ok(sample()?),
-    }
-}
-
-fn chosen_settings<T: DeserializeOwned + Default>(value: Option<Value>) -> Result<T> {
-    Ok(value
-        .map(serde_json::from_value)
-        .transpose()?
-        .unwrap_or_default())
 }
 
 fn payments_csv(run: &Run) -> Result<String> {

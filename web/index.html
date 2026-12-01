@@ -623,7 +623,14 @@
             </form>
             <p id="scenario-status" class="status" role="status"></p>
             <section class="result" id="scenario-result" hidden>
-              <header class="section-toolbar"><h2>Result</h2><div class="source-controls"><button id="portfolio-pairs" hidden>Save pairs CSV</button><button id="scenario-download">Save JSON</button></div></header>
+              <header class="section-toolbar">
+                <h2>Result</h2>
+                <div class="source-controls">
+                  <button id="portfolio-pairs" hidden>Save pairs CSV</button>
+                  <button id="scenario-save-case">Save inputs</button>
+                  <button id="scenario-download">Save result</button>
+                </div>
+              </header>
               <div id="scenario-summary"></div>
               <details id="scenario-map" hidden>
                 <summary>Map of estimated links</summary>

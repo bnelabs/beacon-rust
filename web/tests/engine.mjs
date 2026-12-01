@@ -75,12 +75,16 @@ test("an import keeps exact local receipt semantics and makes portable backups",
   assert.throws(() => run({ action: "verify_backup", archive }), /digest/);
 });
 
-test("the calculation reports and model inventory use the shared Rust routines", () => {
-  for (const kind of ["priority", "forced_sales", "funding", "regulatory", "estimated_links", "price_fit"]) {
+test("the calculation reports and tools use the shared Rust routines", () => {
+  for (const kind of ["priority", "forced_sales", "funding", "regulatory", "estimated_links", "price_fit", "portfolio_overlap"]) {
     const { input, settings } = run({ action: "scenario_template", kind });
     const report = run({ action: "scenario", kind });
     assert.deepEqual(run({ action: "scenario", kind, input, settings }), report);
     assert.deepEqual(run({ action: "replay_scenario", kind, report }), report);
+    const summary = run({ action: "scenario_summary", kind, input, settings });
+    assert.equal(summary.input_checksum, report.input_digest ?? report.input_sha256);
+    assert.match(summary.report_sha256, /^[0-9a-f]{64}$/);
+    assert.deepEqual(run({ action: "scenario_replay_summary", kind, report }), { ...summary, replayed: true });
     if (kind === "priority") {
       settings.max_iterations = 1;
       input.title = "Custom payment priority";
@@ -88,6 +92,10 @@ test("the calculation reports and model inventory use the shared Rust routines",
       assert.equal(changed.inputs.title, input.title);
       assert.equal(changed.settings.max_iterations, 1);
       assert.notEqual(changed.scenario_digest, report.scenario_digest);
+      const changedSummary = run({ action: "scenario_summary", kind, input, settings });
+      assert.notEqual(changedSummary.report_sha256, summary.report_sha256);
+      changed.result.total_paid++;
+      assert.throws(() => run({ action: "scenario_replay_summary", kind, report: changed }), /replay differs/i);
     }
     if (kind === "price_fit") assert.equal(run({ action: "check_price_fit", report }).usable, true);
   }

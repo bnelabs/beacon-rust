@@ -8,6 +8,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 - Put the release type first in the repo selector. Round dollar amounts in the monitoring summary to three decimal places.
 
+## [0.26.0] - 2026-12-01
+
+### Added
+
+- Give connected agents the same scenario summaries and checksums as the Mac client. Save scenario inputs for a Mac connection and verify a saved calculation with the browser's tools.
+
 ## [0.25.0] - 2026-12-01
 
 ### Added
