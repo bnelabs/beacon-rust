@@ -7,6 +7,10 @@ on:
         description: Reuse a prior bank balance collection from this workflow
         type: string
         default: ''
+      issue_target:
+        description: Optional Wednesday to forecast on the Tuesday before it (YYYY-MM-DD in New York)
+        type: string
+        default: ''
 
 permissions:
   actions: read
@@ -18,23 +22,36 @@ jobs:
     timeout-minutes: 35
     env:
       STUDY_DIR: dist/discount-window
+      EVIDENCE_DIR: dist/discount-window-evidence
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Build the research engine
         run: |
-          rustup toolchain install 1.99.1 --profile minimal --component rustfmt
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
           rustup override set 1.99.1
           cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --release --locked -p beacon-core outlook
           cargo build --release --locked -p beacon
-          mkdir -p "$STUDY_DIR"
+          mkdir -p "$STUDY_DIR" "$EVIDENCE_DIR"
+      - name: Choose the last source date
+        env:
+          ISSUE_TARGET: ${{ inputs.issue_target }}
+        run: |
+          through=2026-11-30
+          if [[ -n "$ISSUE_TARGET" ]]; then
+            [[ "$ISSUE_TARGET" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
+            through=$(TZ=America/New_York date +%F)
+            [[ "$(TZ=America/New_York date -d tomorrow +%F)" == "$ISSUE_TARGET" ]]
+          fi
+          printf '%s\n' "SOURCE_THROUGH=$through" >> "$GITHUB_ENV"
       - name: Collect the first dated readings from official releases
         if: inputs.source_run == ''
         run: |
           beacon=target/release/beacon
-          "$beacon" borrowing-outlook collect --from 2018-04-01 --through 2026-11-30 \
+          "$beacon" borrowing-outlook collect --from 2018-04-01 --through "$SOURCE_THROUGH" \
             --output "$STUDY_DIR/banks.json" > "$STUDY_DIR/bank-collection.json"
           jq '{release_count, input_sha256, expected:(.calendar.release_dates|length), unavailable}' \
             "$STUDY_DIR/bank-collection.json"
@@ -45,11 +62,17 @@ jobs:
           RUN_ID: ${{ inputs.source_run }}
         run: |
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
-          gh run download "$RUN_ID" --name discount-window-source --dir "$STUDY_DIR"
-          test -s "$STUDY_DIR/banks.json"
+          gh run download "$RUN_ID" --name discount-window-source --dir "$RUNNER_TEMP/previous"
+          cp "$RUNNER_TEMP/previous/banks.json" "$STUDY_DIR/banks.json"
+          cp "$RUNNER_TEMP/previous/bank-collection.json" "$STUDY_DIR/bank-collection.json"
+          if [[ "$SOURCE_THROUGH" > "$(jq -r '.calendar.through' "$STUDY_DIR/bank-collection.json")" ]]; then
+            target/release/beacon borrowing-outlook collect --from 2026-11-27 --through "$SOURCE_THROUGH" \
+              --archive "$STUDY_DIR/banks.json" --output "$RUNNER_TEMP/banks.json" > "$RUNNER_TEMP/bank-collection.json"
+            mv "$RUNNER_TEMP/banks.json" "$RUNNER_TEMP/bank-collection.json" "$STUDY_DIR/"
+          fi
       - name: Refresh the last few primary credit releases
         run: |
-          target/release/beacon fed-borrowing collect-range --from 2026-10-29 --through 2026-11-30 \
+          target/release/beacon fed-borrowing collect-range --from 2026-10-29 --through "$SOURCE_THROUGH" \
             --archive fixtures/primary-credit/fed-2018-2026.json --output "$STUDY_DIR/primary-credit.json" \
             > "$STUDY_DIR/credit-collection.json"
           jq '{releases, input_sha256, unavailable:.collection.unavailable}' "$STUDY_DIR/credit-collection.json"
@@ -65,5 +88,31 @@ jobs:
         with:
           name: discount-window-source
           path: ${{ env.STUDY_DIR }}
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Record a prospective estimate before the target Wednesday
+        if: inputs.issue_target != ''
+        env:
+          ISSUE_TARGET: ${{ inputs.issue_target }}
+        run: |
+          target/release/beacon borrowing-outlook issue --target "$ISSUE_TARGET" \
+            --banks "$STUDY_DIR/banks.json" --credit "$STUDY_DIR/primary-credit.json" \
+            --output "$EVIDENCE_DIR/forecast-receipt.json"
+      - name: Fit, replay and independently check the comparison
+        run: |
+          beacon=target/release/beacon
+          start=$(date +%s%3N)
+          "$beacon" borrowing-outlook study --banks "$STUDY_DIR/banks.json" \
+            --credit "$STUDY_DIR/primary-credit.json" --output "$EVIDENCE_DIR/study.json"
+          printf '%s\n' "$(( $(date +%s%3N) - start ))" > "$EVIDENCE_DIR/fit-and-score-ms.txt"
+          "$beacon" borrowing-outlook study --banks "$STUDY_DIR/banks.json" \
+            --credit "$STUDY_DIR/primary-credit.json" --output "$RUNNER_TEMP/study-replay.json"
+          cmp "$EVIDENCE_DIR/study.json" "$RUNNER_TEMP/study-replay.json"
+          python3 tests/verify_discount_window.py "$STUDY_DIR" "$EVIDENCE_DIR" | tee "$EVIDENCE_DIR/review.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: discount-window-evidence
+          path: ${{ env.EVIDENCE_DIR }}
           if-no-files-found: warn
           retention-days: 90

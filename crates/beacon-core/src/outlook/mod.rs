@@ -1,7 +1,9 @@
 //! Fixed chronological research study using the releases that were available at each cutoff.
 mod archive;
 pub mod bank_balance;
+pub mod discount_window;
 pub mod monthly;
+mod trees;
 
 use std::collections::BTreeMap;
 
@@ -476,12 +478,22 @@ fn paired_comparison(
         group.1 += 1;
     }
     let blocks: Vec<_> = groups.into_values().collect();
+    let (lower_95, upper_95) = bootstrap_bounds(&blocks);
+    Comparison {
+        reference,
+        mean_difference: rounded(total / f64::from(dates)),
+        lower_95: rounded(lower_95),
+        upper_95: rounded(upper_95),
+    }
+}
+
+fn bootstrap_bounds(blocks: &[(f64, usize)]) -> (f64, f64) {
     let mut state = 0xbeac_2026_1201_add5_u64;
     let mut estimates = Vec::with_capacity(1_024);
     for _ in 0..1_024 {
         let mut sum = 0.0;
         let mut count = 0;
-        for _ in &blocks {
+        for _ in blocks {
             // A reproducible SplitMix64 draw. All methods use the paired dates.
             state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
             let mut mixed = state;
@@ -494,12 +506,7 @@ fn paired_comparison(
         estimates.push(sum / count as f64);
     }
     estimates.sort_unstable_by(f64::total_cmp);
-    Comparison {
-        reference,
-        mean_difference: rounded(total / f64::from(dates)),
-        lower_95: rounded(estimates[25]),
-        upper_95: rounded(estimates[998]),
-    }
+    (estimates[25], estimates[998])
 }
 
 fn error(case: &Case, method: usize) -> f64 {

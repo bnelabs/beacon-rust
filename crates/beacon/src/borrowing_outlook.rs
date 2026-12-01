@@ -5,12 +5,18 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use beacon_core::outlook::bank_balance::{self, Archive, Release};
+use beacon_core::outlook::discount_window;
 use beacon_core::primary_credit::{Calendar, MAX_CALENDAR_BYTES};
 use chrono::{NaiveDate, Utc};
 use clap::Subcommand;
 use serde::Serialize;
 
-use crate::monitoring::{provider_agent, response_body_limited};
+use crate::{
+    export, fed_borrowing,
+    monitoring::{provider_agent, response_body_limited},
+    print_json,
+    store::read_bounded,
+};
 
 const REQUEST_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -28,6 +34,26 @@ pub(crate) enum Command {
         #[arg(long, value_name = "NEW_FILE")]
         output: PathBuf,
     },
+    /// Fit rolling boosted trees and score a fixed historical test offline.
+    Study {
+        #[arg(long)]
+        banks: PathBuf,
+        #[arg(long)]
+        credit: PathBuf,
+        #[arg(long, value_name = "NEW_FILE")]
+        output: PathBuf,
+    },
+    /// Record a research forecast before its Wednesday begins in New York.
+    Issue {
+        #[arg(long)]
+        banks: PathBuf,
+        #[arg(long)]
+        credit: PathBuf,
+        #[arg(long)]
+        target: NaiveDate,
+        #[arg(long, value_name = "NEW_FILE")]
+        output: PathBuf,
+    },
 }
 
 pub(crate) fn run(command: Command) -> Result<()> {
@@ -40,18 +66,43 @@ pub(crate) fn run(command: Command) -> Result<()> {
         } => {
             let releases = archive
                 .as_deref()
-                .map(|path| {
-                    let bytes =
-                        crate::store::read_bounded(path, bank_balance::MAX_ARCHIVE_BYTES as u64)?;
-                    Ok::<_, anyhow::Error>(Archive::read(&bytes)?.releases)
-                })
+                .map(open_banks)
                 .transpose()?
+                .map(|archive| archive.releases)
                 .unwrap_or_default();
             let (archive, collection) = collect(releases, from, through)?;
-            crate::export::write_json(&archive, &output)?;
-            crate::print_json(&collection)
+            export::write_json(&archive, &output)?;
+            print_json(&collection)
+        }
+        Command::Study {
+            banks,
+            credit,
+            output,
+        } => {
+            let banks = open_banks(&banks)?;
+            let credit = fed_borrowing::open(&credit)?;
+            let study = discount_window::study(&credit, &banks)?;
+            export::write_json(&study, &output)
+        }
+        Command::Issue {
+            banks,
+            credit,
+            target,
+            output,
+        } => {
+            let banks = open_banks(&banks)?;
+            let credit = fed_borrowing::open(&credit)?;
+            let receipt = discount_window::issue(&credit, &banks, target, Utc::now())?;
+            export::write_json(&receipt, &output)
         }
     }
+}
+
+fn open_banks(path: &std::path::Path) -> Result<Archive> {
+    Ok(Archive::read(&read_bounded(
+        path,
+        bank_balance::MAX_ARCHIVE_BYTES as u64,
+    )?)?)
 }
 
 #[derive(Serialize)]

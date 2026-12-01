@@ -1,5 +1,3 @@
-mod trees;
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
@@ -9,7 +7,7 @@ use serde_json::{Value, json};
 use super::{
     Archive, CALIBRATION_FROM, Comparison, EVALUATION_FROM, EVALUATION_THROUGH, HISTORY_FROM,
     INDICATORS, Indicator, MIN_CALIBRATION, MIN_EVALUATION, MIN_TRAINING, Metric, Vintage, WINDOW,
-    earlier, later, mean, median, months, paired_comparison, previous_change, rounded,
+    earlier, later, mean, median, months, paired_comparison, previous_change, rounded, trees,
 };
 use crate::custom_source::{History, Record};
 use crate::{Result, digest, invalid};

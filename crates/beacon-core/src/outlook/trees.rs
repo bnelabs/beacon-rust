@@ -1,4 +1,4 @@
-use super::super::median;
+use super::median;
 
 pub(super) const ROUNDS: usize = 24;
 const SHRINK: f64 = 0.12;
