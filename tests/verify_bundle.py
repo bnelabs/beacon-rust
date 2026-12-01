@@ -86,6 +86,7 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
                 "monitor_list", "monitor_inspect", "monitor_refresh", "monitor_schedule",
                 "monitor_threshold",
                 "monitor_gdp_history", "monitor_refresh_gdp_history",
+                "monitor_bank_failures", "monitor_refresh_bank_failures",
                 "run_portfolio_overlap", "fit_forecast_study",
                 "monitor_list_sources", "monitor_source_as_of", "monitor_refresh_source",
                 "fit_monthly_forecast", "monitor_fit_monthly_forecast",
@@ -93,6 +94,7 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
             assert {tool["name"] for tool in listed if not tool["annotations"]["readOnlyHint"]} == {
                 "monitor_refresh", "monitor_schedule", "monitor_threshold", "monitor_refresh_gdp_history",
                 "monitor_refresh_source",
+                "monitor_refresh_bank_failures",
             }
             def call(name, arguments, request_id):
                 return send("tools/call", {"name": name, "arguments": arguments}, request_id)["result"]
@@ -102,9 +104,15 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
                 assert not gdp.get("isError") and gdp["structuredContent"]["releases"] == []
             else:
                 assert gdp["isError"]
+            failures = call("monitor_bank_failures", {"state": "CA", "from": "2023-01-01"}, 44)
+            if monitoring_db:
+                assert not failures.get("isError") and failures["structuredContent"]["events"] == []
+            else:
+                assert failures["isError"]
             if not manage:
                 assert call("monitor_refresh_gdp_history", {}, 36)["isError"]
                 assert call("monitor_refresh_source", {"source": "treasury-bills-average-rate"}, 40)["isError"]
+                assert call("monitor_refresh_bank_failures", {}, 45)["isError"]
             saved_sources = call("monitor_list_sources", {}, 41)
             if monitoring_db:
                 assert saved_sources["structuredContent"]["sources"] == []
