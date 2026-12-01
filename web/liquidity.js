@@ -28,9 +28,14 @@ export const fundingInputs = {
 };
 const reasons = {
   missing: "Required observations missing",
-  contingency: "Provider fallback rate",
+  contingency: "ECB contingency calculation",
   unordered_rates: "Rate percentiles out of order",
 };
+
+function exclusionLabel(market, reason) {
+  return market === "united_kingdom" && reason === "contingency"
+    ? "Bank of England fallback rate" : reasons[reason];
+}
 
 function item(tag, text, className) {
   const node = document.createElement(tag);
@@ -94,7 +99,7 @@ function marketCard({ market, session, exclusion, result }, day, explain) {
   card.append(header);
   if (!session) {
     const hasHistory = result.sessions[0] && day >= result.sessions[0].day;
-    card.append(item("p", exclusion ? reasons[exclusion.reason] + "."
+    card.append(item("p", exclusion ? exclusionLabel(market, exclusion.reason) + "."
       : hasHistory ? "No complete trading session was collected for this date."
         : "Earlier complete sessions are needed before this market can be scored.", "quiet"));
     return card;
@@ -331,7 +336,7 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
       fit.first_score + " to " + fit.last_score, number.format(fit.threshold),
     ]));
     const missing = next.markets.flatMap((market) => market.excluded.map(({ day, reason, missing }) =>
-      [names[market.market], day, reasons[reason], missing.map((signal) => signal.replaceAll("_", " ")).join(", ") || "—"]));
+      [names[market.market], day, exclusionLabel(market.market, reason), missing.map((signal) => signal.replaceAll("_", " ")).join(", ") || "—"]));
     const checks = next.episodes.map((episode) =>
       [episode.name, names[episode.market], episode.sessions, episode.alerts, episode.spread_only_alerts]);
     const patternCoverage = next.markets.filter(({ patterns }) => patterns).map(({ market, sessions, patterns, isolation }) => [

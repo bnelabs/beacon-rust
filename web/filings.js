@@ -124,7 +124,11 @@ export function filingHistory({ run, currentWorkspace, perform }) {
   }
 
   const open = () => perform("filings-status", "", inspect);
-  company.addEventListener("input", syncDownload);
+  company.addEventListener("input", () => {
+    operation++;
+    picker.value = "";
+    syncDownload();
+  });
   picker.addEventListener("change", () => {
     company.value = picker.value;
     syncDownload();
