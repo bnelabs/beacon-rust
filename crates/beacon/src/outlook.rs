@@ -8,6 +8,18 @@ use crate::monitoring::{provider_agent, response_body_limited};
 use crate::store::read_bounded;
 
 pub(crate) fn fit(workbooks: &[PathBuf], mut progress: impl FnMut(usize, &str)) -> Result<Report> {
+    let archives = archives(workbooks, &mut progress)?;
+    progress(3, "Comparing earlier forecasts across all three indicators");
+    Ok(Report::fit(Input {
+        schema_version: 1,
+        archives,
+    })?)
+}
+
+pub(crate) fn archives(
+    workbooks: &[PathBuf],
+    mut progress: impl FnMut(usize, &str),
+) -> Result<Vec<Archive>> {
     ensure!(
         workbooks.is_empty() || workbooks.len() == 3,
         "Choose the industrial production, housing starts and payrolls workbooks in that order."
@@ -36,11 +48,7 @@ pub(crate) fn fit(workbooks: &[PathBuf], mut progress: impl FnMut(usize, &str)) 
                 .with_context(|| format!("Check the {} source", indicator.label()))?,
         );
     }
-    progress(3, "Comparing earlier forecasts across all three indicators");
-    Ok(Report::fit(Input {
-        schema_version: 1,
-        archives,
-    })?)
+    Ok(archives)
 }
 
 pub(crate) fn replay(path: &Path) -> Result<Report> {

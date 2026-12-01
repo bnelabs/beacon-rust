@@ -1,5 +1,6 @@
 //! Fixed chronological research study using the releases that were available at each cutoff.
 mod archive;
+pub mod monthly;
 
 use std::collections::BTreeMap;
 
@@ -451,14 +452,24 @@ fn measure(method: usize, calibration: &[Case], evaluation: &[Case]) -> Metric {
 }
 
 fn compare(reference: usize, evaluation: &[Case]) -> Comparison {
-    let differences: Vec<_> = evaluation
+    let differences = evaluation
         .iter()
-        .map(|case| error(case, CANDIDATE) - error(case, reference))
-        .collect();
+        .map(|case| (case.origin, error(case, CANDIDATE) - error(case, reference)));
+    paired_comparison(reference, differences)
+}
+
+fn paired_comparison(
+    reference: usize,
+    differences: impl Iterator<Item = (NaiveDate, f64)>,
+) -> Comparison {
     let mut groups: BTreeMap<(i32, u32), (f64, usize)> = BTreeMap::new();
-    for (case, difference) in evaluation.iter().zip(&differences) {
+    let mut total = 0.0;
+    let mut dates = 0;
+    for (origin, difference) in differences {
+        total += difference;
+        dates += 1;
         let group = groups
-            .entry((case.origin.year(), case.origin.month0() / 6))
+            .entry((origin.year(), origin.month0() / 6))
             .or_default();
         group.0 += difference;
         group.1 += 1;
@@ -484,7 +495,7 @@ fn compare(reference: usize, evaluation: &[Case]) -> Comparison {
     estimates.sort_unstable_by(f64::total_cmp);
     Comparison {
         reference,
-        mean_difference: rounded(mean(&differences)),
+        mean_difference: rounded(total / f64::from(dates)),
         lower_95: rounded(estimates[25]),
         upper_95: rounded(estimates[998]),
     }

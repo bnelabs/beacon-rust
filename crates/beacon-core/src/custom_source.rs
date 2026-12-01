@@ -473,7 +473,7 @@ fn gaps(cadence: Cadence, first: NaiveDate, last: NaiveDate, rows: usize) -> Opt
     Some(periods.saturating_sub(rows as u64))
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record {
     pub observation: Observation,
@@ -482,7 +482,7 @@ pub struct Record {
     pub response_sha256: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Check {
     pub started_at: DateTime<Utc>,
@@ -491,7 +491,7 @@ pub struct Check {
     pub detail: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct History {
     source: Source,
@@ -516,6 +516,10 @@ pub struct View {
 impl History {
     pub fn source(&self) -> &Source {
         &self.source
+    }
+
+    pub(crate) fn records(&self) -> &[Record] {
+        &self.records
     }
 
     pub fn accept(

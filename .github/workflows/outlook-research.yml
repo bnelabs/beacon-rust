@@ -2,6 +2,11 @@ name: Verify three-indicator forecast evidence
 
 on:
   workflow_dispatch:
+    inputs:
+      monthly_workbench:
+        description: Verify the frozen monthly tree comparison as well
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -45,6 +50,24 @@ jobs:
           target/release/beacon forecast-study replay "$RUNNER_TEMP/forecast-study.json" > "$RUNNER_TEMP/replayed-study.json"
           cmp "$RUNNER_TEMP/forecast-study.json" "$RUNNER_TEMP/replayed-study.json"
           python3 tests/verify_outlook.py "$RUNNER_TEMP/forecast-study.json" "$raw" | tee dist/outlook/evidence.json
+      - name: Check the monthly tree workbench against the frozen protocol
+        if: ${{ inputs.monthly_workbench }}
+        run: |
+          set -euo pipefail
+          raw="$RUNNER_TEMP/outlook"
+          pushd "$raw"
+          sha256sum -c <<'DIGESTS'
+          8bb59c9c1632fe78f2c6910abe38295adba288ae6f7e0f074189c3da8996eaa4  production.xlsx
+          310607fa94db44d6ce7b59fe10f75cdd741f45401cdf2c3e9b222f0601d30267  housing.xlsx
+          2c12e798f5665982d7eccdb180aee3d73b77f95e1d4c642abc542ea35898b519  payrolls.xlsx
+          DIGESTS
+          popd
+          start="$(date +%s%3N)"
+          target/release/beacon monthly-forecast reference --workbooks "$raw/production.xlsx" "$raw/housing.xlsx" "$raw/payrolls.xlsx" --output "$RUNNER_TEMP/monthly.json" > "$RUNNER_TEMP/monthly-summary.json"
+          printf '%s\n' "$(( $(date +%s%3N) - start ))" > dist/outlook/monthly-ms.txt
+          target/release/beacon monthly-forecast replay "$RUNNER_TEMP/monthly.json" > "$RUNNER_TEMP/monthly-replay.json"
+          cmp "$RUNNER_TEMP/monthly.json" "$RUNNER_TEMP/monthly-replay.json"
+          python3 tests/verify_monthly_workbench.py "$RUNNER_TEMP/monthly.json" "$raw" | tee dist/outlook/monthly-evidence.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: forecast-study-evidence

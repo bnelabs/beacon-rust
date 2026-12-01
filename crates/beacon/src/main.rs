@@ -13,6 +13,7 @@ mod liquidity;
 mod model_inventory;
 mod model_tools;
 mod monitoring;
+mod monthly_workbench;
 mod news;
 mod outlook;
 mod reports;
@@ -146,6 +147,11 @@ enum Command {
     ForecastStudy {
         #[command(subcommand)]
         command: ForecastStudyCommand,
+    },
+    /// Fit and check a nonlinear monthly forecast using dated releases.
+    MonthlyForecast {
+        #[command(subcommand)]
+        command: monthly_workbench::Command,
     },
     /// Collect archived Fed borrowing releases or see what was known at a cutoff.
     FedBorrowing {
@@ -1048,6 +1054,9 @@ fn main() -> Result<()> {
                     output.as_deref(),
                 ),
                 Some(Command::Monitor { command }) => monitor(&db, command),
+                Some(Command::MonthlyForecast { command }) => {
+                    monthly_workbench::command(&db, command)
+                }
                 Some(Command::Source { command }) => custom_sources::command(&db, command),
                 Some(Command::GdpHistory { command }) => match command {
                     GdpHistoryCommand::Refresh => {
