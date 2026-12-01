@@ -15,7 +15,7 @@ use crate::model_tools::{
     self, ClearingArgs, CompareWeeklyLiquidity, FitLiquidity, ForecastStudyArgs,
     InspectBankFailures, InspectFedBorrowing, InspectFeed, InspectGdpHistory, InspectLiquidity,
     InspectSource, ModelArgs, PortfolioArgs, RefreshFeed, RefreshSource, SalesArgs,
-    SavedMonthlyForecast, ScheduleFeed, ThresholdFeed, Tools,
+    SavedMonthlyForecast, ScenarioArgs, ScenarioReplayArgs, ScheduleFeed, ThresholdFeed, Tools,
 };
 
 #[derive(Clone)]
@@ -50,6 +50,28 @@ pub(crate) fn serve(tools: Tools) -> Result<()> {
 
 #[tool_router]
 impl Server {
+    #[tool(
+        description = "Run a BEACON scenario offline. Choose a method and optional inline inputs, or use one explicitly selected case file. Returns the result summary, units, evidence and checksums.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn run_scenario(
+        &self,
+        Parameters(args): Parameters<ScenarioArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|tools| tools.run_scenario(args)).await
+    }
+
+    #[tool(
+        description = "Replay an explicitly supplied exported BEACON scenario report offline. Return its verified summary and report checksum.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn verify_scenario(
+        &self,
+        Parameters(args): Parameters<ScenarioReplayArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.calculate(|_| model_tools::verify_scenario(args)).await
+    }
+
     #[tool(
         description = "Fit a monthly tree forecast offline from an explicitly supplied input JSON object.",
         annotations(read_only_hint = true, open_world_hint = false)

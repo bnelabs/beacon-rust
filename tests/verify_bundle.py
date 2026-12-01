@@ -31,6 +31,57 @@ def reference_module(path, name):
     return kernel
 
 
+def verify_scenario_tools(binary, root, call, send):
+    methods = {
+        "priority": "layered",
+        "forced_sales": "fire-sale",
+        "funding": "funding-spiral",
+        "regulatory": "balance-sheet",
+        "estimated_links": "estimate-network",
+        "price_fit": "fit-price-impact",
+        "portfolio_overlap": "portfolio-overlap",
+    }
+    summaries = {}
+    for index, (method, command) in enumerate(methods.items()):
+        full = json.loads(subprocess.check_output([str(binary), "scenario", command], cwd=root))
+        summary = call("run_scenario", {"method": method}, 50 + index)["structuredContent"]
+        summaries[method] = summary
+        assert len(summary["report_sha256"]) == 64
+        assert summary["input_checksum"] == (full.get("input_digest") or full["input_sha256"])
+        if "scenario_digest" in full:
+            assert summary["result_checksum"] == full["scenario_digest"]
+        checked = call("verify_scenario", {"method": method, "report_json": json.dumps(full)}, 60 + index)
+        assert not checked.get("isError"), checked
+        assert checked["structuredContent"] == {**summary, "replayed": True}
+        if method == "priority":
+            assert summary["currency"] == full["inputs"]["unit"]
+            assert summary["unpaid"] == full["result"]["total_shortfall"]
+            full["result"]["total_paid"] += 1
+            assert call("verify_scenario", {"method": method, "report_json": json.dumps(full)}, 70)["isError"]
+    assert summaries["portfolio_overlap"]["observed_on"] == "2025-06-30"
+    assert summaries["portfolio_overlap"]["focus"]["minimum_share"] == 0.25
+    assert summaries["regulatory"]["rule_edition"] == "bcbs_covered2026"
+    assert summaries["estimated_links"]["data_kind"] == "estimated"
+    assert call("run_scenario", {"use_selected_case": True}, 71)["isError"]
+    assert call("run_scenario", {"use_selected_case": True, "method": "priority"}, 72)["isError"]
+    assert call("run_scenario", {"method": "priority", "input_json": "null"}, 73)["isError"]
+    assert call("run_scenario", {"method": "unknown"}, 74)["isError"]
+    assert call("run_scenario", {"method": "price_fit", "settings_json": "{}"}, 75)["isError"]
+    undeclared = send("tools/call", {
+        "name": "run_scenario", "arguments": {"method": "priority", "path": "unshared-file.json"},
+    }, 76)
+    assert "error" in undeclared or undeclared["result"].get("isError"), undeclared
+    thin = summaries["estimated_links"]
+    settings = json.dumps({
+        "absolute_tolerance": 1e-9, "max_balance_iterations": 5000, "draws": 3,
+        "concentration": 1.0, "seed": 42, "percentiles": [5, 50, 95],
+        "clearing": {"absolute_tolerance": 1e-10, "relative_tolerance": 1.7763568394002505e-15, "max_iterations": 10000},
+    })
+    adjusted = call("run_scenario", {"method": "estimated_links", "settings_json": settings}, 77)["structuredContent"]
+    assert adjusted["draws"] == 3 and adjusted["input_checksum"] == thin["input_checksum"]
+    assert adjusted["result_checksum"] != thin["result_checksum"] and adjusted["report_sha256"] != thin["report_sha256"]
+
+
 def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, manage=False):
     arguments = [str(binary), "mcp"]
     if monitoring_db:
@@ -90,6 +141,7 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
                 "run_portfolio_overlap", "fit_forecast_study",
                 "monitor_list_sources", "monitor_source_as_of", "monitor_refresh_source",
                 "fit_monthly_forecast", "monitor_fit_monthly_forecast",
+                "run_scenario", "verify_scenario",
             }
             assert {tool["name"] for tool in listed if not tool["annotations"]["readOnlyHint"]} == {
                 "monitor_refresh", "monitor_schedule", "monitor_threshold", "monitor_refresh_gdp_history",
@@ -98,6 +150,9 @@ def verify_local_tools(binary, root, version, modern=False, monitoring_db=None, 
             }
             def call(name, arguments, request_id):
                 return send("tools/call", {"name": name, "arguments": arguments}, request_id)["result"]
+
+            if not monitoring_db:
+                verify_scenario_tools(binary, root, call, send)
 
             gdp = call("monitor_gdp_history", {"quarter": "2024Q1", "known_by": "2024-05-30"}, 35)
             if monitoring_db:
@@ -304,7 +359,7 @@ def verify_assistant_provider(binary, root):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             assert body["model"] == "synthetic-tool-model" and body["max_completion_tokens"] > 0
             tool_names = {item["function"]["name"] for item in body["tools"]}
-            assert {"run_clearing", "fit_sale_impact"} <= tool_names
+            assert {"run_clearing", "fit_sale_impact", "run_scenario", "verify_scenario"} <= tool_names
             assert not any(name.startswith("monitor_") for name in tool_names)
             if body["messages"][-1]["role"] == "user":
                 steps.append("task")
@@ -312,6 +367,7 @@ def verify_assistant_provider(binary, root):
                     ("run_clearing", {"known_by": "2025-01-06"}),
                     ("fit_sale_impact", {}),
                     ("read_private_file", {"path": "outside-the-workspace"}),
+                    ("run_scenario", {"method": "portfolio_overlap"}),
                 ]
                 message = {"role": "assistant", "content": None, "tool_calls": [
                     {"id": f"call-{i}", "type": "function",
@@ -325,6 +381,7 @@ def verify_assistant_provider(binary, root):
                 assert returned["call-0"]["unpaid"] == 14
                 assert returned["call-1"]["later_sales"] == 2
                 assert returned["call-2"] == {"error": "BEACON does not provide that tool."}
+                assert returned["call-3"]["observed_on"] == "2025-06-30" and returned["call-3"]["currency"] == "EUR"
                 assert "synthetic-test-token" not in json.dumps(body)
                 message = {"role": "assistant", "content": "USD 14 remains unpaid in the synthetic example."}
             self.reply({"choices": [{"message": message}]})
@@ -348,7 +405,7 @@ def verify_assistant_provider(binary, root):
             assert steps == ["models", "models"]
             report = assistant_command("run", *identity, "--model", "synthetic-tool-model",
                                        "--task", "Use local BEACON tools.")
-            assert report["answer"].startswith("USD 14") and len(report["tool_calls"]) == 3
+            assert report["answer"].startswith("USD 14") and len(report["tool_calls"]) == 4
             assert steps == ["models", "models", "task", "tool results"]
         finally:
             server.shutdown()

@@ -220,6 +220,9 @@ enum Command {
         /// A holdings file this connection may analyze.
         #[arg(long, value_name = "FILE")]
         portfolio_file: Option<PathBuf>,
+        /// A prepared scenario case this connection may run.
+        #[arg(long, value_name = "FILE")]
+        scenario_case: Option<PathBuf>,
         /// Let the connection fetch the official public funding data and train.
         #[arg(long)]
         allow_public_funding: bool,
@@ -248,6 +251,9 @@ enum Command {
         /// A holdings file the local browser companion may analyze.
         #[arg(long, value_name = "FILE")]
         portfolio_file: Option<PathBuf>,
+        /// A prepared scenario case the local browser companion may run.
+        #[arg(long, value_name = "FILE")]
+        scenario_case: Option<PathBuf>,
     },
     /// Use a chosen inference provider to run BEACON tools.
     Assistant {
@@ -638,6 +644,8 @@ enum AssistantCommand {
         fire_sale_scenario: Option<PathBuf>,
         #[arg(long, value_name = "FILE")]
         portfolio_file: Option<PathBuf>,
+        #[arg(long, value_name = "FILE")]
+        scenario_case: Option<PathBuf>,
         #[command(flatten)]
         monitoring: MonitoringToolArgs,
     },
@@ -663,6 +671,8 @@ enum AssistantCommand {
         fire_sale_scenario: Option<PathBuf>,
         #[arg(long, value_name = "FILE")]
         portfolio_file: Option<PathBuf>,
+        #[arg(long, value_name = "FILE")]
+        scenario_case: Option<PathBuf>,
     },
 }
 
@@ -698,6 +708,8 @@ enum LegacyExposureCommand {
 
 #[derive(Subcommand)]
 enum ScenarioCommand {
+    /// Run a prepared case JSON file and print the full replayable result.
+    RunCase { case: PathBuf },
     /// Clear a layered network or run the bundled three-bank seniority example.
     Layered {
         #[arg(long, value_name = "FILE")]
@@ -782,6 +794,7 @@ fn main() -> Result<()> {
         Some(Command::FedBorrowing { command }) => fed_borrowing_command(command),
         Some(Command::BorrowingOutlook { command }) => borrowing_outlook::run(command),
         Some(Command::Scenario { command }) => match command {
+            ScenarioCommand::RunCase { case } => print_json(&scenarios::run_case(&case)?),
             ScenarioCommand::Layered {
                 input,
                 max_iterations,
@@ -913,6 +926,7 @@ fn main() -> Result<()> {
             sale_history,
             fire_sale_scenario,
             portfolio_file,
+            scenario_case,
             allow_public_funding,
             funding_report,
             fed_borrowing_archive,
@@ -922,6 +936,7 @@ fn main() -> Result<()> {
             sale_history,
             fire_sale_scenario,
             portfolio_file,
+            scenario_case,
             monitoring: monitoring.into_scope(),
             allow_public_funding,
             funding_report,
@@ -933,6 +948,7 @@ fn main() -> Result<()> {
             sale_history,
             fire_sale_scenario,
             portfolio_file,
+            scenario_case,
         }) => browser_companion::serve(
             port,
             codex,
@@ -941,6 +957,7 @@ fn main() -> Result<()> {
                 sale_history,
                 fire_sale_scenario,
                 portfolio_file,
+                scenario_case,
                 monitoring: None,
                 ..model_tools::Tools::default()
             },
@@ -1231,6 +1248,7 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
             sale_history,
             fire_sale_scenario,
             portfolio_file,
+            scenario_case,
             monitoring,
         } => print_json(&client.setup(
             &std::env::current_exe()?,
@@ -1239,6 +1257,7 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
                 sale_history,
                 fire_sale_scenario,
                 portfolio_file,
+                scenario_case,
                 monitoring: monitoring.into_scope(),
                 ..model_tools::Tools::default()
             },
@@ -1265,6 +1284,7 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
             sale_history,
             fire_sale_scenario,
             portfolio_file,
+            scenario_case,
         } => {
             let key = assistant_key(connection.provider);
             let connection =
@@ -1274,6 +1294,7 @@ fn assistant_command(workspace: Option<PathBuf>, command: AssistantCommand) -> R
                 sale_history,
                 fire_sale_scenario,
                 portfolio_file,
+                scenario_case,
                 monitoring: None,
                 ..model_tools::Tools::default()
             };

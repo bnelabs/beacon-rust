@@ -4,8 +4,14 @@ use anyhow::Result;
 use beacon_core::calibration;
 use beacon_core::layered::{LayeredInput, LayeredRun, Settings};
 use beacon_core::portfolio;
+use beacon_core::scenario;
 
 use crate::store::read_bounded;
+
+pub(crate) fn run_case(path: &Path) -> Result<scenario::Report> {
+    let case: scenario::Case = serde_json::from_slice(&read_bounded(path, 16 * 1024 * 1024)?)?;
+    Ok(case.run()?)
+}
 
 pub fn clear_layers(input: Option<&Path>, max_iterations: Option<u32>) -> Result<LayeredRun> {
     let input = match input {

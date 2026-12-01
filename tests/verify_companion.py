@@ -24,7 +24,8 @@ def mock_codex(args):
     assert "forced_login_method=\"chatgpt\"" in args
     assert not any(Path.cwd().iterdir())
     settings = tomllib.loads(args[-2])["mcp_servers"]["beacon"]
-    assert "run_clearing" in settings["enabled_tools"] and settings["required"]
+    assert {"run_clearing", "run_scenario", "verify_scenario"} <= set(settings["enabled_tools"])
+    assert settings["required"] and "--scenario-case" in settings["args"]
     assert all(not tool.startswith("monitor_") for tool in settings["enabled_tools"])
     assert sys.stdin.read().endswith("Run the March 2023 study with outside cash in France set to zero.")
     with subprocess.Popen(
@@ -57,6 +58,10 @@ def mock_codex(args):
         }, 2)
         result = clearing["structuredContent"]
         assert result["institutions_in_default"] == 8, result
+        scenario = send("tools/call", {
+            "name": "run_scenario", "arguments": {"use_selected_case": True},
+        }, 3)["structuredContent"]
+        assert scenario["observed_on"] == "2025-06-30" and scenario["focus"]["instrument"] == "FR"
         beacon.stdin.close()
         assert beacon.wait(timeout=5) == 0
 
@@ -67,6 +72,10 @@ def mock_codex(args):
             "type": "mcp_tool_call", "server": "beacon", "tool": "run_clearing",
             "status": "completed", "result": {"structured_content": result},
         },
+        {
+            "type": "mcp_tool_call", "server": "beacon", "tool": "run_scenario",
+            "status": "completed", "result": {"structured_content": scenario},
+        },
         {"type": "agent_message", "text": "Eight banking systems fall short in this scenario."},
     ]:
         print(json.dumps({"type": "item.completed", "item": item}))
@@ -74,12 +83,18 @@ def mock_codex(args):
 
 def verify(binary):
     with tempfile.TemporaryDirectory(prefix="beacon-companion-test-") as directory:
+        source = Path(__file__).resolve().parents[1] / "examples" / "eba-june-2025" / "portfolio-case.json"
+        case = Path(directory) / "Selected EBA bank's positions.json"
+        case.write_text(json.dumps({
+            "schema_version": 1, "method": "portfolio_overlap", "input": json.loads(source.read_text()),
+        }))
+        cli_report = json.loads(subprocess.check_output([str(binary), "scenario", "run-case", str(case)]))
         fixture = Path(directory) / "Codex test fixture"
         fixture.write_text(f"#!{sys.executable}\n" + Path(__file__).read_text())
         fixture.chmod(0o700)
         env = {**os.environ, "OPENAI_API_KEY": "synthetic-test-key"}
         with subprocess.Popen(
-            [str(binary), "browser-companion", "--codex", str(fixture)],
+            [str(binary), "browser-companion", "--codex", str(fixture), "--scenario-case", str(case)],
             stdout=subprocess.PIPE, text=True, env=env,
         ) as server:
             try:
@@ -119,7 +134,7 @@ def verify(binary):
                 status, _, scope = request("GET", "/status")
                 assert status == 200 and scope["assistant"] == "Codex"
                 assert scope["version"] == 1 and not scope["workspace"] and not scope["fitting_files"]
-                assert "run_clearing" in scope["tools"]
+                assert scope["scenario_case"] and "run_scenario" in scope["tools"]
                 assert request("POST", "/run", data={"task": "hello", "path": "/any"})[0] == 400
                 assert request("POST", "/run", data={"task": "x" * 4097})[0] == 400
                 status, _, result = request("POST", "/run", data={
@@ -127,16 +142,18 @@ def verify(binary):
                 })
                 assert status == 200, result
                 assert result["answer"].startswith("Eight banking systems")
-                assert len(result["calls"]) == 1 and result["calls"][0]["completed"]
+                assert len(result["calls"]) == 2 and all(call["completed"] for call in result["calls"])
                 assert result["calls"][0]["result"]["institutions_in_default"] == 8
                 assert result["calls"][0]["result"]["scenario_digest"] == (
                     "97337a20f01d64509d87964e8c99375b6e113a0382eb3044fb579d5f6099ae0b"
                 ), result
+                assert result["calls"][1]["result"]["input_checksum"] == cli_report["input_sha256"]
+                assert result["calls"][1]["result"]["focus"] == cli_report["unwind"]
             finally:
                 server.terminate()
                 server.wait(timeout=5)
 
-    print("The fresh bundle's localhost companion rejected untrusted requests and returned the exact BIS clearing result through MCP.")
+    print("The localhost companion rejected untrusted requests and reproduced the BIS clearing result and selected EBA case through MCP.")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,11 @@
 mod funding;
 mod monitoring;
+mod scenario;
 
 pub(crate) use funding::{
     CompareWeeklyLiquidity, FitLiquidity, InspectFedBorrowing, InspectLiquidity,
 };
+pub(crate) use scenario::{ScenarioArgs, ScenarioReplayArgs, verify_scenario};
 
 use std::path::{Path, PathBuf};
 
@@ -28,6 +30,7 @@ pub(crate) struct Tools {
     pub sale_history: Option<PathBuf>,
     pub fire_sale_scenario: Option<PathBuf>,
     pub portfolio_file: Option<PathBuf>,
+    pub scenario_case: Option<PathBuf>,
     pub monitoring: Option<MonitoringScope>,
     pub allow_public_funding: bool,
     pub funding_report: Option<PathBuf>,
@@ -112,6 +115,8 @@ impl Tools {
             "fit_sale_impact" => self.fit_impact(serde_json::from_str(arguments)?),
             "run_fitted_fire_sale" => self.run_fitted_sale(serde_json::from_str(arguments)?),
             "run_portfolio_overlap" => self.portfolio(serde_json::from_str(arguments)?),
+            "run_scenario" => self.run_scenario(serde_json::from_str(arguments)?),
+            "verify_scenario" => verify_scenario(serde_json::from_str(arguments)?),
             "fit_forecast_study" => fit_forecast_study(serde_json::from_str(arguments)?),
             "fit_monthly_forecast" => fit_monthly_forecast(serde_json::from_str(arguments)?),
             _ => bail!("BEACON does not provide that tool."),

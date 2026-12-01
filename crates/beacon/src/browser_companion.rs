@@ -30,6 +30,7 @@ struct Session {
     names: Vec<String>,
     workspace: bool,
     fitting_files: bool,
+    scenario_case: bool,
     running: AtomicBool,
 }
 
@@ -72,6 +73,7 @@ pub(crate) fn serve(port: u16, codex: PathBuf, tools: Tools) -> Result<()> {
         names,
         workspace: tools.workspace.is_some(),
         fitting_files: tools.sale_history.is_some() || tools.fire_sale_scenario.is_some(),
+        scenario_case: tools.scenario_case.is_some(),
         running: AtomicBool::new(false),
     });
 
@@ -180,6 +182,7 @@ fn handle(mut request: Request, session: &Arc<Session>) {
                 "tools": session.names,
                 "workspace": session.workspace,
                 "fitting_files": session.fitting_files,
+                "scenario_case": session.scenario_case,
             })),
             true,
         );

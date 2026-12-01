@@ -40,6 +40,7 @@ pub(crate) struct Panel {
     sale_history: Option<PathBuf>,
     fire_sale_scenario: Option<PathBuf>,
     portfolio_file: Option<PathBuf>,
+    scenario_case: Option<PathBuf>,
     pub(crate) result: Option<Box<Report>>,
     setup_feedback: Option<String>,
 }
@@ -70,6 +71,7 @@ impl Panel {
         self.sale_history = None;
         self.fire_sale_scenario = None;
         self.portfolio_file = None;
+        self.scenario_case = None;
         self.result = None;
     }
 
@@ -314,6 +316,7 @@ impl Panel {
                         &mut self.fire_sale_scenario,
                     );
                     choose_file(ui, "Choose portfolio file…", &mut self.portfolio_file);
+                    choose_file(ui, "Choose scenario case…", &mut self.scenario_case);
                 });
             });
         let tools = Tools {
@@ -321,6 +324,7 @@ impl Panel {
             sale_history: self.sale_history.clone(),
             fire_sale_scenario: self.fire_sale_scenario.clone(),
             portfolio_file: self.portfolio_file.clone(),
+            scenario_case: self.scenario_case.clone(),
             monitoring: None,
             ..Tools::default()
         };

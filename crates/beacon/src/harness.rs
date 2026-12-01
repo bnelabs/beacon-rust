@@ -101,6 +101,7 @@ pub(crate) fn mcp_command(binary: &Path, tools: &Tools) -> Result<(String, Vec<S
         ("--sale-history", &tools.sale_history),
         ("--fire-sale-scenario", &tools.fire_sale_scenario),
         ("--portfolio-file", &tools.portfolio_file),
+        ("--scenario-case", &tools.scenario_case),
     ] {
         if let Some(path) = path {
             args.extend([flag.into(), absolute_text(path)?]);
