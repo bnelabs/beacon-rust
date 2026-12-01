@@ -585,6 +585,7 @@
         <header class="section-head">
           <h1>Forecast study</h1>
           <p>Check forecasts against archived releases for US production, housing and payrolls.</p>
+          <a class="section-link" href="#monthly-forecast">Monthly forecast workbench</a>
         </header>
         <div class="columns">
           <section>
@@ -625,6 +626,72 @@
             </ol>
             <p>Choose the complete monthly vintage history on each source page. BEACON opens the three files on this device.</p>
             <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/multisource-forecast.md">Read the study rules</a>
+          </aside>
+        </div>
+      </section>
+
+      <section id="monthly-forecast" hidden>
+        <header class="section-head">
+          <h1>Monthly forecast workbench</h1>
+          <p>Fit a tree model from dated feeds. Compare it with four simple rules on the same later months.</p>
+        </header>
+        <div class="columns">
+          <section aria-label="Forecast inputs and results">
+            <details open>
+              <summary>Run the public payroll study</summary>
+              <form id="monthly-reference">
+                <label>Industrial production <input id="monthly-production" type="file" required accept=".xlsx"></label>
+                <label>Housing starts <input id="monthly-housing" type="file" required accept=".xlsx"></label>
+                <label>Payroll employment <input id="monthly-payrolls" type="file" required accept=".xlsx"></label>
+                <button class="primary">Fit the public study</button>
+              </form>
+            </details>
+            <details id="monthly-custom">
+              <summary>Fit from saved sources</summary>
+              <p id="monthly-no-feeds">Save at least two feeds under <a href="#custom-sources">Your data sources</a>.</p>
+              <form id="monthly-saved" hidden>
+                <label>Target <select id="monthly-target" aria-label="Target"></select></label>
+                <fieldset>
+                  <legend>Additional signals</legend>
+                  <div id="monthly-signals"></div>
+                </fieldset>
+                <p class="quiet">Data enters the study after BEACON received and checked it.</p>
+                <details open>
+                  <summary>Choose the fitting, range and evaluation months</summary>
+                  <label>First fitting month <input id="monthly-first" placeholder="YYYY-MM" value="2004-01" required></label>
+                  <label>First range setting month <input id="monthly-cal-start" placeholder="YYYY-MM" value="2014-01" required></label>
+                  <label>Last range setting month <input id="monthly-cal-end" placeholder="YYYY-MM" value="2018-09" required></label>
+                  <label>First evaluation month <input id="monthly-eval-start" placeholder="YYYY-MM" value="2019-01" required></label>
+                  <label>Last evaluation month <input id="monthly-eval-end" placeholder="YYYY-MM" value="2026-07" required></label>
+                </details>
+                <button class="primary">Check and fit saved sources</button>
+              </form>
+            </details>
+            <details>
+              <summary>Open a saved result</summary>
+              <form id="monthly-replay">
+                <label>Monthly forecast report (JSON) <input id="monthly-report" type="file" required accept=".json"></label>
+                <button>Verify and replay the result</button>
+              </form>
+            </details>
+            <p id="monthly-status" class="status" role="status"></p>
+            <section id="monthly-result" class="result" hidden>
+              <div id="monthly-summary"></div>
+              <div class="actions">
+                <button id="monthly-save" type="button">Save result JSON</button>
+                <button id="monthly-inputs" type="button">Save inputs JSON</button>
+              </div>
+            </section>
+          </section>
+          <aside>
+            <h2>Download the original workbooks</h2>
+            <ol>
+              <li><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/ipt">Industrial production</a></li>
+              <li><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/hstarts">Housing starts</a></li>
+              <li><a href="https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/employ">Payroll employment</a></li>
+            </ol>
+            <p>Select the complete monthly vintage history from each source. The browser reads these files on this device.</p>
+            <a href="https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/monthly-workbench.md">Read the comparison rules</a>
           </aside>
         </div>
       </section>

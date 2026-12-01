@@ -471,7 +471,7 @@ test("local app at the Pages path runs the study, imports CSVs and restarts offl
       const reply = await tools.beacon_run_march_2023_study.execute({ scenario: "france_funding_freeze" });
       return [Object.keys(tools).sort(), JSON.parse(reply.content[0].text)];
     });
-    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_forecast_study", "beacon_fit_funding", "beacon_preview_source", "beacon_read_model_cards", "beacon_run_march_2023_study"]);
+    assert.deepEqual(names, ["beacon_calculate_scenario", "beacon_fit_forecast_study", "beacon_fit_funding", "beacon_fit_monthly_forecast", "beacon_preview_source", "beacon_read_model_cards", "beacon_run_march_2023_study"]);
     assert.equal(assisted.result.institutions.filter((row) => row.defaulted).length, 8);
     const history = await readFile("fixtures/fire-sale/calibration.json", "utf8");
     const fitted = await page.evaluate(async (input_json) => {
@@ -1337,6 +1337,101 @@ test("iPhone checks the live Treasury Bills feed, saves the preview and reopens 
     assert.deepEqual(errors, []);
     await mkdir("dist/browser-review", { recursive: true });
     await page.screenshot({ path: "dist/browser-review/custom-source-iphone.png", fullPage: true });
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the monthly workbench fits the public archives on iPhone and replays offline", {
+  timeout: 75_000, skip: !process.env.BEACON_OUTLOOK_BOOKS,
+}, async () => {
+  const browser = await webkit.launch();
+  try {
+    const context = await browser.newContext(devices["iPhone 15"]);
+    await context.addInitScript(() => {
+      window.monthlyTools = {};
+      Object.defineProperty(document, "modelContext", {
+        value: { registerTool: async (tool) => { window.monthlyTools[tool.name] = tool; } },
+      });
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(url + "#forecast");
+    await page.getByRole("link", { name: "Monthly forecast workbench" }).click();
+    for (const id of ["production", "housing", "payrolls"]) {
+      await page.locator("#monthly-" + id).setInputFiles(resolve(process.env.BEACON_OUTLOOK_BOOKS, id + ".xlsx"));
+    }
+    await page.getByRole("button", { name: "Fit the public study", exact: true }).click();
+    await page.getByText(/57 of 82 observations fell in the forecast range/).waitFor({ timeout: 25_000 });
+    await page.getByText("Below the preset standard for this historical comparison.", { exact: true }).waitFor();
+    await page.getByText("Inspect an evaluation month", { exact: true }).click();
+    await page.getByLabel("Evaluation month", { exact: true }).selectOption({ label: "2020-04" });
+    await page.getByText("Observed -14.531 · Boosted trees 0.077", { exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await mkdir("dist/browser-review", { recursive: true });
+    await page.screenshot({ path: "dist/browser-review/monthly-forecast-iphone.png", fullPage: true });
+    const [file] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Save result JSON", exact: true }).click(),
+    ]);
+    const buffer = await readFile(await file.path());
+    const report = JSON.parse(buffer);
+    const summary = await page.evaluate(async (input_json) => {
+      const reply = await window.monthlyTools.beacon_fit_monthly_forecast.execute({ input_json });
+      return JSON.parse(reply.content[0].text);
+    }, JSON.stringify(report.input));
+    assert.equal(summary.input_sha256, report.input_sha256);
+    assert.deepEqual(summary.metrics, report.metrics);
+    assert.equal(summary.retrospective_pass, false);
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    await page.reload();
+    await page.getByText("Open a saved result", { exact: true }).click();
+    await page.locator("#monthly-report").setInputFiles({ name: "monthly.json", mimeType: "application/json", buffer });
+    await page.getByRole("button", { name: "Verify and replay the result" }).click();
+    await page.getByText("The monthly forecast reproduced exactly.", { exact: true }).waitFor({ timeout: 25_000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the monthly workbench on Android selects saved feeds and reports the missing vintage history", {
+  timeout: 55_000,
+}, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(devices["Pixel 7"]);
+    await page.goto(url);
+    await page.evaluate(async () => {
+      const { connectEngine } = await import("./client.js");
+      const { updateWorkspace } = await import("./workspace.js");
+      const { run } = connectEngine();
+      const template = await run({ action: "custom_source_defaults", treasury: true });
+      const date = new Date().toISOString();
+      const histories = [];
+      for (const [id, type, rate] of [["sample-bills", "Treasury Bills", "5.411"], ["sample-notes", "Treasury Notes", "2.880"]]) {
+        const source = {
+          ...template, id, title: type, series_key: "QA/" + id,
+          select: { field: "security_desc", value: type },
+        };
+        const payload = new TextEncoder().encode(JSON.stringify({ data: [{
+          record_date: "2024-01-31", security_desc: type, avg_interest_rate_amt: rate,
+        }] }));
+        const next = await run({ action: "check_custom_source", payload,
+          options: { source, started_at: date, received_at: date, save: true } });
+        histories.push(next.history);
+      }
+      await updateWorkspace("default", (state) => { state.custom_sources = histories; });
+    });
+    await page.goto(url + "#monthly-forecast");
+    await page.getByText("Fit from saved sources", { exact: true }).click();
+    await page.getByLabel("Target", { exact: true }).selectOption("sample-bills");
+    await page.getByRole("checkbox", { name: "Treasury Notes", exact: true }).check();
+    await page.getByRole("button", { name: "Check and fit saved sources", exact: true }).click();
+    await page.getByText("0 evaluation months · 0 range setting months · 148 excluded", { exact: true }).waitFor();
+    await page.getByText("The selected history did not supply 24 range setting months and 48 evaluation months with enough earlier examples.").waitFor();
+    assert.equal(await page.getByRole("table", { name: "Results on the same later months" }).count(), 0);
   } finally {
     await browser.close();
   }

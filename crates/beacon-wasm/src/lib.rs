@@ -78,6 +78,20 @@ enum Request {
     ReplayOutlookStudy {
         report: Box<outlook::Report>,
     },
+    MonthlyReference {
+        archives: Vec<outlook::Archive>,
+    },
+    MonthlySaved {
+        histories: Vec<custom_source::History>,
+        target: String,
+        months: [String; 5],
+    },
+    MonthlySummary {
+        input: Box<outlook::monthly::Input>,
+    },
+    ReplayMonthlyForecast {
+        report: Box<outlook::monthly::Report>,
+    },
     LiquidityPlan {
         selection: liquidity::Selection,
     },
@@ -469,6 +483,21 @@ fn run(request: Request) -> Result<Value> {
         Request::OutlookStudy { input } => serde_json::to_value(outlook::Report::fit(*input)?)?,
         Request::OutlookSummary { input } => outlook::Report::fit(*input)?.summary(),
         Request::ReplayOutlookStudy { report } => serde_json::to_value(report.replay()?)?,
+        Request::MonthlyReference { archives } => serde_json::to_value(
+            outlook::monthly::Report::fit(outlook::monthly::Input::reference(archives))?,
+        )?,
+        Request::MonthlySaved {
+            histories,
+            target,
+            months,
+        } => {
+            let plan = outlook::monthly::Plan::from_months(months.each_ref().map(String::as_str))?;
+            serde_json::to_value(outlook::monthly::Report::fit(
+                outlook::monthly::Input::workspace(plan, target, histories),
+            )?)?
+        }
+        Request::MonthlySummary { input } => outlook::monthly::Report::fit(*input)?.summary(),
+        Request::ReplayMonthlyForecast { report } => serde_json::to_value(report.replay()?)?,
         Request::LiquidityPlan { selection } => serde_json::to_value(liquidity::plan(&selection)?)?,
         Request::FitLiquidity { input } => serde_json::to_value(liquidity::Report::fit(*input)?)?,
         Request::ReplayLiquidity { report } => serde_json::to_value(report.replay()?)?,

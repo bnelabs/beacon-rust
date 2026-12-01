@@ -14,6 +14,7 @@ import { providerBytes } from "./provider.js";
 import { recordsView } from "./records.js";
 import { fundingInputs, liquidityWorkbench } from "./liquidity.js";
 import { outlookStudy } from "./outlook.js";
+import { monthlyWorkbench } from "./monthly.js";
 import { fedBorrowing } from "./fed-borrowing.js";
 import { weeklyFunding } from "./weekly-funding.js";
 import { remoteTools } from "./mcp-panel.js";
@@ -43,6 +44,7 @@ const studyMap = networkPanel(get("study-map"), run, true);
 const estimatedMap = networkPanel(get("scenario-map"), run);
 const liquidity = liquidityWorkbench({ run, perform, download, currentWorkspace: () => workspaceId });
 outlookStudy({ run, perform, download });
+const monthly = monthlyWorkbench({ run, perform, download, currentWorkspace: () => workspaceId });
 const borrowing = fedBorrowing({ run, download, currentWorkspace: () => workspaceId });
 const weekly = weeklyFunding({ run, download, currentWorkspace: () => workspaceId });
 remoteTools({ perform, download, saveDataset: (files) => saveDataset(workspaceId, files) });
@@ -60,6 +62,7 @@ function navigate() {
   if (page.id === "scenarios" && !get("models").children.length) void loadModels();
   if (page.id === "sources") void sources.open();
   if (page.id === "custom-sources") void custom.open();
+  if (page.id === "monthly-forecast") monthly.open();
   if (page.id === "monitoring") {
     const feed = intendedFeed;
     intendedFeed = undefined;
@@ -280,6 +283,7 @@ get("workspace-picker").addEventListener("change", async ({ target }) => {
   clearDataView();
   monitor.clear();
   custom.clear();
+  monthly.clear();
   releases.clear();
   filings.clear();
   gdp.clear();
@@ -597,6 +601,7 @@ get("restore-form").addEventListener("submit", (event) => {
     clearDataView();
     monitor.clear();
     custom.clear();
+    monthly.clear();
     releases.clear();
     filings.clear();
     gdp.clear();

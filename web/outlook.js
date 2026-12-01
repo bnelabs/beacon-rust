@@ -27,7 +27,7 @@ function text(tag, value, className) {
   return item;
 }
 
-function graph(canvas, rows) {
+export function graph(canvas, rows, method = candidate) {
   const width = canvas.clientWidth;
   if (!width || !rows.length) return;
   const height = canvas.clientHeight;
@@ -37,7 +37,7 @@ function graph(canvas, rows) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   ctx.scale(scale, scale);
-  const numbers = rows.flatMap((row) => [row.observed, row.predictions[candidate]]);
+  const numbers = rows.flatMap((row) => [row.observed, row.predictions[method]]);
   const lo = Math.min(0, ...numbers);
   const hi = Math.max(0, ...numbers);
   const times = rows.map((row) => Date.parse(row.origin));
@@ -60,7 +60,7 @@ function graph(canvas, rows) {
   }
   for (const [color, value] of [
     ["#182733", (row) => row.observed],
-    ["#237469", (row) => row.predictions[candidate]],
+    ["#237469", (row) => row.predictions[method]],
   ]) {
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.7;
