@@ -40,12 +40,11 @@ test("New York Fed reverse repos refresh and reopen on mobile with the same rece
     const daysAgo = (days) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
     for (const operation of fixture.repo.operations)
       operation.operationDate = daysAgo(operation.operationDate === "2025-01-08" ? 3 : 1);
-    let requests = 0;
-    await context.route("https://markets.newyorkfed.org/api/rp/results/search.json?*", async (route) => {
-      requests++;
-      const query = new URL(route.request().url()).searchParams;
-      assert.ok(query.get("startDate") <= daysAgo(3) && query.get("endDate") >= daysAgo(1));
-      await route.fulfill({ json: fixture, headers: { "access-control-allow-origin": origin } });
+    const requests = [];
+    await context.route("https://markets.newyorkfed.org/api/rp/**", async (route) => {
+      requests.push(new URL(route.request().url()));
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify(fixture),
+        headers: { "Access-Control-Allow-Origin": "*" } });
     });
     await page.goto(url + "#monitoring");
     const series = page.locator("#feed-select");
@@ -53,7 +52,15 @@ test("New York Fed reverse repos refresh and reopen on mobile with the same rece
     await page.getByRole("heading", { name: "Overnight reverse repos", exact: true }).waitFor();
     const refresh = page.getByRole("button", { name: "Refresh from source" });
     await refresh.click();
-    await page.getByText("0 billion USD", { exact: false }).waitFor();
+    await page.waitForFunction(() => {
+      const status = document.querySelector("#feed-status");
+      return status?.classList.contains("error") || /observations|Could not reach|could not be reached|HTTP/.test(status?.textContent);
+    }, undefined, { timeout: 15_000 });
+    assert.equal(requests.length, 1, await page.locator("#feed-status").textContent());
+    assert.equal(requests[0].pathname, "/api/rp/results/search.json");
+    const query = requests[0].searchParams;
+    assert.ok(query.get("startDate") <= daysAgo(3) && query.get("endDate") >= daysAgo(1));
+    assert.match(await page.locator("#feed-summary").textContent(), /^0 billion USD/);
     const rows = page.locator("#feed-observations tbody tr");
     assert.deepEqual(await rows.allTextContents(), [daysAgo(1) + "01", daysAgo(3) + "1.21"]);
     await page.getByText("Verification details", { exact: true }).first().click();
@@ -70,7 +77,7 @@ test("New York Fed reverse repos refresh and reopen on mobile with the same rece
     await series.selectOption("fred-rrp");
     await page.getByText("Saved FRED history.", { exact: false }).waitFor();
     assert.equal(await refresh.isVisible(), false);
-    assert.equal(requests, 1);
+    assert.equal(requests.length, 1);
   } finally {
     await browser.close();
   }
