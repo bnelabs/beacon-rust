@@ -5,6 +5,7 @@ mod borrowing_outlook;
 mod browser_companion;
 mod custom_sources;
 mod export;
+mod failure_data;
 mod fed_borrowing;
 mod filings;
 mod harness;
@@ -180,6 +181,11 @@ enum Command {
     GdpHistory {
         #[command(subcommand)]
         command: GdpHistoryCommand,
+    },
+    /// Collect and inspect independently reported U.S. bank failures.
+    BankFailures {
+        #[command(subcommand)]
+        command: failure_data::Command,
     },
     /// Run and replay explicitly declared systemic scenarios.
     Scenario {
@@ -1067,6 +1073,7 @@ fn main() -> Result<()> {
                     monthly_workbench::command(&db, command)
                 }
                 Some(Command::Source { command }) => custom_sources::command(&db, command),
+                Some(Command::BankFailures { command }) => failure_data::run(&db, command),
                 Some(Command::GdpHistory { command }) => match command {
                     GdpHistoryCommand::Refresh => {
                         print_json(&bea_data::summary(&bea_data::refresh(&db)?))

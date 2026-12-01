@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::legacy::jobs::ArchivedJob;
 use crate::queue::Job;
-use crate::{Dataset, Result, bea, custom_source, digest, filings, invalid, news};
+use crate::{Dataset, Result, bea, custom_source, digest, failures, filings, invalid, news};
 use crate::{
     legacy::ImportedSnapshot, legacy::exposure::ImportedExposure, monitoring::MonitorHistory,
 };
@@ -42,6 +42,8 @@ pub struct State {
     pub bea: bea::Archive,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_sources: Vec<custom_source::History>,
+    #[serde(default, skip_serializing_if = "failures::History::is_empty")]
+    pub bank_failures: failures::History,
 }
 
 impl Archive {
@@ -149,6 +151,7 @@ impl State {
         self.news.validate_stored()?;
         self.filings.validate_stored()?;
         self.bea.verify()?;
+        self.bank_failures.verify()?;
         let mut sources = BTreeSet::new();
         for history in &self.custom_sources {
             if !sources.insert(history.source().id.as_str()) {

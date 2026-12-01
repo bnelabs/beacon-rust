@@ -15,7 +15,7 @@ use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::monitoring::{Feed, MonitorHistory};
 use beacon_core::news::{self, History as NewsHistory};
 use beacon_core::{Batch, ImportSummary, Vintage};
-use beacon_core::{bea, custom_source, filings};
+use beacon_core::{bea, custom_source, failures, filings};
 use chrono::{DateTime, Utc};
 pub use legacy_jobs::Summary as ArchivedJobSummary;
 pub(crate) use queue::Finish as JobFinish;
@@ -33,6 +33,8 @@ const NEWS: TableDefinition<&str, &[u8]> = TableDefinition::new("release_history
 const FILINGS: TableDefinition<&str, &[u8]> = TableDefinition::new("sec_filings_v1");
 const BEA: TableDefinition<&str, &[u8]> = TableDefinition::new("bea_vintages_v1");
 const BEA_ARCHIVE: &str = "gdp_gdi";
+const FAILURES: TableDefinition<&str, &[u8]> = TableDefinition::new("fdic_failures_v1");
+const FAILURE_HISTORY: &str = "history";
 const FILING_HISTORY: &str = "history";
 const LEGACY: TableDefinition<&str, &[u8]> = TableDefinition::new("legacy_snapshots_v1");
 type ExposureKey<'a> = (&'a str, i64, u32);
@@ -149,6 +151,7 @@ impl Store {
                 filings: read_filings(&txn)?,
                 bea: read_bea(&txn)?,
                 custom_sources: read_custom_sources(&txn)?,
+                bank_failures: read_failures(&txn)?,
             },
             Utc::now(),
         )?)
@@ -163,6 +166,7 @@ impl Store {
             let mut news_table = txn.open_table(NEWS)?;
             let mut filings_table = txn.open_table(FILINGS)?;
             let mut bea_table = txn.open_table(BEA)?;
+            let mut failures_table = txn.open_table(FAILURES)?;
             let mut legacy = txn.open_table(LEGACY)?;
             let mut legacy_exposures = txn.open_table(LEGACY_EXPOSURES)?;
             if catalogue.iter()?.next().is_some()
@@ -171,6 +175,7 @@ impl Store {
                 || news_table.iter()?.next().is_some()
                 || filings_table.iter()?.next().is_some()
                 || bea_table.iter()?.next().is_some()
+                || failures_table.iter()?.next().is_some()
                 || legacy.iter()?.next().is_some()
                 || legacy_exposures.iter()?.next().is_some()
             {
@@ -195,6 +200,10 @@ impl Store {
             if !state.bea.is_empty() {
                 let encoded = serde_json::to_vec(&state.bea)?;
                 bea_table.insert(BEA_ARCHIVE, encoded.as_slice())?;
+            }
+            if !state.bank_failures.is_empty() {
+                let encoded = serde_json::to_vec(&state.bank_failures)?;
+                failures_table.insert(FAILURE_HISTORY, encoded.as_slice())?;
             }
             for snapshot in &state.legacy {
                 let encoded = serde_json::to_vec(snapshot)?;
@@ -435,6 +444,35 @@ impl Store {
         };
         txn.commit()?;
         Ok((archive, added))
+    }
+
+    pub(crate) fn readonly_failures(path: &Path) -> Result<failures::History> {
+        let db = Self::read_workspace(path)?;
+        read_failures(&db.begin_read()?)
+    }
+
+    pub(crate) fn accept_failures(
+        &self,
+        collection: failures::Collection,
+    ) -> Result<(failures::History, bool)> {
+        let txn = self.0.begin_write()?;
+        let (history, changed) = {
+            let mut table = txn.open_table(FAILURES)?;
+            let mut history: failures::History = table
+                .get(FAILURE_HISTORY)?
+                .map(|stored| serde_json::from_slice(stored.value()))
+                .transpose()?
+                .unwrap_or_default();
+            history.verify()?;
+            let changed = history.accept(collection)?;
+            if changed {
+                let encoded = serde_json::to_vec(&history)?;
+                table.insert(FAILURE_HISTORY, encoded.as_slice())?;
+            }
+            (history, changed)
+        };
+        txn.commit()?;
+        Ok((history, changed))
     }
 
     pub(crate) fn update_filings(
@@ -695,6 +733,21 @@ fn read_bea(txn: &ReadTransaction) -> Result<bea::Archive> {
         .unwrap_or_default();
     archive.verify()?;
     Ok(archive)
+}
+
+fn read_failures(txn: &ReadTransaction) -> Result<failures::History> {
+    let table = match txn.open_table(FAILURES) {
+        Ok(table) => table,
+        Err(TableError::TableDoesNotExist(_)) => return Ok(failures::History::default()),
+        Err(error) => return Err(error.into()),
+    };
+    let history: failures::History = table
+        .get(FAILURE_HISTORY)?
+        .map(|row| serde_json::from_slice(row.value()))
+        .transpose()?
+        .unwrap_or_default();
+    history.verify()?;
+    Ok(history)
 }
 
 pub fn read_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {

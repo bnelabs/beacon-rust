@@ -4,6 +4,7 @@ pub mod calibration;
 mod clearing;
 pub mod custom_source;
 pub mod estimation;
+pub mod failures;
 pub mod filings;
 pub mod fire_sale;
 pub mod funding;

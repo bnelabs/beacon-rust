@@ -121,6 +121,7 @@ mod tests {
                 filings: Default::default(),
                 bea: Default::default(),
                 custom_sources: Vec::new(),
+                bank_failures: Default::default(),
             })
             .unwrap();
         drop(source);
