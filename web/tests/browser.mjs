@@ -31,6 +31,51 @@ const origin = "http://127.0.0.1:" + server.address().port;
 const url = origin + "/beacon-rust/";
 const datasetFiles = [["manifest", "manifest.json"], ["observations", "observations.csv"], ["exposures", "exposures.csv"]];
 
+test("New York Fed reverse repos refresh and reopen on mobile with the same receipt", { timeout: 45_000 }, async () => {
+  const browser = await webkit.launch();
+  try {
+    const context = await browser.newContext(devices["iPhone 15"]);
+    const page = await context.newPage();
+    const fixture = JSON.parse(await readFile("fixtures/monitoring/nyfed-overnight-rrp.json", "utf8"));
+    const daysAgo = (days) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+    for (const operation of fixture.repo.operations)
+      operation.operationDate = daysAgo(operation.operationDate === "2025-01-08" ? 3 : 1);
+    let requests = 0;
+    await context.route("https://markets.newyorkfed.org/api/rp/results/search.json?*", async (route) => {
+      requests++;
+      const query = new URL(route.request().url()).searchParams;
+      assert.ok(query.get("startDate") <= daysAgo(3) && query.get("endDate") >= daysAgo(1));
+      await route.fulfill({ json: fixture, headers: { "access-control-allow-origin": origin } });
+    });
+    await page.goto(url + "#monitoring");
+    const series = page.locator("#feed-select");
+    await series.selectOption("nyfed-overnight-rrp");
+    await page.getByRole("heading", { name: "Overnight reverse repos", exact: true }).waitFor();
+    const refresh = page.getByRole("button", { name: "Refresh from source" });
+    await refresh.click();
+    await page.getByText("0 billion USD", { exact: false }).waitFor();
+    const rows = page.locator("#feed-observations tbody tr");
+    assert.deepEqual(await rows.allTextContents(), [daysAgo(1) + "01", daysAgo(3) + "1.21"]);
+    await page.getByText("Verification details", { exact: true }).first().click();
+    const receipt = await page.locator("#feed-proof p").filter({ hasText: "First seen " }).textContent();
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    await page.reload();
+    await series.selectOption("nyfed-overnight-rrp");
+    await page.getByText("0 billion USD", { exact: false }).waitFor();
+    assert.equal(await page.locator("#feed-proof p").filter({ hasText: "First seen " }).textContent(), receipt);
+    await page.getByLabel("UTC cutoff").fill(daysAgo(1));
+    await page.getByRole("button", { name: "View saved data" }).click();
+    await page.getByText("No certified value is available by this cutoff.", { exact: true }).waitFor();
+    await series.selectOption("fred-rrp");
+    await page.getByText("Saved FRED history.", { exact: false }).waitFor();
+    assert.equal(await refresh.isVisible(), false);
+    assert.equal(requests, 1);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("official corporate filings import once and reopen at the correct cutoff offline", { timeout: 60_000 }, async () => {
   const browser = await webkit.launch();
   try {

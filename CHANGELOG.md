@@ -9,6 +9,16 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 - Collect US and euro-area funding history, train a multivariate detector in WebAssembly, and inspect its signals on a daily map. Export an offline replay with source checksums and comparisons around documented stress dates.
 - Show the number of solver steps after calculating the banking study.
 
+## [0.13.0] - 2026-12-01
+
+### Added
+
+- Refresh overnight Treasury reverse repo volumes directly from the New York Fed. The browser keeps checked amounts for earlier cutoffs and offline review.
+
+### Changed
+
+- Read existing FRED observations through saved history. Choose the New York Fed feed to refresh the original publisher's operations.
+
 ## [0.12.0] - 2026-12-01
 
 ### Added

@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use beacon_core::monitoring::{
     Direction, Feed, Health, ProviderBatch, Refresh, RefreshTicket, Threshold, View, Window,
     public_request,
@@ -14,8 +14,7 @@ use crate::store::Store;
 
 const MAX_BYTES: u64 = 512 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
-#[cfg(target_os = "macos")]
-const KEYCHAIN_SERVICE: &str = "com.bnelabs.beacon-rust.fred";
+const FRED_HISTORY: &str = "FRED records are available as saved history. Use nyfed-overnight-rrp to refresh from the New York Fed.";
 
 pub fn views(db: &Path, feeds: &[Feed], cutoff: DateTime<Utc>) -> Result<Vec<View>> {
     let store = Store::open(db)?;
@@ -42,6 +41,7 @@ pub fn set_threshold(db: &Path, feed: Feed, rule: Option<Threshold>) -> Result<(
 }
 
 pub fn set_schedule(db: &Path, feed: Feed, hours: Option<u16>) -> Result<()> {
+    ensure!(feed.supports_refresh() || hours.is_none(), "{FRED_HISTORY}");
     Store::open(db)?.update_history(feed, |history| Ok(history.set_schedule(hours, Utc::now())?))
 }
 
@@ -75,8 +75,12 @@ pub(crate) fn schedule_interval(hours: Option<u16>, off: bool) -> Result<Option<
 }
 
 pub fn refresh(db: &Path, feeds: &[Feed]) -> Result<Vec<View>> {
+    ensure!(
+        !matches!(feeds, [feed] if !feed.supports_refresh()),
+        "{FRED_HISTORY}"
+    );
     let agent = provider_agent();
-    for &feed in feeds {
+    for &feed in feeds.iter().filter(|feed| feed.supports_refresh()) {
         refresh_feed(db, feed, None, |window| fetch(&agent, feed, window))?;
     }
     views(db, feeds, Utc::now())
@@ -93,6 +97,9 @@ fn run_if_due(
     feed: Feed,
     request: impl FnOnce(Window) -> FetchResult<(Vec<u8>, Option<Vec<u8>>)>,
 ) -> Result<()> {
+    if !feed.supports_refresh() {
+        return Ok(());
+    }
     let ticket =
         Store::open(db)?.update_history(feed, |history| Ok(history.claim_scheduled(Utc::now())))?;
     if let Some(ticket) = ticket {
@@ -161,37 +168,7 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
     let from = window.from.to_string();
     let through = window.through.to_string();
     match feed {
-        Feed::FredRrp => {
-            let key = fred_key().ok_or_else(|| {
-                (
-                    Health::CredentialsRequired,
-                    "Add a FRED API key to refresh this feed.".into(),
-                )
-            })?;
-            let common = [
-                ("series_id", feed.contract().series_key),
-                ("file_type", "json"),
-                ("api_key", key.as_str()),
-            ];
-            let metadata = response_body(
-                agent
-                    .get("https://api.stlouisfed.org/fred/series")
-                    .query_pairs(common)
-                    .call(),
-            )?;
-            let observations = response_body(
-                agent
-                    .get("https://api.stlouisfed.org/fred/series/observations")
-                    .query_pairs(common)
-                    .query("observation_start", &from)
-                    .query("observation_end", &through)
-                    .query("units", "lin")
-                    .query("output_type", "1")
-                    .query("limit", "100")
-                    .call(),
-            )?;
-            Ok((observations, Some(metadata)))
-        }
+        Feed::FredRrp => Err((Health::Unavailable, FRED_HISTORY.into())),
         Feed::EcbEstr => {
             let call = agent
                 .get("https://data-api.ecb.europa.eu/service/data/EST/B.EU000A2X2A25.WT")
@@ -262,7 +239,10 @@ fn fetch(agent: &Agent, feed: Feed, window: Window) -> FetchResult<(Vec<u8>, Opt
                 .send(payload.as_bytes());
             Ok((response_body(call)?, None))
         }
-        Feed::FdicChaseDeposits | Feed::WorldBankUsBankCredit | Feed::CftcTreasuryNetShort => {
+        Feed::FdicChaseDeposits
+        | Feed::WorldBankUsBankCredit
+        | Feed::CftcTreasuryNetShort
+        | Feed::NyFedOvernightRrp => {
             let request = public_request(feed, window).expect("bounded public feed");
             let call = agent
                 .get(request.url)
@@ -332,37 +312,6 @@ pub(crate) fn response_body_limited(
 
 fn quarter(date: NaiveDate) -> String {
     format!("{:04}-Q{}", date.year(), (date.month() - 1) / 3 + 1)
-}
-
-fn key_is_valid(key: &str) -> bool {
-    key.len() == 32
-        && key
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-}
-
-fn fred_key() -> Option<String> {
-    #[cfg(target_os = "macos")]
-    if let Ok(key) = security_framework::passwords::get_generic_password(KEYCHAIN_SERVICE, "fred")
-        && let Ok(key) = String::from_utf8(key)
-        && key_is_valid(&key)
-    {
-        return Some(key);
-    }
-    std::env::var("FRED_API_KEY")
-        .ok()
-        .filter(|key| key_is_valid(key))
-}
-
-#[cfg(target_os = "macos")]
-pub fn save_fred_key(key: &str) -> Result<()> {
-    let key = key.trim();
-    if !key_is_valid(key) {
-        anyhow::bail!("FRED keys contain 32 lowercase letters or numbers.");
-    }
-    security_framework::passwords::set_generic_password(KEYCHAIN_SERVICE, "fred", key.as_bytes())
-        .map_err(|_| anyhow::anyhow!("macOS Keychain could not save the FRED key."))?;
-    Ok(())
 }
 
 #[cfg(test)]

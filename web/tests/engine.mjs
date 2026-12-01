@@ -185,7 +185,7 @@ test("the WASM engine certifies official source copies and retains their local r
     sha256: createHash("sha256").update(payload).digest("hex"),
   });
   const bytes = (value) => new Uint8Array(Buffer.from(typeof value === "string" ? value : JSON.stringify(value)));
-  const prepare = (id, file_window) => run({ action: "monitor", operation: "prepare", id, scheduled: false, file_window });
+  const prepare = (id) => run({ action: "monitor", operation: "prepare", id, scheduled: false });
   const { request: bankRequest, ...bank } = prepare("boe-bank-rate");
   assert.equal(bankRequest.snapshot, true);
   const rate = envelope("boe-bank-rate", source, { from: today, through: today });
@@ -194,8 +194,7 @@ test("the WASM engine certifies official source copies and retains their local r
   assert.equal(Date.parse(checked.view.observations[0].response.hosted_retrieved_at), +asTimestamp);
   const tampered = JSON.parse(finish_monitor(JSON.stringify(bank), bytes({ ...rate, sha256: "0".repeat(64) })));
   assert.equal(tampered.view.latest_refresh.health, "rejected");
-  const { request: fredRequest, ...fred } = prepare("fred-rrp", { from: "2025-01-01", through: "2025-01-15" });
-  assert.equal(fredRequest, null);
+  assert.throws(() => prepare("fred-rrp"), /saved history/);
   const fixture = (name) => new Uint8Array(readFileSync("fixtures/monitoring/" + name));
   const treasury = prepare("cftc-treasury-net-short");
   const window = { from: "2026-11-03", through: "2026-11-17" };
@@ -215,11 +214,18 @@ test("the WASM engine certifies official source copies and retains their local r
   assert.equal(certifiedDebt.view.observations.at(-1).observation.value, 71.399727);
   assert.match(certifiedDebt.view.observations.at(-1).response.hosted_retrieved_at, /^2025-09-17/);
   assert.equal(certifiedDebt.view.observations.at(-1).observation.period, "2024-12-31");
-  const confirmed = JSON.parse(finish_monitor(JSON.stringify({ ...fred, file: true }),
-    fixture("fred-observations.json"), fixture("fred-metadata.json")));
-  assert.equal(confirmed.view.observations.length, 2);
-  assert.ok(confirmed.view.observations[0].response.metadata_sha256);
-  assert.equal(run({ action: "monitor", operation: "inspect", id: "fred-rrp", cutoff: "2025-01-15", history: confirmed.history }).observations.length, 0);
+  const fred = {
+    feed: "fred_rrp", observations: [{
+      observation: { provider: "FRED", series_key: "RRPONTSYD", period: "2025-01-08", revision: 1,
+        published_at: null, unit: "usd_billions", value: 1.8 },
+      first_seen_at: "2025-01-09T00:00:01Z", certified_at: "2025-01-09T00:00:02Z",
+      response: { response_sha256: "1".repeat(64), metadata_sha256: "2".repeat(64),
+        request_window: { from: "2025-01-01", through: "2025-01-15" } },
+    }],
+  };
+  const inspect = { action: "monitor", operation: "inspect", id: "fred-rrp", history: fred };
+  assert.equal(run({ ...inspect, cutoff: "2025-01-08" }).observations.length, 0);
+  assert.equal(run({ ...inspect, cutoff: "2025-01-09" }).observations[0].observation.value, 1.8);
 
   const feed = '<?xml version="1.0"?><rss version="2.0"><channel><item><title>Test policy release</title>'
     + '<link>https://www.federalreserve.gov/newsevents/pressreleases/test-release.htm</link>'
@@ -228,6 +234,6 @@ test("the WASM engine certifies official source copies and retains their local r
   assert.equal(saved.added, 1);
   assert.equal(run({ action: "releases", history: saved.history, cutoff: "2025-01-06" }).releases.length, 0);
   assert.equal(run({ action: "releases", history: saved.history }).releases[0].headline.title, "Test policy release");
-  const archive = run({ action: "backup", state: { datasets: [], monitoring: [checked.history, confirmed.history], news: saved.history } });
+  const archive = run({ action: "backup", state: { datasets: [], monitoring: [checked.history, fred], news: saved.history } });
   assert.deepEqual(run({ action: "verify_backup", archive }), archive);
 });

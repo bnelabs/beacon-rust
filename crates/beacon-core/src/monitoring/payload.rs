@@ -1,6 +1,7 @@
 mod cftc;
 mod imf;
 pub(super) mod pinned;
+mod reverse_repo;
 
 use std::collections::BTreeMap;
 
@@ -43,6 +44,7 @@ impl ProviderBatch {
             Feed::WorldBankUsBankCredit => pinned::parse_world_bank(window, body)?,
             Feed::CftcTreasuryNetShort => cftc::parse_treasury(body)?,
             Feed::ImfUsHouseholdDebt => imf::parse_household_debt(window, body)?,
+            Feed::NyFedOvernightRrp => reverse_repo::parse(window, body)?,
         };
         if raw.is_empty() {
             return Err(invalid("The provider response contains no observations."));

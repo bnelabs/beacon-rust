@@ -291,18 +291,6 @@
             <p id="rule-status" class="status" role="status"></p>
             <p id="feed-citation" class="quiet"></p>
             <p><a id="feed-link" href="#monitoring">Open the source</a> · <a id="feed-terms" href="#monitoring">Terms</a></p>
-            <details id="feed-files" hidden>
-              <summary>Import from FRED</summary>
-              <p>Download the official metadata and observation JSON for series RRPONTSYD. Choose the dates used to request the observations.</p>
-              <a href="https://fred.stlouisfed.org/docs/api/fred/">FRED API guide</a>
-              <form id="feed-file-form">
-                <label>Metadata JSON <input id="feed-metadata" type="file" accept=".json" required></label>
-                <label>Observations JSON <input id="feed-payload" type="file" accept=".json" required></label>
-                <label>Requested from <input id="feed-from" type="date" required></label>
-                <label>Requested through <input id="feed-through" type="date" required></label>
-                <button>Check and save FRED data</button>
-              </form>
-            </details>
           </aside>
         </div>
       </section>

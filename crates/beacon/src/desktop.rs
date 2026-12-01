@@ -584,7 +584,6 @@ impl Desktop {
             Action::Refresh(_) => "Checking the selected data sources…",
             Action::ChangeThreshold(_, _) => "Updating the local threshold…",
             Action::ChangeSchedule(_, _) => "Updating automatic refresh…",
-            Action::SaveFredKey(_) => "Saving the key to macOS Keychain…",
         };
         let cutoff = self.monitor.cutoff_text();
         self.work(ctx, caption, move || {
@@ -607,12 +606,6 @@ impl Desktop {
                     let cutoff = monitor_cutoff(&cutoff)?;
                     monitoring::set_schedule(&db, feed, interval)?;
                     monitoring::views(&db, &Feed::ALL, cutoff)?
-                }
-                Action::SaveFredKey(key) => {
-                    monitoring::save_fred_key(&key)?;
-                    return Ok(Update::Notice(
-                        "FRED key saved to macOS Keychain.".to_owned(),
-                    ));
                 }
             };
             Ok(Update::Monitoring(views))

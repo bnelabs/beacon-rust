@@ -98,6 +98,11 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
       checks.push("Short minus long contracts held by leveraged funds. These dates show when the positions were measured.");
     if (contract.id === "imf-us-household-debt")
       checks.push("Annual US household debt across all instruments, as a share of GDP.");
+    if (contract.id === "nyfed-overnight-rrp") {
+      checks.push("BEACON totals accepted overnight Treasury reverse repo amounts by operation date and converts dollars to billions.");
+      if (latest) checks.push("© " + latest.observation.period.slice(0, 4)
+        + " Federal Reserve Bank of New York. Content from the New York Fed subject to the Terms of Use at newyorkfed.org.");
+    }
     if (checked) checks.push("Last check " + checked.finished_at + " · " + checked.detail);
     if (latest) {
       checks.push("First seen " + latest.first_seen_at + " · provider publication " + (latest.observation.published_at ?? "unknown"));
@@ -119,12 +124,11 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
     const canRefresh = item.direct || item.snapshot;
     refresh.hidden = !canRefresh;
     refresh.disabled = !canRefresh;
-    interval.disabled = !canRefresh;
-    element("feed-files").hidden = canRefresh;
+    element("rule-form").hidden = !canRefresh;
     element("feed-direct").textContent = item.snapshot
       ? "Checks the latest " + item.contract.provider + " copy verified for this site."
       : item.direct ? "Automatic refresh runs while this app is open and active."
-        : "Import the files provided by FRED or open a backup from the Mac app.";
+        : "Saved FRED history. Choose Overnight reverse repos for fresh New York Fed data.";
     element("feed-link").href = item.contract.source_url;
     element("feed-terms").href = item.contract.terms_url;
     element("feed-citation").textContent = item.contract.citation;
@@ -132,36 +136,33 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
     if (workspace === currentWorkspace()) show(view, loadSettings);
   }
 
-  async function refreshFeed(id, workspaceId, scheduled = false, localFiles) {
+  async function refreshFeed(id, workspaceId, scheduled = false) {
     const workspace = await readWorkspace(workspaceId);
     const prepared = await call("prepare", {
-      id, history: historyFor(workspace.state, id), scheduled, file_window: localFiles?.window,
+      id, history: historyFor(workspace.state, id), scheduled,
     });
     if (!prepared) return;
     if (scheduled) {
       replaceHistory(workspace.state, prepared.history);
       await saveWorkspace(workspace);
     }
-    let payload = localFiles?.payload ?? new Uint8Array();
+    let payload = new Uint8Array();
     let failure = null;
-    if (!localFiles) {
-      try {
-        const plan = prepared.request;
-        const target = new URL(plan.url, import.meta.url);
-        target.search = new URLSearchParams(plan.parameters);
-        payload = await providerBytes(target, { accept: plan.accept, limit: plan.snapshot ? 1024 * 1024 : undefined });
-      } catch (error) {
-        failure = error.message;
-      }
+    try {
+      const plan = prepared.request;
+      const target = new URL(plan.url, import.meta.url);
+      target.search = new URLSearchParams(plan.parameters);
+      payload = await providerBytes(target, { accept: plan.accept, limit: plan.snapshot ? 1024 * 1024 : undefined });
+    } catch (error) {
+      failure = error.message;
     }
     const { started, window, ticket } = prepared;
     const view = await updateWorkspace(workspaceId, async (state) => {
       const history = historyFor(state, id) ?? prepared.history;
       const outcome = await run({
         action: "finish_monitor",
-        check: { history, started, window, ticket, failure, file: Boolean(localFiles) },
+        check: { history, started, window, ticket, failure },
         payload,
-        metadata: localFiles?.metadata,
       });
       if (!outcome) return null;
       replaceHistory(state, outcome.history);
@@ -197,19 +198,6 @@ export function monitoring({ run, currentWorkspace, perform, status }) {
     void perform("feed-status", "Checking the saved records…", () => inspect(false), event.submitter);
   });
   refresh.addEventListener("click", () => perform("feed-status", "Requesting the official series…", () => refreshFeed(select.value, currentWorkspace()), refresh));
-  element("feed-file-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const workspace = currentWorkspace();
-    void perform("feed-status", "Checking FRED's files…", async () => {
-      const window = { from: element("feed-from").value, through: element("feed-through").value };
-      const [payload, metadata] = await Promise.all(["feed-payload", "feed-metadata"].map(async (id) => {
-        const file = element(id).files[0];
-        if (!file || file.size > 512 * 1024) throw new Error("Choose a JSON file under 512 KiB for each FRED response.");
-        return new Uint8Array(await file.arrayBuffer());
-      }));
-      return refreshFeed("fred-rrp", workspace, false, { window, payload, metadata });
-    }, event.submitter);
-  });
   element("rule-form").addEventListener("submit", (event) => {
     event.preventDefault();
     void perform("rule-status", "Saving the series rules…", async () => {

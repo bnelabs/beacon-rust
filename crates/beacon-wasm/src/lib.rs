@@ -196,18 +196,10 @@ pub fn render_report(format: &str, report_json: &str) -> std::result::Result<Vec
 
 /// Certify the exact bytes retrieved by the browser and bind them to a refresh attempt.
 #[wasm_bindgen]
-pub fn finish_monitor(
-    check_json: &str,
-    payload: &[u8],
-    metadata: Option<Vec<u8>>,
-) -> std::result::Result<String, JsValue> {
+pub fn finish_monitor(check_json: &str, payload: &[u8]) -> std::result::Result<String, JsValue> {
     let execute = || {
         let check = serde_json::from_str(check_json)?;
-        Ok(serde_json::to_string(&monitor::finish(
-            check,
-            payload,
-            metadata.as_deref(),
-        )?)?)
+        Ok(serde_json::to_string(&monitor::finish(check, payload)?)?)
     };
     execute().map_err(|error: anyhow::Error| JsValue::from_str(&error.to_string()))
 }

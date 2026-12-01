@@ -31,7 +31,6 @@ pub(super) enum Request {
         id: String,
         history: Option<MonitorHistory>,
         scheduled: bool,
-        file_window: Option<Window>,
     },
 }
 
@@ -43,8 +42,6 @@ pub(super) struct Check {
     window: Window,
     ticket: Option<RefreshTicket>,
     failure: Option<String>,
-    #[serde(default)]
-    file: bool,
 }
 
 pub(super) fn run(request: Request) -> Result<Value> {
@@ -87,19 +84,11 @@ pub(super) fn run(request: Request) -> Result<Value> {
             id,
             history,
             scheduled,
-            file_window,
         } => {
             let mut history = pick_history(&id, history)?;
             let started = Utc::now();
             let through = started.date_naive();
-            let window = if let Some(window) = file_window {
-                ensure!(
-                    history.feed() == Feed::FredRrp && !scheduled
-                        && window.from <= window.through && window.through <= through,
-                    "Choose ordered observation dates through today for FRED file import."
-                );
-                window
-            } else if history.feed() == Feed::BlsCpi {
+            let window = if history.feed() == Feed::BlsCpi {
                 // The public GET endpoint returns the three current calendar-year blocks.
                 Window {
                     from: NaiveDate::from_ymd_opt(through.year() - 2, 1, 1).context(
@@ -110,12 +99,8 @@ pub(super) fn run(request: Request) -> Result<Value> {
             } else {
                 history.window(through)
             };
-            let request = if file_window.is_some() {
-                Value::Null
-            } else {
-                provider_request(history.feed(), window)
-                    .context("This source requires its two official response files.")?
-            };
+            let request = provider_request(history.feed(), window)
+                .context("FRED records are available as saved history. Choose Overnight reverse repos for fresh data.")?;
             let ticket = if scheduled {
                 let Some(ticket) = history.claim_scheduled(started) else {
                     return Ok(Value::Null);
@@ -129,14 +114,13 @@ pub(super) fn run(request: Request) -> Result<Value> {
     })
 }
 
-pub(super) fn finish(check: Check, data: &[u8], metadata: Option<&[u8]>) -> Result<Value> {
+pub(super) fn finish(check: Check, data: &[u8]) -> Result<Value> {
     let Check {
         mut history,
         started,
         window,
         ticket,
         failure,
-        file,
     } = check;
     let finished = Utc::now().max(started);
     if let Some(ticket) = ticket
@@ -145,17 +129,16 @@ pub(super) fn finish(check: Check, data: &[u8], metadata: Option<&[u8]>) -> Resu
         return Ok(Value::Null);
     }
     let feed = history.feed();
+    ensure!(has_network_route(feed), "This series is saved history.");
     let parse = || -> Result<ProviderBatch> {
         if snapshot_feed(feed) {
             Snapshot::parse(data, feed.contract().id, finished)?.monitoring(feed)
         } else {
             ensure!(
-                data.len() <= 512 * 1024
-                    && metadata.is_none_or(|body| body.len() <= 512 * 1024)
-                    && file == (feed == Feed::FredRrp),
-                "The response exceeds the size limit or does not match the expected connection."
+                data.len() <= 512 * 1024,
+                "The response exceeds the size limit."
             );
-            Ok(ProviderBatch::parse(feed, window, data, metadata)?)
+            Ok(ProviderBatch::parse(feed, window, data, None)?)
         }
     };
     let result = match failure {
@@ -198,6 +181,7 @@ fn direct(feed: Feed) -> bool {
             | Feed::NyFedSofr99
             | Feed::NyFedEffr
             | Feed::NyFedObfr
+            | Feed::NyFedOvernightRrp
             | Feed::BlsCpi
             | Feed::FdicChaseDeposits
             | Feed::WorldBankUsBankCredit
@@ -256,7 +240,10 @@ fn provider_request(feed: Feed, window: Window) -> Option<Value> {
             "accept": "application/json",
             "snapshot": true,
         }),
-        Feed::FdicChaseDeposits | Feed::WorldBankUsBankCredit | Feed::CftcTreasuryNetShort => {
+        Feed::FdicChaseDeposits
+        | Feed::WorldBankUsBankCredit
+        | Feed::CftcTreasuryNetShort
+        | Feed::NyFedOvernightRrp => {
             json!(public_request(feed, window)?)
         }
         Feed::FredRrp => return None,

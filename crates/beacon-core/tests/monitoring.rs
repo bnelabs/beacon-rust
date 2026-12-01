@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 
 const FRED_METADATA: &str = include_str!("../../../fixtures/monitoring/fred-metadata.json");
 const FRED: &str = include_str!("../../../fixtures/monitoring/fred-observations.json");
+const DIRECT_RRP: &str = include_str!("../../../fixtures/monitoring/nyfed-overnight-rrp.json");
 const ECB: &str = include_str!("../../../fixtures/monitoring/ecb-estr.csv");
 const BIS_RATIO: &str = include_str!("../../../fixtures/monitoring/bis-credit-ratio.csv");
 const BIS_GAP: &str = include_str!("../../../fixtures/monitoring/bis-credit-gap.csv");
@@ -44,6 +45,66 @@ fn batch(feed: Feed, raw: &str) -> ProviderBatch {
 fn record(history: &mut MonitorHistory, batch: ProviderBatch, day: &str) -> Option<usize> {
     let time = date(day);
     history.accept(batch, time, time, time).unwrap()
+}
+
+#[test]
+fn overnight_reverse_repos_sum_only_accepted_treasury_cash() {
+    let feed = Feed::NyFedOvernightRrp;
+    let mut history = MonitorHistory::new(feed);
+    assert_eq!(
+        record(&mut history, batch(feed, DIRECT_RRP), "2025-01-11"),
+        Some(2)
+    );
+    assert_eq!(
+        record(&mut history, batch(feed, DIRECT_RRP), "2025-01-12"),
+        Some(0)
+    );
+    let before_revision = history.as_of(date("2025-01-12")).unwrap();
+    let rows = &before_revision.observations;
+    assert_eq!(rows[0].observation.value, Some(1.2));
+    assert_eq!(rows[1].observation.value, Some(0.0));
+    assert_eq!(rows[1].observation.period, date("2025-01-10").date_naive());
+    assert_eq!(rows[1].observation.published_at, None);
+    assert_eq!(rows[1].first_seen_at, date("2025-01-11"));
+    assert_ne!(
+        rows[0].observation.series_key,
+        Feed::FredRrp.contract().series_key
+    );
+    let modified = DIRECT_RRP.replace("200000000", "400000000");
+    assert_eq!(
+        record(&mut history, batch(feed, &modified), "2025-01-13"),
+        Some(1)
+    );
+    let revised = history.as_of(date("2025-01-13")).unwrap();
+    assert_eq!(revised.observations[0].observation.value, Some(1.4));
+    assert_eq!(revised.observations[0].observation.revision, 2);
+    assert_eq!(
+        history.as_of(date("2025-01-12")).unwrap().observations,
+        *rows
+    );
+}
+
+#[test]
+fn overnight_reverse_repos_reject_incomplete_operation_results() {
+    let feed = Feed::NyFedOvernightRrp;
+    let corruptions = [
+        DIRECT_RRP.replace("Example D", "Example C"),
+        DIRECT_RRP.replace("1300000000", "1400000000"),
+        DIRECT_RRP.replace("2025-01-08", "2025-02-01"),
+        DIRECT_RRP.replace("\"term\":\"Overnight\"", "\"term\":null"),
+        DIRECT_RRP.replace(
+            "\"auctionStatus\":\"Results\"",
+            "\"auctionStatus\":\"Announcement\"",
+        ),
+        DIRECT_RRP.replace("\"amtAccepted\":200000000", "\"amtAccepted\":null"),
+        DIRECT_RRP.replace(
+            "\"securityType\":\"Agency\"",
+            "\"securityType\":\"Treasury\"",
+        ),
+    ];
+    for changed in corruptions {
+        assert!(ProviderBatch::parse(feed, window(), changed.as_bytes(), None).is_err());
+    }
 }
 
 #[test]

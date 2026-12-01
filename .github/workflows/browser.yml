@@ -21,6 +21,10 @@ on:
         description: Check archived Fed primary credit balances and publication times
         type: boolean
         default: false
+      review_reverse_repos:
+        description: Verify recent and historical New York Fed reverse repo results
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       refresh_public_feeds:
@@ -95,6 +99,9 @@ jobs:
       - name: Check Fed credit against original archived releases
         if: inputs.review_primary_credit
         run: node web/tests/primary-credit-review.mjs
+      - name: Check reverse repo volumes against the original operation records
+        if: inputs.review_reverse_repos
+        run: node web/tests/reverse-repo-review.mjs
       - name: Run the frozen Philadelphia Fed comparison
         if: inputs.review_forecast
         run: |

@@ -16,7 +16,7 @@ self.addEventListener("message", async ({ data: { id, request } }) => {
     } else if (request.action === "collect_training") {
       self.postMessage({ id, result: JSON.parse(collect_training(JSON.stringify(request.choice), request.payload)) });
     } else if (request.action === "finish_monitor") {
-      self.postMessage({ id, result: JSON.parse(finish_monitor(JSON.stringify(request.check), request.payload, request.metadata)) });
+      self.postMessage({ id, result: JSON.parse(finish_monitor(JSON.stringify(request.check), request.payload)) });
     } else if (request.action === "finish_releases") {
       self.postMessage({ id, result: JSON.parse(finish_releases(JSON.stringify(request.history), request.payload, request.published)) });
     } else if (request.action === "import_filings") {

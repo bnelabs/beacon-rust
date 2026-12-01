@@ -35,6 +35,7 @@ pub enum Feed {
     WorldBankUsBankCredit,
     CftcTreasuryNetShort,
     ImfUsHouseholdDebt,
+    NyFedOvernightRrp,
 }
 
 #[derive(Debug, Serialize)]
@@ -69,7 +70,7 @@ impl Contract {
 const CONTRACTS: [Contract; Feed::ALL.len()] = [
     Contract {
         id: "fred-rrp",
-        title: "Overnight reverse repos",
+        title: "FRED reverse repos (saved history)",
         provider: "FRED",
         series_key: "RRPONTSYD",
         unit: Unit::UsdBillions,
@@ -231,6 +232,20 @@ const CONTRACTS: [Contract; Feed::ALL.len()] = [
         initial_days: 3660,
         overlap_days: 730,
     },
+    Contract {
+        id: "nyfed-overnight-rrp",
+        title: "Overnight reverse repos",
+        provider: "NYFed",
+        series_key: "RP:REVERSE_REPO/OVERNIGHT/TREASURY/AMT_ACCEPTED_SUM",
+        unit: Unit::UsdBillions,
+        cadence: Cadence::Daily,
+        citation: "Federal Reserve Bank of New York · Reverse Repo Operations",
+        source_url: "https://www.newyorkfed.org/markets/desk-operations/reverse-repo",
+        terms_url: "https://www.newyorkfed.org/privacy/termsofuse",
+        fresh_days: 7,
+        initial_days: 45,
+        overlap_days: 14,
+    },
 ];
 
 const fn boe(
@@ -279,7 +294,7 @@ const fn nyfed(
 }
 
 impl Feed {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::FredRrp,
         Self::EcbEstr,
         Self::BisCreditRatio,
@@ -295,7 +310,12 @@ impl Feed {
         Self::WorldBankUsBankCredit,
         Self::CftcTreasuryNetShort,
         Self::ImfUsHouseholdDebt,
+        Self::NyFedOvernightRrp,
     ];
+
+    pub const fn supports_refresh(self) -> bool {
+        !matches!(self, Self::FredRrp)
+    }
 
     pub fn contract(self) -> &'static Contract {
         &CONTRACTS[self as usize]
