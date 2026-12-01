@@ -100,3 +100,7 @@ Open **Data sources → UK overnight funding → Open UK funding**. Select the d
 ## Check forecasts against archived releases
 
 Open **Forecast study**, download the three official monthly workbooks from the links, and select them in the form. The shared Rust engine compares five methods for one- and three-month growth. You can inspect the earlier months that informed a forecast, the matching later dates, and how often the published outcome landed inside the range. **Save report JSON** preserves everything needed for offline replay in the browser or on Mac. **Save input JSON** supplies the connected browser tool `beacon_fit_forecast_study` with the exact input. The public site links to the original workbooks. [Protocol and results](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/multisource-forecast.md)
+
+## Connect a CSV or JSON feed
+
+Open **Data sources → Connect a CSV or JSON feed**. Try the official monthly **Treasury Bills settings**, or enter the address, dates, values and units for your own series. Check the preview before saving. Refresh to retain later revisions, or export the selected cutoff as CSV or JSON. Saved history travels in a workspace backup. Use a downloaded response when a provider limits requests from websites. [Setup and verified results](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/custom-sources.md)
