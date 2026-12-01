@@ -9,8 +9,14 @@ use beacon_core::scenario;
 use crate::store::read_bounded;
 
 pub(crate) fn run_case(path: &Path) -> Result<scenario::Report> {
-    let case: scenario::Case = serde_json::from_slice(&read_bounded(path, 16 * 1024 * 1024)?)?;
-    Ok(case.run()?)
+    Ok(read_case(path)?.run()?)
+}
+
+pub(crate) fn read_case(path: &Path) -> Result<scenario::Case> {
+    Ok(serde_json::from_slice(&read_bounded(
+        path,
+        16 * 1024 * 1024,
+    )?)?)
 }
 
 pub fn clear_layers(input: Option<&Path>, max_iterations: Option<u32>) -> Result<LayeredRun> {

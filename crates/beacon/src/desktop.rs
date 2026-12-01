@@ -9,7 +9,7 @@ use beacon_core::legacy::ImportedSnapshot;
 use beacon_core::legacy::exposure::ImportedExposure;
 use beacon_core::legacy::jobs::ArchivedJob;
 use beacon_core::monitoring::{Feed, View};
-use beacon_core::queue::{Entry, Request, State};
+use beacon_core::queue::{Entry, Replayed, Request, State};
 use beacon_core::{Assumptions, Clock, Run, parse_cutoff, study};
 use chrono::{DateTime, SecondsFormat, Utc};
 use eframe::egui::{self, Color32, FontId, RichText, TextStyle};
@@ -216,7 +216,7 @@ enum Update {
     Queued(Entry),
     QueueEntry(Entry),
     QueueRefreshed(Vec<Entry>),
-    QueuedResult(u64, Box<Run>),
+    QueuedResult(u64, Replayed),
     AssistantModels(Vec<crate::assistant::AvailableModel>),
     AssistantResult(Box<crate::assistant::Report>),
     SavedModel(Box<beacon_core::calibration::Report>),
@@ -423,8 +423,8 @@ impl Desktop {
             JobAction::Refresh => "Reading job history…",
             JobAction::Cancel(_) => "Canceling job…",
             JobAction::Retry(_) => "Queueing a new attempt…",
-            JobAction::ViewResult(_) => "Reading clearing result…",
-            JobAction::ExportResult { .. } => "Writing JSON and CSV…",
+            JobAction::ViewResult(_) => "Replaying the saved result…",
+            JobAction::ExportResult { .. } => "Saving the verified result…",
             JobAction::Import(_) => "Verifying legacy job and result files…",
             JobAction::Open(_) => "Reading archived job…",
             JobAction::SaveArtifact { .. } => "Saving a verified copy…",
@@ -439,12 +439,14 @@ impl Desktop {
             JobAction::Retry(id) => {
                 jobs::with_store(&db, |store| Ok(Update::QueueEntry(store.retry_job(id)?)))
             }
-            JobAction::ViewResult(id) => jobs::with_store(&db, |store| {
-                Ok(Update::QueuedResult(id, Box::new(store.job_result(id)?)))
-            }),
+            JobAction::ViewResult(id) => Ok(Update::QueuedResult(id, jobs::result(&db, id)?)),
             JobAction::ExportResult { id, destination } => {
-                let run = jobs::with_store(&db, |store| store.job_result(id))?;
-                export::write(&run, &destination)?;
+                match jobs::result(&db, id)? {
+                    Replayed::Clearing(run) => export::write(&run, &destination)?,
+                    Replayed::Scenario { report, .. } => {
+                        export::write_scenario_result(&report, &destination)?
+                    }
+                }
                 Ok(Update::Exported(destination))
             }
             JobAction::Import(path) => {
@@ -1033,6 +1035,16 @@ impl Desktop {
             ScenarioAction::OpenCase(path) => {
                 self.work(ctx, "Running the saved scenario inputs…", move || {
                     Ok(Update::Scenario(scenarios::run_case(&path)?))
+                });
+            }
+            ScenarioAction::QueueCase(path) => {
+                let db = self.db.clone();
+                self.work(ctx, "Saving the scenario inputs for a job…", move || {
+                    Ok(Update::Queued(jobs::submit_scenario(
+                        &db,
+                        scenarios::read_case(&path)?,
+                        None,
+                    )?))
                 });
             }
             ScenarioAction::Save { path, inputs } => {
@@ -2126,7 +2138,14 @@ impl eframe::App for Desktop {
             Ok(Update::QueueRefreshed(entries)) => entries
                 .into_iter()
                 .for_each(|entry| self.archived_jobs.merge(entry)),
-            Ok(Update::QueuedResult(id, run)) => self.archived_jobs.result = Some((id, run)),
+            Ok(Update::QueuedResult(id, result)) => match result {
+                Replayed::Clearing(run) => self.archived_jobs.result = Some((id, run)),
+                Replayed::Scenario { report, .. } => {
+                    self.scenarios.show_run(report);
+                    self.page = Page::Scenarios;
+                    self.status = Some((false, format!("Scenario job #{id} replayed.")));
+                }
+            },
             Ok(Update::AssistantModels(models)) => {
                 let message = match models.len() {
                     0 => "The provider returned an empty model list. You can enter a model name."

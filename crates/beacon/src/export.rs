@@ -44,6 +44,15 @@ pub(crate) fn write_report(run: &Run, destination: &Path) -> Result<()> {
     write_bundle(run, destination, true)
 }
 
+pub(crate) fn write_scenario_result(
+    report: &beacon_core::scenario::Report,
+    destination: &Path,
+) -> Result<()> {
+    let staging = stage_export(destination)?;
+    write_json(report, &staging.path().join("result.json"))?;
+    publish_folder(staging.path(), destination, "scenario result")
+}
+
 pub(crate) fn write_starter_files(destination: &Path) -> Result<()> {
     write_dataset_files(
         destination,

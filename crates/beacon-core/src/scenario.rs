@@ -23,7 +23,7 @@ pub enum Method {
     PortfolioOverlap,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Case {
     pub schema_version: u32,
@@ -36,10 +36,33 @@ pub struct Case {
 }
 
 impl Case {
-    pub fn run(self) -> Result<Report> {
+    pub(crate) fn validate(&self) -> Result<()> {
         if self.schema_version != 1 {
             return Err(invalid("Use schema version 1 for the scenario case file."));
         }
+        if !self.input.is_object()
+            || self
+                .settings
+                .as_ref()
+                .is_some_and(|settings| !settings.is_object())
+        {
+            return Err(invalid(
+                "Scenario inputs and settings must be JSON objects.",
+            ));
+        }
+        if self.saved_fit.is_some() && self.method != Method::ForcedSales {
+            return Err(invalid("A saved fit applies to forced sales."));
+        }
+        if self.settings.is_some() && self.method == Method::PriceFit {
+            return Err(invalid(
+                "Price fitting takes its settings from the sales input.",
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn run(self) -> Result<Report> {
+        self.validate()?;
         self.method
             .run(Some(self.input), self.settings, self.saved_fit)
     }
@@ -58,6 +81,18 @@ pub enum Report {
 }
 
 impl Method {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Priority => "Payment priority",
+            Self::ForcedSales => "Forced sales",
+            Self::Funding => "Funding and margin",
+            Self::Regulatory => "Balance sheet stress",
+            Self::EstimatedLinks => "Estimated exposures",
+            Self::PriceFit => "Price impact fit",
+            Self::PortfolioOverlap => "Portfolio overlap",
+        }
+    }
+
     pub fn template(self) -> Result<Value> {
         Ok(match self {
             Self::Priority => {

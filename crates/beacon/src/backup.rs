@@ -21,6 +21,7 @@ pub struct Summary {
     pub legacy_exposures: usize,
     pub legacy_jobs: usize,
     pub clearing_jobs: usize,
+    pub scenario_jobs: usize,
     pub custom_sources: usize,
 }
 
@@ -69,6 +70,12 @@ fn open(backup: &Path) -> Result<Archive> {
 }
 
 fn summary(archive: &Archive) -> Summary {
+    let scenario_jobs = archive
+        .state
+        .clearing_jobs
+        .iter()
+        .filter(|job| job.entry.scenario_method.is_some())
+        .count();
     Summary {
         schema_version: archive.schema_version,
         created_at: archive.created_at,
@@ -78,7 +85,8 @@ fn summary(archive: &Archive) -> Summary {
         legacy_snapshots: archive.state.legacy.len(),
         legacy_exposures: archive.state.legacy_exposures.len(),
         legacy_jobs: archive.state.legacy_jobs.len(),
-        clearing_jobs: archive.state.clearing_jobs.len(),
+        clearing_jobs: archive.state.clearing_jobs.len() - scenario_jobs,
+        scenario_jobs,
         custom_sources: archive.state.custom_sources.len(),
     }
 }

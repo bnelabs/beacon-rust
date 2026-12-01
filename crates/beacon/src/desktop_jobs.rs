@@ -206,21 +206,24 @@ impl Panel {
     }
 
     fn queue_view(&self, ui: &mut egui::Ui) -> Option<Action> {
-        ui.label(RichText::new("Clearing jobs in this workspace").color(MUTED));
+        ui.label(RichText::new("Calculation jobs in this workspace").color(MUTED));
         if self.queue.is_empty() {
-            ui.label("Use Queue run on the Clearing page to freeze the selected inputs.");
+            ui.label("Queue a run from Clearing or queue saved inputs from Scenarios.");
             return None;
         }
         let mut action = None;
         table(
             ui,
             "clearing-queue",
-            &["Job", "Dataset", "State", ""],
+            &["Job", "Inputs", "State", ""],
             self.queue.len(),
             |ui, index| {
                 let row = &self.queue[index];
                 ui.monospace(format!("#{}", row.id));
-                ui.label(&row.dataset_title).on_hover_text(utc(row.cutoff));
+                let inputs = ui.label(&row.dataset_title);
+                if let Some(cutoff) = row.cutoff {
+                    inputs.on_hover_text(utc(cutoff));
+                }
                 let status = ui.label(row.state.label());
                 if let State::Failed { message, .. } = &row.state {
                     status.on_hover_text(message);

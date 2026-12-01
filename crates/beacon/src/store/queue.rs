@@ -1,6 +1,5 @@
 use anyhow::{Context, Result, ensure};
-use beacon_core::Run;
-use beacon_core::queue::{Entry, Job, Request, State, run_sha256};
+use beacon_core::queue::{Entry, Job, Output, Request, State};
 use chrono::{DateTime, Utc};
 use redb::{
     ReadTransaction, ReadableDatabase, ReadableTable, ReadableTableMetadata, TableDefinition,
@@ -15,7 +14,7 @@ const RESULTS: TableDefinition<u64, &[u8]> = TableDefinition::new("job_results_v
 const KEYS: TableDefinition<&str, u64> = TableDefinition::new("job_keys_v1");
 
 pub(crate) enum Finish {
-    Completed(Box<Run>),
+    Completed(Output),
     Failed(String),
     Interrupted,
 }
@@ -35,7 +34,7 @@ pub(super) fn restore(txn: &WriteTransaction, jobs: &[Job]) -> Result<()> {
     let mut keys = txn.open_table(KEYS)?;
     ensure!(
         entries.is_empty()? && requests.is_empty()? && results.is_empty()? && keys.is_empty()?,
-        "Restore requires an empty clearing queue."
+        "Restore requires an empty job queue."
     );
     for job in jobs {
         let id = job.entry.id;
@@ -93,6 +92,7 @@ pub(super) fn archive_all(txn: &ReadTransaction) -> Result<Vec<Job>> {
 
 impl Store {
     pub(crate) fn submit_job(&self, request: &Request, key: Option<&str>) -> Result<Entry> {
+        request.verify()?;
         let digest = request.sha256()?;
         let key = if let Some(key) = key {
             ensure!(
@@ -141,23 +141,23 @@ impl Store {
                 let recorded = read_entry(&entries, existing.value())?;
                 ensure!(
                     recorded.idempotency_key == key && recorded.request_sha256 == digest,
-                    "This idempotency key already belongs to different clearing inputs."
+                    "This idempotency key already belongs to different job inputs."
                 );
                 return Ok(recorded);
             }
             let last = entries.last()?.map_or(0, |(id, _)| id.value());
-            let id = last
-                .checked_add(1)
-                .context("Clearing job IDs are exhausted.")?;
+            let id = last.checked_add(1).context("Job IDs are exhausted.")?;
+            let (title, cutoff, scenario_method) = request.description();
             entry = Entry {
                 id,
                 idempotency_key: key,
                 request_sha256: digest,
-                dataset_title: request.inputs.manifest.title.clone(),
-                cutoff: request.inputs.as_of,
+                dataset_title: title.to_owned(),
+                cutoff,
                 created_at: Utc::now(),
                 retry_of,
                 state: State::Queued,
+                scenario_method,
             };
             txn.open_table(REQUESTS)?
                 .insert(id, serde_json::to_vec(request)?.as_slice())?;
@@ -220,9 +220,10 @@ impl Store {
                 return Ok(None);
             };
             let request = read_request(&txn.open_table(REQUESTS)?, entry.id)?;
+            request.verify()?;
             ensure!(
                 request.sha256()? == entry.request_sha256,
-                "The queued clearing inputs no longer match their digest."
+                "The queued inputs no longer match their digest."
             );
             entry.state = State::Running {
                 started_at: Utc::now().max(entry.created_at),
@@ -274,10 +275,12 @@ impl Store {
             }
             let finished_at = Utc::now().max(started_at);
             entry.state = match output {
-                Finish::Completed(run) => {
-                    let result_sha256 = run_sha256(&run)?;
-                    txn.open_table(RESULTS)?
-                        .insert(id, serde_json::to_vec(&run)?.as_slice())?;
+                Finish::Completed(result) => {
+                    let request = read_request(&txn.open_table(REQUESTS)?, id)?;
+                    result.verify_for(&request)?;
+                    let body = serde_json::to_vec(&result)?;
+                    let result_sha256 = beacon_core::sha256(&body);
+                    txn.open_table(RESULTS)?.insert(id, body.as_slice())?;
                     State::Completed {
                         started_at,
                         finished_at,
@@ -300,25 +303,28 @@ impl Store {
         Ok(entry)
     }
 
-    pub(crate) fn job_result(&self, id: u64) -> Result<Run> {
+    pub(crate) fn completed_job(&self, id: u64) -> Result<Job> {
         let txn = self.0.begin_read()?;
         let entry = read_entry(&txn.open_table(ENTRIES)?, id)?;
-        let State::Completed { result_sha256, .. } = entry.state else {
+        if !matches!(entry.state, State::Completed { .. }) {
             anyhow::bail!(
                 "No result is available for this {} job.",
                 entry.state.label().to_lowercase()
             );
+        }
+        let request = read_request(&txn.open_table(REQUESTS)?, id)?;
+        let result = {
+            let results = txn.open_table(RESULTS)?;
+            let stored = results
+                .get(id)?
+                .context("The completed job has no stored result.")?;
+            serde_json::from_slice(stored.value())?
         };
-        let results = txn.open_table(RESULTS)?;
-        let stored = results
-            .get(id)?
-            .context("The completed clearing job has no stored result.")?;
-        let result: Run = serde_json::from_slice(stored.value())?;
-        ensure!(
-            run_sha256(&result)? == result_sha256,
-            "The queued result does not match its digest."
-        );
-        Ok(result)
+        Ok(Job {
+            entry,
+            request,
+            result: Some(result),
+        })
     }
 }
 
@@ -329,14 +335,12 @@ fn decode_entry(id: u64, bytes: &[u8]) -> Result<Entry> {
 }
 
 fn read_entry(table: &impl ReadableTable<u64, &'static [u8]>, id: u64) -> Result<Entry> {
-    let body = table.get(id)?.context("Unknown clearing job.")?;
+    let body = table.get(id)?.context("Unknown job.")?;
     decode_entry(id, body.value())
 }
 
 fn read_request(table: &impl ReadableTable<u64, &'static [u8]>, id: u64) -> Result<Request> {
-    let stored = table
-        .get(id)?
-        .context("The job has no frozen clearing inputs.")?;
+    let stored = table.get(id)?.context("The job has no saved inputs.")?;
     Ok(serde_json::from_slice(stored.value())?)
 }
 

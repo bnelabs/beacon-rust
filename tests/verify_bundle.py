@@ -1101,7 +1101,7 @@ def main(app_path, kernel_path, fire_sale_path, spiral_path, regulatory_path, ex
         assert queued["state"]["status"] == "queued"
         assert queued == command("job", "submit", "--example", "--cutoff", "2025-01-06", "--request-key", "example-before")
         command("job", "submit", "--example", "--cutoff", "2025-01-09", "--request-key", "example-before",
-                error="different clearing inputs")
+                error="different job inputs")
         cancel_pending = command("job", "submit", "--example", "--cutoff", "2025-01-09")
         assert command("job", "cancel", cancel_pending["id"])["state"]["status"] == "canceled"
         settled = command("job", "work")

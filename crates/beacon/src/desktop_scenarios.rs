@@ -44,6 +44,7 @@ pub enum Action {
     Run(Kind, Option<PathBuf>),
     RunCalibrated { input: PathBuf, fit: PathBuf },
     OpenCase(PathBuf),
+    QueueCase(PathBuf),
     Save { path: PathBuf, inputs: bool },
     RecheckPortfolio(Box<portfolio::Case>),
     SavePortfolioPairs(PathBuf),
@@ -147,6 +148,14 @@ impl Panel {
                 .pick_file()
         {
             return Some(Action::OpenCase(path));
+        }
+        if ui.button("Queue saved inputs…").clicked()
+            && let Some(path) = rfd::FileDialog::new()
+                .set_title("Queue saved scenario inputs")
+                .add_filter("BEACON scenario case", &["json"])
+                .pick_file()
+        {
+            return Some(Action::QueueCase(path));
         }
         if self.kind == Kind::FireSale
             && ui.button("Run with saved price fit…").clicked()

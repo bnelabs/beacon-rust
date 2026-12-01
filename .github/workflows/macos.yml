@@ -127,6 +127,7 @@ jobs:
           test "$("$previous" --version)" = 'beacon 0.20.0'
           candidate="$RUNNER_TEMP/beacon-unpacked/BEACON.app/Contents/MacOS/beacon"
           python tests/verify_workspace_upgrade.py "$candidate" "$previous"
+          python tests/verify_scenario_queue.py "$candidate" "$previous"
           python tests/measure_import.py "$candidate" "$previous"
       - name: Measure desktop launch where a GUI session is available
         if: runner.arch == 'ARM64'

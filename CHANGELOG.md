@@ -8,6 +8,12 @@ BEACON Rust uses [Semantic Versioning](https://semver.org/). During the work-in-
 
 - Recheck the public Apple Silicon download from a fresh Mac after publishing. The Developer ID workflow reuses a tested bundle and requires an Apple ticket plus a separate verification before publication.
 
+## [0.27.0] - 2026-12-01
+
+### Added
+
+- Queue any of the seven saved scenario types with its exact inputs. Cancel or retry the job, reopen its verified result, and keep the job and result when backing up or moving a workspace.
+
 ## [0.26.0] - 2026-12-01
 
 ### Added

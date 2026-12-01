@@ -1,15 +1,19 @@
+mod process;
+
 use std::fs::{self, File};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use beacon_core::queue::{Entry, Request, State};
+use beacon_core::queue::{Entry, Output, Replayed, Request, State};
 use beacon_core::{Assumptions, Error, Run};
 use rustix::fs::{FlockOperation, Mode, OFlags, flock};
 
 use crate::store::{JobFinish, Store};
 use crate::workflow::{Selection, preview};
+
+pub(crate) use process::serve as serve_scenario;
 
 pub(crate) fn submit(
     db: &Path,
@@ -38,6 +42,19 @@ pub(crate) fn list(db: &Path) -> Result<Vec<Entry>> {
     })
 }
 
+pub(crate) fn submit_scenario(
+    db: &Path,
+    case: beacon_core::scenario::Case,
+    key: Option<&str>,
+) -> Result<Entry> {
+    let request = Request::scenario(case)?;
+    with_store(db, |store| store.submit_job(&request, key))
+}
+
+pub(crate) fn result(db: &Path, id: u64) -> Result<Replayed> {
+    Ok(with_store(db, |store| store.completed_job(id))?.replay()?)
+}
+
 pub(crate) fn drain(
     db: &Path,
     stop: &AtomicBool,
@@ -56,7 +73,7 @@ pub(crate) fn drain(
             .started_at()
             .context("The claimed job has no start time.")?;
         let mut next_poll = Instant::now();
-        let outcome = Run::with_checkpoints(request.inputs, request.assumptions, || {
+        let checkpoint = || {
             if stop.load(Ordering::Relaxed) {
                 return Err(Error::Stopped);
             }
@@ -70,10 +87,21 @@ pub(crate) fn drain(
                 }
             }
             Ok(())
-        });
+        };
+        let outcome = match request {
+            Request::Clearing(request) => {
+                Run::with_checkpoints(request.inputs, request.assumptions, checkpoint)
+                    .map(|run| Output::Clearing(Box::new(run)))
+                    .map_err(Into::into)
+            }
+            request @ Request::Scenario(_) => process::calculate(request, checkpoint),
+        };
         let result = match outcome {
-            Ok(report) if !stop.load(Ordering::Relaxed) => JobFinish::Completed(Box::new(report)),
-            Ok(_) | Err(Error::Stopped) => JobFinish::Interrupted,
+            Ok(report) if !stop.load(Ordering::Relaxed) => JobFinish::Completed(report),
+            Ok(_) => JobFinish::Interrupted,
+            Err(error) if matches!(error.downcast_ref::<Error>(), Some(Error::Stopped)) => {
+                JobFinish::Interrupted
+            }
             Err(error) => JobFinish::Failed(error.to_string()),
         };
         notify(with_store(db, |store| {
@@ -149,7 +177,9 @@ mod tests {
         );
         let finished = drain(&db, &AtomicBool::new(false), |_| {}).unwrap();
         assert!(matches!(finished[0].state, State::Completed { .. }));
-        let run = with_store(&db, |store| store.job_result(retry.id)).unwrap();
+        let Replayed::Clearing(run) = result(&db, retry.id).unwrap() else {
+            panic!("Expected clearing")
+        };
         assert_eq!(run.result.total_shortfall, 14.0);
         run.replay().unwrap();
     }
@@ -164,16 +194,12 @@ mod tests {
         let started_at = running.state.started_at().unwrap();
         let canceled = with_store(&db, |store| store.cancel_job(submitted.id)).unwrap();
         assert!(matches!(canceled.state, State::Canceled { .. }));
-        let run = Run::new(request.inputs, request.assumptions).unwrap();
+        let output = request.calculate().unwrap();
         let settled = with_store(&db, |store| {
-            store.finish_job(
-                submitted.id,
-                started_at,
-                JobFinish::Completed(Box::new(run)),
-            )
+            store.finish_job(submitted.id, started_at, JobFinish::Completed(output))
         })
         .unwrap();
         assert!(matches!(settled.state, State::Canceled { .. }));
-        assert!(with_store(&db, |store| store.job_result(submitted.id)).is_err());
+        assert!(result(&db, submitted.id).is_err());
     }
 }

@@ -588,6 +588,12 @@ enum JobCommand {
         #[arg(long)]
         request_key: Option<String>,
     },
+    /// Save a scenario case and its settings for the local worker.
+    SubmitScenario {
+        case: PathBuf,
+        #[arg(long)]
+        request_key: Option<String>,
+    },
     /// List persisted jobs and recover any abandoned running entries.
     List,
     /// Process the queue using one local worker, then exit.
@@ -596,12 +602,14 @@ enum JobCommand {
     Cancel { id: u64 },
     /// Queue a new job with the same inputs as an interrupted, canceled or failed job.
     Retry { id: u64 },
-    /// Read the verified result, optionally exporting the same JSON and CSV as clearing.
+    /// Replay the verified result, optionally exporting it to a new folder.
     Result {
         id: u64,
         #[arg(long, value_name = "NEW_FOLDER")]
         output: Option<PathBuf>,
     },
+    #[command(hide = true)]
+    ScenarioWorker,
 }
 
 #[derive(Args)]
@@ -793,6 +801,9 @@ fn main() -> Result<()> {
         Some(Command::ForecastStudy { command }) => forecast_study(command),
         Some(Command::FedBorrowing { command }) => fed_borrowing_command(command),
         Some(Command::BorrowingOutlook { command }) => borrowing_outlook::run(command),
+        Some(Command::Job {
+            command: JobCommand::ScenarioWorker,
+        }) => jobs::serve_scenario(),
         Some(Command::Scenario { command }) => match command {
             ScenarioCommand::RunCase { case } => print_json(&scenarios::run_case(&case)?),
             ScenarioCommand::Layered {
@@ -1205,6 +1216,7 @@ fn prepare_legacy_export(command: LegacyExportCommand) -> Result<()> {
 }
 
 fn job(db: &Path, command: JobCommand) -> Result<()> {
+    use beacon_core::queue::Replayed;
     match command {
         JobCommand::Submit {
             dataset,
@@ -1225,19 +1237,32 @@ fn job(db: &Path, command: JobCommand) -> Result<()> {
                 request_key.as_deref(),
             )?)
         }
+        JobCommand::SubmitScenario { case, request_key } => print_json(&jobs::submit_scenario(
+            db,
+            scenarios::read_case(&case)?,
+            request_key.as_deref(),
+        )?),
         JobCommand::List => print_json(&jobs::list(db)?),
         JobCommand::Work => print_json(&jobs::drain(db, &AtomicBool::new(false), |_| {})?),
         JobCommand::Cancel { id } => {
             print_json(&jobs::with_store(db, |store| store.cancel_job(id))?)
         }
         JobCommand::Retry { id } => print_json(&jobs::with_store(db, |store| store.retry_job(id))?),
-        JobCommand::Result { id, output } => {
-            let run = jobs::with_store(db, |store| store.job_result(id))?;
-            if let Some(path) = output {
-                export::write(&run, &path)?;
+        JobCommand::Result { id, output } => match jobs::result(db, id)? {
+            Replayed::Clearing(run) => {
+                if let Some(path) = output {
+                    export::write(&run, &path)?;
+                }
+                print_json(&run)
             }
-            print_json(&run)
-        }
+            Replayed::Scenario { report, .. } => {
+                if let Some(path) = output {
+                    export::write_scenario_result(&report, &path)?;
+                }
+                print_json(&report)
+            }
+        },
+        JobCommand::ScenarioWorker => unreachable!("Scenario workers run without a workspace"),
     }
 }
 
