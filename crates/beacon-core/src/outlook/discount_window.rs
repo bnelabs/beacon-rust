@@ -142,7 +142,7 @@ pub struct Prediction {
     pub method: Method,
     pub usd_billions: f64,
     pub log_level_before_clamp: f64,
-    pub range_usd_billions: [f64; 2],
+    pub range_usd_billions: Option<[f64; 2]>,
     pub surge_flag: bool,
 }
 
@@ -159,7 +159,10 @@ pub fn study<'a>(
     let weeks: Vec<_> = raw
         .iter()
         .map(|case| HistoricalWeek {
-            forecast: case.fit.forecast(case.row.inputs, radii),
+            forecast: case.fit.forecast(
+                case.row.inputs,
+                (case.row.inputs.target >= EVALUATION_FROM).then_some(radii),
+            ),
             observed_usd_billions: billions(case.row.outcome.usd_millions),
             observed_surge: case.row.surge(),
             outcome_public_by: case.row.outcome.public_by(),
@@ -278,7 +281,7 @@ pub fn issue<'a>(
         credit_archive_sha256: &credit.input_sha256,
         bank_archive_sha256: &banks.input_sha256,
         calibration_weeks,
-        forecast: estimate.forecast(inputs, radii),
+        forecast: estimate.forecast(inputs, Some(radii)),
     })
 }
 
@@ -433,7 +436,7 @@ struct Fit {
 }
 
 impl Fit {
-    fn forecast<'a>(&self, inputs: Inputs<'a>, radii: [f64; 5]) -> Forecast<'a> {
+    fn forecast<'a>(&self, inputs: Inputs<'a>, radii: Option<[f64; 5]>) -> Forecast<'a> {
         let previous_usd_billions = billions(inputs.previous.usd_millions);
         Forecast {
             target_wednesday: inputs.target,
@@ -459,10 +462,12 @@ impl Fit {
                     method: METHODS[index],
                     usd_billions,
                     log_level_before_clamp: log_level,
-                    range_usd_billions: [
-                        level(log_level - radii[index]),
-                        level(log_level + radii[index]),
-                    ],
+                    range_usd_billions: radii.map(|radii| {
+                        [
+                            level(log_level - radii[index]),
+                            level(log_level + radii[index]),
+                        ]
+                    }),
                     surge_flag: usd_billions - previous_usd_billions
                         >= 2.0_f64.max(0.25 * previous_usd_billions),
                 }
@@ -575,7 +580,9 @@ fn metrics(scored: &[HistoricalWeek<'_>], method: usize, radius: f64, surges: us
     let mut absolute_error = 0.0;
     for week in scored {
         let estimate = &week.forecast.predictions[method];
-        let [low, high] = estimate.range_usd_billions;
+        let [low, high] = estimate
+            .range_usd_billions
+            .expect("only evaluation weeks are scored for coverage");
         width += high - low;
         covered += usize::from(
             week.observed_usd_billions >= low - 1.0e-10

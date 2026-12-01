@@ -125,6 +125,8 @@ def main():
         change = outcome["usd_millions"] - prior
         assert rec["observed_surge"] == (change >= 2000 and 4 * change >= prior)
         near(rec["observed_usd_billions"], outcome["usd_millions"] / 1000)
+        if target < HOLDOUT:
+            assert all(pred["range_usd_billions"] is None for pred in rec["predictions"])
 
     calibration = [rec for target, rec in sorted(records.items()) if target.year in (2022, 2023)]
     scored = [rec for target, rec in sorted(records.items()) if target >= HOLDOUT]

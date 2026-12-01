@@ -82,6 +82,9 @@ jobs:
             .latest.week_ending == "2018-03-28" and .latest.cash_assets_usd_100m == 22467' "$STUDY_DIR/banks.json"
           jq -e '.releases[] | select(.listed_on == "2023-03-10") |
             .latest.week_ending == "2023-03-01" and .latest.cash_assets_usd_100m == 30280' "$STUDY_DIR/banks.json"
+          jq -e '.releases[] | select(.listed_on == "2026-11-27") | .latest == {
+            week_ending:"2026-11-18", cash_assets_usd_100m:31164,
+            deposits_usd_100m:199185, borrowings_usd_100m:23565}' "$STUDY_DIR/banks.json"
           jq -e '.releases | length >= 420' "$STUDY_DIR/banks.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
