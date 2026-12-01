@@ -33,3 +33,5 @@ All four checks reproduced the original score and the alert level of 0.6538. Run
 | 17 September, all three | 0.7079 | 0.7401 | 0.7330 | 0.7631 |
 
 On September 13, each three-session change on its own stayed below the alert level. Together they passed it. Applying the same changes to only the final session stayed below it. On September 17, the observed data were already above the level. Raising the premium for only that session produced the same score. These results support using the check to inspect how the fitted model responds to combined changes and their duration.
+
+The fresh Apple Silicon 0.27.0 bundle and the WebAssembly engine reproduced all four reports on the M1 Air with networking denied. The Mac tool connection returned the same three-session check as the CLI. The first offline Mac CLI check took about one second. The next three took about 0.35 seconds each, including opening and replaying the saved funding report. [Apple Silicon suite](https://github.com/bnelabs/beacon-rust/actions/runs/46638725905)

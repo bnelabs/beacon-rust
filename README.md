@@ -116,10 +116,10 @@ Follow preliminary and final US repo balances in **Monitoring**. Search for **OF
 | --- | --- |
 | **Clearing** | See what institutions owe, what they can pay, and who falls short. Inspect the exact data visible by your chosen date. |
 | **Monitoring** | Refresh official rates, credit measures and US consumer prices. Set a refresh schedule while the workspace is open. Review cached values, threshold alerts, Federal Reserve releases and imported SEC filings offline. |
-| **Liquidity stress** | Check unusual overnight funding activity across the US, euro area and UK. See the earlier trading sessions behind a score, and inspect when Fed borrowing figures were public. |
-| **Scenarios** | Compare payment priority, forced sales, funding stress, regulatory measures estimated links and common holdings. Replay results with the original inputs and settings. |
+| **Liquidity stress** | Train on several signals from the US, euro area and UK. Compare unusual trading sessions, test a funding shock and inspect when Fed borrowing figures were public. |
+| **Scenarios** | Compare payment priority, forced sales, funding stress, regulatory measures, estimated links and common holdings. Replay results with the original inputs and settings. |
 | **Models** | Train liquidity models, check forecasts on later releases, read model cards and open sale-price calibration for forced-sale scenarios. |
-| **Jobs and Workspace** | Save and replay clearing jobs, bring in supported BEACON 6.2.4 exports, and verify or restore a portable workspace backup. |
+| **Jobs and Workspace** | Save, cancel, retry and replay clearing or scenario jobs. Import supported BEACON 6.2.4 exports and restore portable workspace backups. |
 | **Connections** | Let a model you select call BEACON's local calculations. Browse Hugging Face or connect the assistant you already use. |
 
 The [scenario guide](docs/scenarios.md) explains what each calculation needs. The [capability review](docs/capability-parity.md) tracks original workflows that are still being migrated.
