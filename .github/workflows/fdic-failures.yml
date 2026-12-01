@@ -1,0 +1,73 @@
+name: Verify the FDIC bank failure archive
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      RAW: ${{ runner.temp }}/fdic-source
+      EVIDENCE: dist/fdic-failures
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build and check the Rust engine
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+          rustup override set 1.99.1
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --release -p beacon-core failures::tests
+          cargo build --locked --release -p beacon
+      - name: Download both original responses
+        run: |
+          mkdir -p "$RAW" "$EVIDENCE"
+          curl -fsSL --compressed --max-time 25 --max-filesize 524288 \
+            https://www.fdic.gov/bank-failures/download-data.csv -o "$RAW/closures.csv"
+          curl -fsS --compressed --max-time 25 --max-filesize 2097152 -G https://api.fdic.gov/banks/failures \
+            --data-urlencode 'filters=RESTYPE:FAILURE' \
+            --data-urlencode 'fields=NAME,CERT,FIN,CITYST,FAILDATE,RESTYPE,QBFDEP,QBFASSET,COST,RESTYPE1' \
+            --data-urlencode 'sort_by=FAILDATE' --data-urlencode 'sort_order=ASC' \
+            --data-urlencode 'limit=10000' --data-urlencode 'offset=0' -o "$RAW/bankfind.json"
+      - name: Import, check the cutoff and restore the archive
+        run: |
+          set -euo pipefail
+          beacon="$PWD/target/release/beacon"
+          workspace="$RUNNER_TEMP/fdic.redb"
+          restored="$RUNNER_TEMP/restored.redb"
+          "$beacon" --db "$workspace" bank-failures import "$RAW/closures.csv" "$RAW/bankfind.json" > "$EVIDENCE/receipt.json"
+          "$beacon" --db "$workspace" bank-failures import "$RAW/closures.csv" "$RAW/bankfind.json" > "$RAW/repeat.json"
+          jq -e '.changed == false' "$RAW/repeat.json"
+          diff <(jq -S .receipt "$EVIDENCE/receipt.json") <(jq -S .receipt "$RAW/repeat.json")
+          cutoff=$(jq -r '.receipt.received_at' "$EVIDENCE/receipt.json")
+          "$beacon" --db "$workspace" bank-failures status --cutoff 2000-10-01 | jq -e '(.events | length == 0) and .receipt == null'
+          "$beacon" --db "$workspace" bank-failures status --cutoff "$cutoff" > "$RAW/view.json"
+          "$beacon" --db "$workspace" bank-failures status --cutoff "$cutoff" --state CA --from 2023-01-01 \
+            --through 2023-12-31 --csv "$EVIDENCE/california-2023.csv" > "$RAW/california.json"
+          "$beacon" --db "$workspace" backup create "$RAW/backup.json"
+          "$beacon" backup restore "$RAW/backup.json" "$restored"
+          "$beacon" --db "$restored" bank-failures status --cutoff "$cutoff" > "$RAW/restored.json"
+          cmp "$RAW/view.json" "$RAW/restored.json"
+          jq '.data[0].data.ID = .data[1].data.ID' "$RAW/bankfind.json" > "$RAW/duplicate.json"
+          if "$beacon" --db "$workspace" bank-failures import "$RAW/closures.csv" "$RAW/duplicate.json"; then
+            exit 1
+          fi
+          "$beacon" --db "$workspace" bank-failures status --cutoff "$cutoff" > "$RAW/unchanged.json"
+          cmp "$RAW/unchanged.json" "$RAW/view.json"
+      - name: Reconcile the results with both original sources
+        run: |
+          set -euo pipefail
+          python3 tests/verify_fdic_failures.py "$RAW" "$EVIDENCE" | tee "$EVIDENCE/source-check.json"
+          target/release/beacon --db "$RUNNER_TEMP/live.redb" bank-failures refresh > "$EVIDENCE/live-receipt.json"
+          jq -e '.changed and .receipt.events >= 3000 and .receipt.matched_events >= 500' "$EVIDENCE/live-receipt.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fdic-failure-evidence
+          path: dist/fdic-failures
+          if-no-files-found: error

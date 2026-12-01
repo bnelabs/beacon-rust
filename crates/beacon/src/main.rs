@@ -2,6 +2,7 @@ mod assistant;
 mod backup;
 mod custom_sources;
 mod export;
+mod failure_data;
 mod filings;
 mod harness;
 mod jobs;
@@ -131,6 +132,11 @@ enum Command {
     Filings {
         #[command(subcommand)]
         command: FilingsCommand,
+    },
+    /// Collect and inspect independently reported U.S. bank failures.
+    BankFailures {
+        #[command(subcommand)]
+        command: failure_data::Command,
     },
     /// Run and replay explicitly declared systemic scenarios.
     Scenario {
@@ -795,6 +801,7 @@ fn main() -> Result<()> {
                 ),
                 Some(Command::Monitor { command }) => monitor(&db, command),
                 Some(Command::Source { command }) => custom_sources::command(&db, command),
+                Some(Command::BankFailures { command }) => failure_data::run(&db, command),
                 Some(Command::News { command }) => match command {
                     NewsCommand::Status { cutoff } => {
                         let cutoff = cutoff.as_deref().map(parse_cutoff).transpose()?;
