@@ -98,8 +98,17 @@ test("monitoring certifies exact provider bytes and stores a scheduled alert", (
   const call = (operation, args = {}) => run({ action: "monitor", operation, ...args });
   const id = "nyfed-sofr";
   const direct = call("list").filter((feed) => feed.direct);
-  assert.equal(direct.length, 12);
+  assert.equal(direct.length, 15);
   assert.ok(direct.some(({ contract }) => contract.id === "nyfed-overnight-rrp"));
+  for (const [id, item] of [["ecb-bank-lcr", "I3017"], ["ecb-bank-cet1", "I4008"], ["ecb-bank-npl", "I7005"]]) {
+    const configured = direct.find(({ contract }) => contract.id === id);
+    assert.equal(configured.contract.unit, "percent");
+    assert.equal(configured.contract.cadence, "quarterly");
+    const { request } = call("prepare", { id, scheduled: false });
+    assert.equal(request.url, "https://data-api.ecb.europa.eu/service/data/SUP/" + configured.contract.series_key.slice(4));
+    assert.ok(request.url.includes("." + item + "."));
+    assert.match(request.parameters.startPeriod, /^\d{4}-Q[1-4]$/);
+  }
   const treasury = call("prepare", { id: "cftc-treasury-net-short", scheduled: false });
   assert.ok(treasury.request.url.endsWith("/resource/gpe5-46if.json"));
   assert.match(treasury.request.parameters.$where, /cftc_contract_market_code='043602'/);
