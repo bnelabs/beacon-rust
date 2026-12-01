@@ -288,6 +288,7 @@ test("the published sterling copy fits five inputs, preserves both receipts and 
   const [market] = report.markets;
   assert.equal(market.market, "united_kingdom");
   assert.equal(market.features.length, 5);
+  assert.equal(market.excluded.find(({ day }) => day === "2023-02-10").reason, "contingency");
   assert.ok(market.sessions.length > 1700);
   assert.ok(market.isolation.scores.length > 1700);
   const pattern = market.patterns.scores.find(({ days }) => days.at(-1) === "2022-09-28");

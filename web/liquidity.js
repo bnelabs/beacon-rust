@@ -28,7 +28,7 @@ export const fundingInputs = {
 };
 const reasons = {
   missing: "Required observations missing",
-  contingency: "ECB contingency calculation",
+  contingency: "Provider fallback rate",
   unordered_rates: "Rate percentiles out of order",
 };
 

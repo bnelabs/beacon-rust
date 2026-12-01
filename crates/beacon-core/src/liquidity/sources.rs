@@ -80,7 +80,7 @@ impl Signal {
     fn valid(self, value: f64) -> bool {
         match self {
             Self::SofrVolume | Self::EstrVolume => (0.01..=1.0e12).contains(&value),
-            Self::SoniaVolume => value.fract() == 0.0 && (1.0..=1.0e9).contains(&value),
+            Self::SoniaVolume => value.fract() == 0.0 && (0.0..=1.0e9).contains(&value),
             Self::EstrBanks => (1.0..=1.0e6).contains(&value) && value.fract() == 0.0,
             Self::EstrConcentration | Self::SofrTail | Self::EffrTail => {
                 (0.0..=100.0).contains(&value)

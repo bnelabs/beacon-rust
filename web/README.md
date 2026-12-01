@@ -92,3 +92,7 @@ Under **Your own sources**, save the three public HTTPS file addresses for a BEA
 ## Compare European bank holdings
 
 Open **Data sources → European banks’ government exposures → Open portfolio analysis**, then select **Run scenario**. The June 2025 disclosure uses real European Banking Authority data. The result lists coverage and exclusions, compares institution pairs and calculates the holdings above a threshold you choose. Select **Save pairs CSV** for every pair or **Save JSON** to replay the complete report from **Workspaces**. Choose your own portfolio JSON to use the same calculation with private data. The built-in study runs offline once the browser has saved the app. [Scope and source checks](https://github.com/bnelabs/beacon-rust/tree/main/examples/eba-june-2025)
+
+## UK overnight funding
+
+Open **Data sources → UK overnight funding → Open UK funding**. Select the dates and build the map. The app fits five sterling signals using the official Bank of England copy. The archive covers reformed SONIA from April 2018. It keeps the time the source copy was collected and when the browser received it. After first collection, the same browser can fit another date range from its cached copy offline. Connected browser agents can use `beacon_fit_funding`. The built-in assistant offers the same calculation. [Data contract, comparison and limits](https://github.com/bnelabs/beacon-rust/blob/main/docs/reviews/sterling-funding.md)

@@ -75,6 +75,25 @@ fn sterling_marks_missing_or_crossed_rates_and_checks_volume_units() {
 }
 
 #[test]
+fn sterling_contingency_zeros_are_retained_and_excluded_from_the_model() {
+    let day = date(2023, 2, 10);
+    let part = Part {
+        source: Source::Sterling,
+        from: day,
+        through: day,
+    };
+    let raw = format!("{STERLING_HEADER}\n10 Feb 2023,3.927,0,0,0,0,0,4\n");
+    let batch = Batch::collect(part, raw.as_bytes(), Utc::now()).unwrap();
+    assert_eq!(batch.observations[0].value, Some(3.927));
+    assert_eq!(batch.observations[5].value, Some(0.0));
+    let history = prepare_market(Market::UnitedKingdom, &[batch]);
+    assert_eq!(history.withheld_fields, 5);
+    assert_eq!(history.excluded[0].reason, ExclusionReason::Contingency);
+    assert_eq!(history.excluded[0].missing.len(), 5);
+    assert!(history.ready.is_empty());
+}
+
+#[test]
 fn provider_parts_pin_period_and_identity() {
     let market = Market::Us;
     let selection = Selection {
