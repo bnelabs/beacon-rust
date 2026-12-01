@@ -57,6 +57,7 @@ impl Collection {
         })
     }
 
+    #[cfg(target_os = "macos")]
     pub(crate) fn matches(&self, selection: &Selection, include_repo_balances: bool) -> bool {
         self.selection == *selection && self.repo_requests.is_some() == include_repo_balances
     }
