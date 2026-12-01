@@ -851,18 +851,18 @@
               <p id="liquidity-model-note" class="quiet" hidden>Research comparison · Each forest learns from earlier funding patterns. Another earlier period sets its alert level before it scores later sessions.</p>
               <details id="liquidity-shock" class="result" hidden>
                 <summary>Test a funding shock</summary>
-                <p class="quiet">Change two inputs on this date and see how the same fitted model responds. The observed report keeps the published inputs.</p>
+                <p class="quiet">Compare higher borrowing costs and lower trading volume against the observed score.</p>
                 <form id="liquidity-shock-form">
-                  <div class="liquidity-dates">
+                  <div class="shock-controls">
                     <label>Market <select id="liquidity-shock-market"></select></label>
                     <label>Apply changes to <select id="liquidity-shock-duration">
-                      <option value="last_session">Selected session</option>
-                      <option value="all_three">All three sessions</option>
+                      <option value="last_session">Last session</option>
+                      <option value="all_three">Three sessions</option>
                     </select></label>
-                    <label>Increase the borrowing premium (basis points)
+                    <label>Premium increase (basis points)
                       <input id="liquidity-shock-rate" type="number" inputmode="decimal" min="0" max="1000" step="any" value="25" required>
                     </label>
-                    <label>Reduce trading volume (%)
+                    <label>Volume reduction (%)
                       <input id="liquidity-shock-volume" type="number" inputmode="decimal" min="0" max="100" step="any" value="30" required>
                     </label>
                   </div>
@@ -872,8 +872,10 @@
                 <div id="liquidity-shock-result" hidden>
                   <p id="liquidity-shock-threshold" class="quiet"></p>
                   <dl id="liquidity-shock-scores" class="liquidity-signals"></dl>
-                  <label class="liquidity-option"><input id="liquidity-shock-map" type="checkbox"> Show both changes on the map</label>
-                  <button id="liquidity-shock-save" type="button">Export shock check</button>
+                  <div class="actions shock-actions">
+                    <label class="liquidity-option"><input id="liquidity-shock-map" type="checkbox"> Show both changes on the map</label>
+                    <button id="liquidity-shock-save" type="button">Export shock check</button>
+                  </div>
                 </div>
               </details>
               <p id="liquidity-shock-map-note" class="quiet" hidden></p>

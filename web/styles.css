@@ -197,10 +197,23 @@ canvas { width: 100%; height: clamp(12rem, 32vw, 20rem); border: 1px solid var(-
 .liquidity-controls input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: #175754; }
 .liquidity-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 12rem)); gap: .65rem; }
 .liquidity-dates input, .liquidity-dates select, #liquidity-day { max-width: 100%; min-width: 0; }
-#liquidity-shock form > button { margin-top: .7rem; }
-#liquidity-shock .liquidity-option { margin-bottom: .7rem; }
-#liquidity-shock .liquidity-option input { width: auto; }
+#liquidity-shock { padding: clamp(.8rem, 2vw, 1.15rem); border: 1px solid var(--rule); border-radius: .55rem; background: #fff; }
+#liquidity-shock summary { font-weight: 700; }
+#liquidity-shock summary + p { margin-top: .35rem; }
+#liquidity-shock form { gap: .8rem; padding-top: .7rem; }
+.shock-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem .85rem; width: min(100%, 36rem); }
+.shock-controls label { align-content: end; min-width: 0; }
+.shock-controls select { min-width: 0; }
+#liquidity-shock-scores { margin: .6rem 0; padding: .6rem 0; border-block: 1px solid var(--rule); }
 #liquidity-shock-scores dd { white-space: nowrap; }
+#liquidity-shock-scores dt:last-of-type, #liquidity-shock-scores dd:last-child { font-weight: 700; }
+#liquidity-shock-scores .is-stress { color: var(--rust); }
+.shock-actions { justify-content: space-between; gap: .55rem .9rem; }
+.shock-actions .liquidity-option { width: auto; margin: 0; }
+.shock-actions input { width: auto; accent-color: var(--green); }
+@media (max-width: 370px) {
+  .shock-controls { grid-template-columns: 1fr; }
+}
 .liquidity-controls progress { accent-color: #175754; width: min(100%, 16rem); margin-top: 1rem; height: .55rem; }
 .liquidity-training-summary { list-style: none; padding: .55rem 0; margin: .65rem 0; border-block: 1px solid var(--rule); }
 .liquidity-training-summary li { padding: .16rem 0; font-size: .9rem; }

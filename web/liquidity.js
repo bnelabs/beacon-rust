@@ -726,7 +726,9 @@ export function liquidityWorkbench({ run, download, currentWorkspace }) {
         ["Lower volume", result.volume_only],
         ["Both changes", result.combined],
       ].flatMap(([label, reading]) => [
-        item("dt", label), item("dd", reading.score.toFixed(4) + (reading.alert ? " · Unusual" : " · Within range")),
+        item("dt", label),
+        item("dd", reading.score.toFixed(4) + (reading.alert ? " · Unusual" : " · Within range"),
+          reading.alert ? "is-stress" : undefined),
       ]));
       get("shock-result").hidden = false;
       get("shock-map").checked = true;
